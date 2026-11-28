@@ -117,7 +117,8 @@ def import_director_coefficients(upload, version_id):
         employees, goods = defaultdict(list), defaultdict(list)
         for employee in DirectorEmployee.objects.filter(is_archived=False).prefetch_related('subdivisions'):
             employees[identity(employee.full_name)].append(employee)
-        for good in Goods.objects.all():
+        from .coefficient_matrix_scope import goods as matrix_goods
+        for good in matrix_goods(version):
             goods[tuple(identity(value) for value in (good.planning_group_sales, good.group, good.brand))].append(good)
         errors, prepared, seen, imported_employees = [], {}, set(), set()
         for names, entries in blocks:
@@ -177,7 +178,8 @@ def director_coefficient_template(version):
     from openpyxl.workbook.defined_name import DefinedName
     from openpyxl.utils import get_column_letter
 
-    goods = Goods.objects.order_by('planning_group_sales', 'group', 'brand', 'pk')
+    from .coefficient_matrix_scope import goods as matrix_goods
+    goods = matrix_goods(version)
     if goods.count() > 4995:
         raise ValidationError('В справочнике больше 4995 товарных строк. Для загрузки разделите матрицу на файлы.')
     book = Workbook()

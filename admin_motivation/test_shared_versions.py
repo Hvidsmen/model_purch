@@ -208,6 +208,8 @@ class SharedMotivationVersionTests(TestCase):
         employee.subdivisions.add(self.sub, self.other)
         another.subdivisions.add(self.sub)
         only_director = Goods.objects.create(goods_key='Director-only', planning_group_sales='1. RAC', group='Group', brand='Brand')
+        from .models import GlobalDirectorCoeff
+        GlobalDirectorCoeff.objects.create(version=self.first,goods=only_director)
         SubdivisionDirectorCoeff.objects.create(version=self.first, subdivision=self.sub, goods=self.good,
             employee=employee, k0='.012345', k1='-.000001', k2='0', k3='.03', k4='.04')
         SubdivisionDirectorCoeff.objects.create(version=self.first, subdivision=self.sub, goods=self.good,

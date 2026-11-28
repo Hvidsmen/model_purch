@@ -66,7 +66,7 @@ def apply(actor, version_id, revision, source, target):
         if replacement is None:
             replacement=Goods.objects.create(planning_group_sales=plan['target'],group=good.group,brand=good.brand,
                                              goods_key=plan['target']+good.group+good.brand)
-        for model in MODELS:
+        for model in (GlobalCoeff,GlobalDirectorCoeff,SubdivisionCoeff,SubdivisionDirectorCoeff,CuratorCoefficient):
             qs=model.objects.filter(version=version,goods=good)
             ids=list(qs.values_list('pk',flat=True))
             if ids:

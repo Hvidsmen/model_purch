@@ -26,6 +26,8 @@ class CoreImportTests(TestCase):
     def setUp(self):
         from .test_global_curators import GlobalCuratorTests
         GlobalCuratorTests.setUp(self)
+        GlobalCuratorTests.save_rates(self)
+        self.version.refresh_from_db()
         channel=Chanel.objects.create(chanel_name='Core import')
         self.branches=[Subdivision.objects.create(subdivision_key=name,subdivision_name=name,subdivision_global=name,chanel=channel) for name in ('Branch A','Branch B')]
         for name in ('Политики','Продажи'):TypeCoeff.objects.get_or_create(type_coeff_name=name)
@@ -46,7 +48,7 @@ class CoreImportTests(TestCase):
         apply(self.version.pk,self.version.revision,rows,{},self.formula.pk)
         row.refresh_from_db();self.assertEqual(row.manager_coeff,.7)
         self.assertEqual(row.variation_calculate_id,self.formula.pk)
-        self.assertFalse(GlobalCoeff.objects.exists())
+        self.assertEqual(GlobalCoeff.objects.count(),5)
 
     def test_unknown_goods_require_explicit_mapping_and_stale_revision_is_rejected(self):
         rows=parse(upload(classification=('Unknown','*','*')));plan=resolve(rows)

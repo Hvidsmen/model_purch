@@ -13,7 +13,9 @@ from .subdivision_aliases import coefficient_rows as merged_rows
 
 
 def director_coefficients_workbook(version, *, subdivision=None, employee=None):
-    source = SubdivisionDirectorCoeff.objects.filter(version=version).select_related(
+    from .coefficient_matrix_scope import goods as matrix_goods
+    canonical_goods=list(matrix_goods(version))
+    source = SubdivisionDirectorCoeff.objects.filter(version=version,goods_id__in=[g.pk for g in canonical_goods]).select_related(
         'employee','subdivision','goods','variation_calculate').order_by(
         'employee__full_name','employee__employee_code','subdivision__subdivision_key',
         'goods__planning_group_sales','goods__group','goods__brand','goods_id')
@@ -30,8 +32,7 @@ def director_coefficients_workbook(version, *, subdivision=None, employee=None):
         rows=[row for row in rows if row[1]==selected_key]
     pairs = {(subdivision,row.employee_id):row.employee for _,subdivision,_,row in rows}
     pairs = sorted(pairs.items(),key=lambda item:(item[0][0],item[1].full_name,item[1].employee_code,item[0][1]))
-    goods = {row.goods_id:row.goods for _,_,_,row in rows}
-    goods = sorted(goods.values(),key=lambda good:(good.planning_group_sales,good.group,good.brand,good.pk))
+    goods = canonical_goods
     matrix = {(row.goods_id,subdivision,row.employee_id):row for _,subdivision,_,row in rows}
     inherited=core_formulas(version)
     @lru_cache(maxsize=None)

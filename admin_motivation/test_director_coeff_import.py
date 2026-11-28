@@ -47,11 +47,14 @@ class DirectorCoeffImportTests(TestCase):
         self.first.subdivisions.add(self.a, self.b)
         self.second.subdivisions.add(self.a)
         self.good = Goods.objects.create(goods_key='G', planning_group_sales='1. RAC', group='Group', brand='*')
+        from .models import GlobalCoeff,TypeCoeff,SegmentCoeff,VariationCalculate
+        GlobalCoeff.objects.create(version=self.version,goods=self.good,type_coeff=TypeCoeff.objects.get_or_create(type_coeff_name='Политики')[0],segment=SegmentCoeff.objects.get_or_create(segment_name='K0')[0],variation_calculate=VariationCalculate.objects.get_or_create(variation_name='Группа планов продаж')[0],motivation_coeff=.001,manager_coeff=1)
         self.url = reverse('motivation_director_coeff_import')
 
     def test_import_all_branches_and_idempotent_update_preserves_other_scopes(self):
         GlobalDirectorCoeff.objects.create(version=self.version, goods=self.good, k0=Decimal('.8'))
         other = Goods.objects.create(goods_key='Other', planning_group_sales='Other', group='Other', brand='Other')
+        GlobalDirectorCoeff.objects.create(version=self.version,goods=other,k0='.1')
         preserved = SubdivisionDirectorCoeff.objects.create(version=self.version, subdivision=self.a, employee=self.first, goods=other, k0=Decimal('.9'))
         self.assertEqual(import_director_coefficients(workbook(), self.version.pk),
                          {'directors': 2, 'created': 3, 'updated': 0, 'unchanged': 0})
@@ -61,7 +64,7 @@ class DirectorCoeffImportTests(TestCase):
         self.assertEqual(SubdivisionDirectorCoeff.objects.get(version=self.version, employee=self.second, goods=self.good).k4, Decimal('.05'))
         preserved.refresh_from_db()
         self.assertEqual(preserved.k0, Decimal('.9'))
-        self.assertEqual(GlobalDirectorCoeff.objects.get().k0, Decimal('.8'))
+        self.assertEqual(GlobalDirectorCoeff.objects.get(goods=self.good).k0, Decimal('.8'))
         self.assertEqual(import_director_coefficients(workbook(), self.version.pk)['unchanged'], 3)
         result = import_director_coefficients(workbook(values=['0,2%', '.2', '-.1', 0, '.123456789']), self.version.pk)
         self.assertEqual(result['updated'], 2)

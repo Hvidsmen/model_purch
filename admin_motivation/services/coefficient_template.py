@@ -14,7 +14,11 @@ def coefficient_template(version, subdivision=None, employee=None):
     rows = model.objects.filter(version=version)
     if subdivision:
         rows = rows.filter(subdivision=subdivision)
-    grouped = {}
+    from .coefficient_matrix_scope import goods as matrix_goods
+    canonical=list(matrix_goods(version))
+    allowed=[good.pk for good in canonical]
+    rows=rows.filter(goods_id__in=allowed)
+    grouped = {(good.planning_group_sales,good.group,good.brand,good.pk):{} for good in canonical}
     for goods, pg, group, brand, kind, segment, value, kind_id, cell_id, formula in rows.order_by().values_list(
             'goods_id', 'goods__planning_group_sales', 'goods__group', 'goods__brand',
             'type_coeff__type_coeff_name', 'segment_id', 'motivation_coeff', 'type_coeff_id', 'pk', 'variation_calculate__variation_name').iterator(chunk_size=2000):
@@ -28,7 +32,7 @@ def coefficient_template(version, subdivision=None, employee=None):
     directors = (SubdivisionDirectorCoeff.objects.filter(version=version, subdivision=subdivision, employee=employee)
                  if subdivision and employee else GlobalDirectorCoeff.objects.filter(version=version)
                  if not subdivision else SubdivisionDirectorCoeff.objects.none())
-    for goods, pg, group, brand, *values in directors.order_by().values_list(
+    for goods, pg, group, brand, *values in directors.filter(goods_id__in=allowed).order_by().values_list(
             'goods_id', 'goods__planning_group_sales', 'goods__group', 'goods__brand', *[f'k{i}' for i in range(5)]):
         record = grouped.setdefault((pg, group, brand, goods), {})
         for index, value in enumerate(values):

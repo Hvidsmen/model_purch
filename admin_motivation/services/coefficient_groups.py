@@ -24,10 +24,11 @@ def coefficient_matrix(version, subdivision=None, employee=None):
     global_directors = {row.goods_id: row for row in GlobalDirectorCoeff.objects.filter(version=version)}
     types = list(TypeCoeff.objects.order_by('pk'))
     segments = list(SegmentCoeff.objects.order_by('pk'))
-    for row in directors.values():
-        group = matrix.setdefault(row.goods.planning_group_sales, {}).setdefault(row.goods.group, {})
-        if row.goods not in group:
-            group[row.goods] = [[None for _ in segments] for _ in types]
+    from .coefficient_matrix_scope import goods as matrix_goods
+    existing={good.pk:cells for groups in matrix.values() for entries in groups.values() for good,cells in entries.items()}
+    matrix={}
+    for good in matrix_goods(version):
+        matrix.setdefault(good.planning_group_sales,{}).setdefault(good.group,{})[good]=existing.get(good.pk,[[None for _ in segments] for _ in types])
     for groups in matrix.values():
         for goods in groups.values():
             for good in goods:

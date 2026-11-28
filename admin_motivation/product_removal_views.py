@@ -17,7 +17,7 @@ class ProductChoice(forms.ModelMultipleChoiceField):
 
 class RemovalForm(forms.Form):
     goods=ProductChoice(label='Товары',queryset=Goods.objects.none(),widget=forms.CheckboxSelectMultiple)
-    include_local=forms.BooleanField(label='Удалить также во всех подразделениях текущего черновика',required=False)
+    include_local=forms.BooleanField(label='Удалить во всех подразделениях текущего черновика',initial=True,disabled=True,required=False)
     def __init__(self,version,*args,orphan_only=False,**kwargs):
         super().__init__(*args,**kwargs)
         self.fields['goods'].queryset=service.available(version,orphan_only)

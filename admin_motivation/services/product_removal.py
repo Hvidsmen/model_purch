@@ -17,6 +17,7 @@ def available(version, orphan_only=False):
 
 
 def preview(version, goods_ids, include_local):
+    include_local=True
     ids=sorted(set(goods_ids))
     if not ids or set(available(version).filter(pk__in=ids).values_list('pk',flat=True))!=set(ids):
         raise ValidationError('Выберите товары со ставками в текущем черновике.')
@@ -45,8 +46,10 @@ def apply(actor,version_id,revision,goods_ids,include_local):
     version=lock_editable(version_id)
     if str(version.revision)!=str(revision):raise ValidationError('Версия изменилась. Повторите предварительный просмотр.')
     plan=preview(version,goods_ids,include_local)
+    include_local=True
     changes=[];before=version.revision
-    for model in MODELS:
+    # Delete local rows first so automatic global deletion cleanup is a no-op.
+    for model in (*[m for m in MODELS if m not in (GlobalCoeff,GlobalDirectorCoeff)],GlobalCoeff,GlobalDirectorCoeff):
         if not include_local and model not in (GlobalCoeff,GlobalDirectorCoeff):continue
         qs=model.objects.filter(version=version,goods_id__in=plan['ids'])
         for row in qs.values():
