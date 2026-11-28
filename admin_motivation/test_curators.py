@@ -29,6 +29,11 @@ class CuratorTests(TestCase):
         self.employee.assigned_subdivisions().add(self.a,self.b)
         self.version=GlobalCoeffVersion.objects.create(effective_from=date(2026,1,1),title='Кураторская версия')
         self.good=Goods.objects.create(goods_key='CURATOR-TEST',planning_group_sales='1. RAC',group='Split',brand='AX')
+        from .models import GlobalCoeff,TypeCoeff,SegmentCoeff,VariationCalculate
+        kind=TypeCoeff.objects.get_or_create(type_coeff_name='Кураторы')[0]
+        segment=SegmentCoeff.objects.get_or_create(segment_name='K0')[0]
+        formula=VariationCalculate.objects.get_or_create(variation_name='Группа планов продаж')[0]
+        GlobalCoeff.objects.create(version=self.version,goods=self.good,type_coeff=kind,segment=segment,variation_calculate=formula,motivation_coeff=.025,manager_coeff=1)
 
     def save(self,branch=None,values=None):
         self.version.refresh_from_db()

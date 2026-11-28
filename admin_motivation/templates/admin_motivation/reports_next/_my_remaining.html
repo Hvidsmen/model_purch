@@ -1,8 +1,19 @@
 {% load report_format %}
 <div class="nr-section-title"><h2>Осталось до 100%</h2><span>План и факт — USD</span></div>
+{% if shareholder_report and kind == 'team' %}
+<div class="nr-target-matrix">
+{% for row in targets %}
+<div class="nr-target-matrix-row" data-target-subdivision="{{ row.subdivision }}" style="--nr-target-columns:{{ row.display_targets|length }}">
+{% for target in row.display_targets %}{% include 'admin_motivation/reports_next/_target_card.html' %}{% endfor %}
+</div>
+{% empty %}<p class="nr-note">Нет данных план-факта для расчёта остатка.</p>{% endfor %}
+</div>
+{% else %}
 <div class="nr-target-grid">
 {% for row in targets %}{% for target in row.display_targets %}
 {% include 'admin_motivation/reports_next/_target_card.html' %}
 
 {% endfor %}{% empty %}<p class="nr-note">Нет данных план-факта для расчёта остатка.</p>{% endfor %}
 </div>
+
+{% endif %}

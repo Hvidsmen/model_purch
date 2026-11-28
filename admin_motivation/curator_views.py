@@ -66,7 +66,8 @@ def rates(request,pk):
         except ValidationError as error:messages.error(request,' '.join(error.messages))
     editing=CuratorCoefficient.objects.filter(version=version,employee=employee,subdivision=subdivision,goods_id=request.GET.get('goods')).first() if str(request.GET.get('goods','')).isdigit() else None
     context.update(curators.global_context(version))
-    context.update(editing=editing,employee=employee,subdivision=subdivision,goods=Goods.objects.order_by('pk'),rates=CuratorCoefficient.objects.filter(version=version,employee=employee,subdivision=subdivision).select_related('goods'),keys=[{'name':key,'value':getattr(editing,key)*100 if editing else ''} for key in curators.KEYS])
+    from .services.coefficient_matrix_scope import goods as matrix_goods
+    context.update(editing=editing,employee=employee,subdivision=subdivision,goods=matrix_goods(version),rates=curators.matrix(version,employee,subdivision),keys=[{'name':key,'value':getattr(editing,key)*100 if editing else ''} for key in curators.KEYS])
     return render(request,'admin_motivation/curator_rates.html',context)
 
 

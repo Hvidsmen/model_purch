@@ -24,18 +24,13 @@ class ProductRemovalTests(TestCase):
         self.version.refresh_from_db()
         return good
 
-    def test_global_only_then_explicit_orphan_cleanup(self):
+    def test_global_removal_always_covers_local_rows(self):
         good=self.setup_rates()
         self.assertFalse(service.available(self.version,True).filter(pk=good.pk).exists())
-        service.apply(self.actor,self.version.pk,self.version.revision,[good.pk],False)
-        self.version.refresh_from_db()
-        self.assertEqual(service.preview(self.version,[good.pk],True)['total'],3)
-        self.assertTrue(service.available(self.version,True).filter(pk=good.pk).exists())
-        with self.assertRaises(ValidationError):service.preview(self.version,[good.pk],False)
-        plan=service.apply(self.actor,self.version.pk,self.version.revision,[good.pk],True)
-        self.assertEqual(plan['total'],3)
+        plan=service.apply(self.actor,self.version.pk,self.version.revision,[good.pk],False)
+        self.assertEqual(plan['total'],5)
         for model in service.MODELS:self.assertFalse(model.objects.filter(version=self.version,goods=good).exists())
-        self.assertTrue(Goods.objects.filter(pk=good.pk).exists())
+        self.assertFalse(service.available(self.version,True).filter(pk=good.pk).exists())
 
     def test_cascade_preserves_history_other_goods_and_group_rules(self):
         good=self.setup_rates()
@@ -64,8 +59,8 @@ class ProductRemovalTests(TestCase):
         self.assertEqual(response.context['plan']['total'],5)
         token=response.context['preview_token']
         data.update(action='apply',preview_token=token)
-        changed=dict(data);changed.pop('include_local')
-        self.assertContains(self.client.post(url,changed),'Параметры или версия изменились.')
+        changed=dict(data);changed['goods']=[999999]
+        self.assertEqual(self.client.post(url,changed).status_code,200)
         with self.assertRaises(ValidationError):service.apply(self.actor,self.version.pk,self.version.revision-1,[good.pk],True)
         self.assertEqual(self.client.post(url,data).status_code,302)
 

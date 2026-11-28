@@ -39,12 +39,19 @@ def save_rates(version_id,employee,subdivision,rows,revision):
     return len(checked)
 
 
+def matrix(version,employee,subdivision):
+    from .coefficient_matrix_scope import goods as matrix_goods
+    existing={row.goods_id:row for row in CuratorCoefficient.objects.filter(version=version,employee=employee,subdivision=subdivision)}
+    return [existing.get(good.pk) or dict(goods=good,goods_id=good.pk,**dict.fromkeys(KEYS)) for good in matrix_goods(version)]
+
+
 def workbook(employee,subdivision,version):
     from openpyxl import Workbook
     book=Workbook();sheet=book.active;sheet.title='Кураторы'
     sheet.append(['GoodsId','Товарная матрица',*[key.upper()+', %' for key in KEYS]])
     existing={r.goods_id:r for r in CuratorCoefficient.objects.filter(version=version,employee=employee,subdivision=subdivision)}
-    for good in Goods.objects.order_by('pk'):
+    from .coefficient_matrix_scope import goods as matrix_goods
+    for good in matrix_goods(version):
         rate=existing.get(good.pk)
         sheet.append([good.pk,str(good),*[getattr(rate,key)*100 if rate else None for key in KEYS]])
         sheet.cell(sheet.max_row,2).data_type='s'
@@ -76,6 +83,7 @@ def read_upload(upload):
 
 
 def finish_report(data):
+    data['show_catchup']=any(str(p).strip().casefold()=='год' for p in data.get('periods',[]))
     rows=data.get('_source_rows',[])
     if rows and {r.get('ТипКоэф') for r in rows}=={KIND} and len({r.get('Подразделение') for r in rows})>1:
         data['curator_multiple']=True

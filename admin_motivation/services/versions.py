@@ -42,23 +42,29 @@ def create_version(effective_from, title='', source_version=None, allow_overwrit
                             variation_calculate_id=c.variation_calculate_id)
                 for c in latest.coefficients.all()
             ])
-            SubdivisionCoeff.objects.bulk_create([
-                SubdivisionCoeff(version=version, subdivision_id=c.subdivision_id, goods_id=c.goods_id,
-                                 type_coeff_id=c.type_coeff_id, segment_id=c.segment_id,
-                                 motivation_coeff=c.motivation_coeff, manager_coeff=c.manager_coeff,
-                                 variation_calculate_id=c.variation_calculate_id)
-                for c in latest.subdivision_coefficients.all()
-            ])
             SubdivisionManagerCoeff.objects.bulk_create([
                 SubdivisionManagerCoeff(version=version, subdivision_id=c.subdivision_id, kind_id=c.kind_id, coeff=c.coeff)
                 for c in latest.manager_coefficients.all()
             ])
             for model in (GlobalDirectorCoeff, SubdivisionDirectorCoeff, CuratorCoefficient):
                 scope_fields = ['subdivision_id', 'employee_id'] if model in (SubdivisionDirectorCoeff,CuratorCoefficient) else []
+                source=model.objects.filter(version=latest)
+                if model is not GlobalDirectorCoeff:
+                    from .coefficient_matrix_scope import goods_ids
+                    source=source.filter(goods_id__in=goods_ids(version))
                 model.objects.bulk_create([model(version=version, goods_id=row.goods_id, variation_calculate_id=row.variation_calculate_id,
                     **{field: getattr(row, field) for field in scope_fields},
                     **{f'k{i}': getattr(row, f'k{i}') for i in range(5)})
-                    for row in model.objects.filter(version=latest)])
+                    for row in source])
+            from .coefficient_matrix_scope import goods_ids
+            allowed_goods=goods_ids(version)
+            SubdivisionCoeff.objects.bulk_create([
+                SubdivisionCoeff(version=version, subdivision_id=c.subdivision_id, goods_id=c.goods_id,
+                                 type_coeff_id=c.type_coeff_id, segment_id=c.segment_id,
+                                 motivation_coeff=c.motivation_coeff, manager_coeff=c.manager_coeff,
+                                 variation_calculate_id=c.variation_calculate_id)
+                for c in latest.subdivision_coefficients.filter(goods_id__in=allowed_goods)
+            ])
         if latest:
             DiscountSegment.objects.bulk_create([DiscountSegment(version=version, type_discount=row.type_discount, **{f'o{i}': getattr(row, f'o{i}') for i in range(5)}) for row in latest.discount_segments.all()])
         return version
@@ -164,15 +170,17 @@ def copy_from_version(destination_id, source_id, subdivision=None, employee=None
     directors = list(director_model.objects.filter(version=source, **director_scope)) if not subdivision or employee else []
     if not rows and not directors:
         raise ValidationError('В выбранной версии нет коэффициентов для этой страницы.')
-    model.objects.filter(version=destination, **scope).delete()
-    model.objects.bulk_create([model(version=destination, **scope, goods_id=c.goods_id,
-        type_coeff_id=c.type_coeff_id, segment_id=c.segment_id,
-        motivation_coeff=c.motivation_coeff, manager_coeff=c.manager_coeff,
-        variation_calculate_id=c.variation_calculate_id) for c in rows])
-    if not subdivision or employee:
-        director_model.objects.filter(version=destination, **director_scope).delete()
-        director_model.objects.bulk_create([director_model(version=destination, goods_id=row.goods_id, variation_calculate_id=row.variation_calculate_id, **director_scope,
-            **{f'k{i}': getattr(row, f'k{i}') for i in range(5)}) for row in directors])
+    from .coefficient_matrix_scope import replacing_globals
+    with replacing_globals():
+        model.objects.filter(version=destination, **scope).delete()
+        model.objects.bulk_create([model(version=destination, **scope, goods_id=c.goods_id,
+            type_coeff_id=c.type_coeff_id, segment_id=c.segment_id,
+            motivation_coeff=c.motivation_coeff, manager_coeff=c.manager_coeff,
+            variation_calculate_id=c.variation_calculate_id) for c in rows])
+        if not subdivision or employee:
+            director_model.objects.filter(version=destination, **director_scope).delete()
+            director_model.objects.bulk_create([director_model(version=destination, goods_id=row.goods_id, variation_calculate_id=row.variation_calculate_id, **director_scope,
+                **{f'k{i}': getattr(row, f'k{i}') for i in range(5)}) for row in directors])
     if subdivision:
         managers = list(SubdivisionManagerCoeff.objects.filter(version=source, subdivision=subdivision))
         SubdivisionManagerCoeff.objects.filter(version=destination, subdivision=subdivision).delete()

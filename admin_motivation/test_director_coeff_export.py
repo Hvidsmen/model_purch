@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from openpyxl import load_workbook
 from . import test_directors
-from .models import SubdivisionDirectorCoeff, GlobalCoeffVersion, VariationCalculate, Goods
+from .models import SubdivisionDirectorCoeff, GlobalDirectorCoeff, GlobalCoeffVersion, VariationCalculate, Goods
 from .services.director_coeff_export import director_coefficients_workbook
 
 
@@ -57,6 +57,7 @@ class DirectorCoefficientExportTests(TestCase):
 
     def test_branch_export_has_only_its_directors_and_same_template(self):
         foreign=Goods.objects.create(goods_key='Other branch only',planning_group_sales='Foreign',group='Foreign',brand='Foreign')
+        GlobalDirectorCoeff.objects.create(version=self.version,goods=foreign)
         SubdivisionDirectorCoeff.objects.create(version=self.version,subdivision=self.other_sub,employee=self.first,goods=foreign,k0='.9')
         url=reverse('coeff_subdivisions_admin_motivation',args=[self.sub.pk])
         response=self.client.get(url,{'version':self.version.pk,'export':'directors_xlsx','employee':self.first.pk})
@@ -64,7 +65,7 @@ class DirectorCoefficientExportTests(TestCase):
         book=load_workbook(BytesIO(response.content));sheet=book.active
         self.assertEqual({pair for pair,column in self.blocks(sheet)},
             {(self.first.full_name,'A'),(self.second.full_name,'A')})
-        self.assertEqual(sheet.max_column,16);self.assertEqual(sheet.max_row,5);self.assertEqual(sheet.freeze_panes,'E5')
+        self.assertEqual(sheet.max_column,16);self.assertEqual(sheet.max_row,6);self.assertEqual(sheet.freeze_panes,'E5')
         self.assertEqual(self.values(sheet)[(('1. RAC','Group','Brand'),(self.first.full_name,'A'))][0],.0016)
         self.assertIn(f'-sub{self.sub.pk}.xlsx',response['Content-Disposition'])
         book.close()
@@ -109,6 +110,7 @@ class DirectorCoefficientExportTests(TestCase):
         self.assertEqual(sum(row[5]=='Подразделение(Глобально)' for row in values),2)
         self.version.fallback_variation=''; self.version.save()
         goods=Goods.objects.create(goods_key='Other export',planning_group_sales='Other',group='Other group',brand='Other')
+        GlobalDirectorCoeff.objects.create(version=self.version,goods=goods)
         SubdivisionDirectorCoeff.objects.create(version=self.version,subdivision=self.sub,employee=self.first,goods=goods)
         book=self.book(); values=list(self.values(book.active).values()); book.close()
         self.assertIn('Группа планов продаж',[row[5] for row in values])
@@ -116,6 +118,7 @@ class DirectorCoefficientExportTests(TestCase):
 
     def test_download_uses_selected_version_not_current_branch_employee_or_latest(self):
         other=GlobalCoeffVersion.objects.create(title='Later',effective_from=date(2030,1,1))
+        GlobalDirectorCoeff.objects.create(version=other,goods=self.goods)
         SubdivisionDirectorCoeff.objects.create(version=other,subdivision=self.sub,employee=self.first,goods=self.goods,k0='.9')
         response=self.client.get(self.url,{'export':'directors_xlsx','version':self.version.pk,'subdivision':self.sub.pk,'employee':self.second.pk})
         self.assertEqual(response.status_code,200)
@@ -163,6 +166,7 @@ class DirectorCoefficientExportTests(TestCase):
 
     def test_missing_coefficients_stay_blank_and_goods_are_not_repeated_per_director(self):
         goods=Goods.objects.create(goods_key='Sparse export',planning_group_sales='1. RAC',group='Group',brand='Sparse')
+        GlobalDirectorCoeff.objects.create(version=self.version,goods=goods)
         SubdivisionDirectorCoeff.objects.create(version=self.version,subdivision=self.sub,employee=self.first,goods=goods,k0=0)
         book=self.book(); sheet=book.active; values=self.values(sheet)
         self.assertEqual(sheet.max_row,6)
@@ -221,5 +225,6 @@ class DirectorCoefficientExportTests(TestCase):
         book=self.book();self.assertEqual(book.active.max_column,22);book.close()
         self.second_row.variation_calculate=None;self.second_row.save()
         sparse=Goods.objects.create(goods_key='Only B',planning_group_sales='1. RAC',group='Group',brand='Sparse')
+        GlobalDirectorCoeff.objects.create(version=self.version,goods=sparse)
         SubdivisionDirectorCoeff.objects.create(version=self.version,subdivision=self.other_sub,employee=self.first,goods=sparse)
         book=self.book();self.assertEqual(book.active.max_column,22);book.close()

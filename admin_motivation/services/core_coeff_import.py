@@ -86,8 +86,12 @@ def parse(upload, *, with_scope=False):
     finally:book.close()
 
 
-def resolve(rows,mappings=None,scope=None):
+def resolve(rows,mappings=None,scope=None,*,version=None):
     mappings=mappings or {};goods=list(Goods.objects.order_by('pk'));branches=list(Subdivision.all_objects.order_by('subdivision_key'))
+    if version is not None:
+        from .coefficient_matrix_scope import goods_ids
+        allowed=goods_ids(version)
+        goods=[good for good in goods if good.pk in allowed]
     good_map={};branch_map={}
     for good in goods:good_map.setdefault(tuple(norm(v) for v in (good.planning_group_sales,good.group,good.brand)),[]).append(good)
     for branch in branches:
@@ -126,7 +130,7 @@ def resolve(rows,mappings=None,scope=None):
 def apply(version_id,revision,rows,mappings,formula_id,*,scope=None):
     version=lock_editable(version_id)
     if str(version.revision)!=str(revision):raise ValidationError('Версия изменилась после просмотра. Загрузите файл заново.')
-    plan=resolve(rows,mappings,scope)
+    plan=resolve(rows,mappings,scope,version=version)
     if not plan['ready']:raise ValidationError('Сначала сопоставьте все подразделения и товарные матрицы; устраните повторения.')
     formula=VariationCalculate.objects.filter(pk=formula_id).first()
     if not formula and any(not row.get('matrix_export') for row in plan['rows']):raise ValidationError('Выберите формулу для новых ячеек.')

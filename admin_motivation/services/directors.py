@@ -17,9 +17,11 @@ def copy_rows(source, target_model, version, **scope):
     rows = list(source)
     if not rows:
         raise ValidationError('В источнике нет коэффициентов директоров. Текущие настройки сохранены.')
-    target_model.objects.filter(version=version, **scope).delete()
-    target_model.objects.bulk_create([target_model(version=version, goods_id=row.goods_id, variation_calculate_id=row.variation_calculate_id,
-        **scope, **{key: getattr(row, key) for key in KEYS}) for row in rows])
+    from .coefficient_matrix_scope import replacing_globals
+    with replacing_globals():
+        target_model.objects.filter(version=version, **scope).delete()
+        target_model.objects.bulk_create([target_model(version=version, goods_id=row.goods_id, variation_calculate_id=row.variation_calculate_id,
+            **scope, **{key: getattr(row, key) for key in KEYS}) for row in rows])
     return len(rows)
 
 

@@ -11,8 +11,9 @@ from .director_formula import resolve
 
 def workbook(version):
     rows=SubdivisionCoeff.objects.filter(version=version,type_coeff__type_coeff_name__in=('Политики','Продажи')).select_related('subdivision','goods','type_coeff','segment','variation_calculate').order_by('subdivision__subdivision_key','goods_id','pk')
-    goods={};branches={};cells={}
-    for row in rows.iterator(chunk_size=2000):
+    from .coefficient_matrix_scope import goods as matrix_goods
+    goods={g.pk:g for g in matrix_goods(version)};branches={};cells={}
+    for row in rows.filter(goods_id__in=goods).iterator(chunk_size=2000):
         segment=row.segment.segment_name.upper().replace('К','K').replace('О','O')
         if len(segment)!=2 or segment[0] not in 'KO' or segment[1] not in '01234':continue
         goods[row.goods_id]=row.goods;branches[row.subdivision_id]=row.subdivision

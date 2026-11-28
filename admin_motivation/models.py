@@ -309,6 +309,10 @@ class GlobalCoeffQuerySet(models.QuerySet):
         if 'version' in kwargs or 'version_id' in kwargs:
             raise ValidationError('Нельзя переносить коэффициенты между версиями.')
         version_ids = list(self.values_list('version_id', flat=True).distinct())
+        if self.model.__name__ in ('SubdivisionCoeff','SubdivisionDirectorCoeff','CuratorCoefficient') and any(k in kwargs for k in ('goods','goods_id')):
+            from .services.coefficient_matrix_scope import validate_rows
+            good=kwargs.get('goods_id',getattr(kwargs.get('goods'),'pk',None))
+            validate_rows(self.model,[self.model(version_id=v,goods_id=good) for v in version_ids])
         result = super().update(**kwargs)
         for version_id in version_ids:
             touch_version(version_id)
@@ -321,6 +325,9 @@ class GlobalCoeffQuerySet(models.QuerySet):
         result = super().delete()
         for version_id in version_ids:
             touch_version(version_id)
+            if self.model.__name__ in ('GlobalCoeff','GlobalDirectorCoeff'):
+                from .services.coefficient_matrix_scope import clean_draft
+                clean_draft(version_id)
         return result
 
     @transaction.atomic
@@ -330,6 +337,8 @@ class GlobalCoeffQuerySet(models.QuerySet):
         latest = GlobalCoeffVersion.objects.select_for_update().exclude(status='superseded').order_by('-pk').first()
         if any(not latest or latest.status != 'draft' or obj.version_id != latest.pk for obj in objs):
             raise ValidationError('Нельзя добавлять строки в историческую версию.')
+        from .services.coefficient_matrix_scope import validate_rows
+        validate_rows(self.model,objs)
         result = super().bulk_create(objs, *args, **kwargs)
         if objs:
             touch_version(latest.pk)
@@ -374,6 +383,9 @@ class GlobalCoeff(models.Model):
         self.check_editable()
         result = super().delete(*args, **kwargs)
         touch_version(self.version_id)
+        if type(self).__name__ in ('GlobalCoeff','GlobalDirectorCoeff'):
+            from .services.coefficient_matrix_scope import clean_draft
+            clean_draft(self.version_id)
         return result
 
     @classmethod
@@ -413,6 +425,8 @@ class SubdivisionCoeff(models.Model):
     @transaction.atomic
     def save(self, *args, **kwargs):
         self.check_editable()
+        from .services.coefficient_matrix_scope import validate_rows
+        validate_rows(type(self),[self])
         result = super().save(*args, **kwargs)
         touch_version(self.version_id)
         return result
@@ -748,6 +762,8 @@ class DirectorCoefficientBase(models.Model):
     @transaction.atomic
     def save(self, *args, **kwargs):
         self.check_editable()
+        from .services.coefficient_matrix_scope import validate_rows
+        validate_rows(type(self),[self])
         result = super().save(*args, **kwargs)
         touch_version(self.version_id)
         return result
@@ -757,6 +773,9 @@ class DirectorCoefficientBase(models.Model):
         self.check_editable()
         result = super().delete(*args, **kwargs)
         touch_version(self.version_id)
+        if type(self).__name__ in ('GlobalCoeff','GlobalDirectorCoeff'):
+            from .services.coefficient_matrix_scope import clean_draft
+            clean_draft(self.version_id)
         return result
 
 
