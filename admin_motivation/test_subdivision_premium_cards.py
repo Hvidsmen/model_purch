@@ -44,3 +44,22 @@ class SubdivisionPremiumCardsTests(SimpleTestCase):
         display=present('registry',ledger,ledger,['1'])
         groups=cards(ledger,display,['1'])
         self.assertEqual([(g['subdivision'],g['cells'][0]['amount']) for g in groups],[('A',D(10)),('B',D(99))])
+
+    def test_kind_cards_include_all_forecasts_and_year_only_catchup(self):
+        from .services.shareholder_reports import macro_rows
+        from .services.subdivision_premium_cards import enrich_kind_forecasts
+        ledger=data(('2','5'));display=present('registry',ledger,ledger,['2','5'])
+        groups=macro_rows(ledger,['2','5']);enrich_kind_forecasts(groups,display)
+        self.assertEqual(groups[0]['cells'][0]['forecast_quarter'],D(100))
+        self.assertEqual(groups[0]['cells'][0]['forecast_annual'],D(25))
+        self.assertEqual(groups[0]['cells'][1]['forecast_annual'],D(50))
+        for cell in groups[0]['cells']:
+            html=render_to_string('admin_motivation/reports_next/_overview_premium_period.html',dict(cell=cell,ledger=ledger,presentation=display))
+            if cell['code']=='5':
+                self.assertIn('Итого к выплате за год',html)
+                self.assertIn('Возможная доплата за кварталы',html)
+                self.assertIn('Прогноз годовой премии при 100% плана',html)
+            else:
+                self.assertIn('Прогноз при 100% плана · квартальная часть',html)
+                self.assertIn('Прогноз при 100% плана · в годовую премию',html)
+                self.assertNotIn('Возможная доплата за кварталы',html)

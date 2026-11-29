@@ -29,3 +29,17 @@ def cards(ledger,display,periods):
             cells.append(cell)
         result.append(dict(subdivision=branch,cells=cells))
     return result
+
+
+def enrich_kind_forecasts(groups,display):
+    forecasts=defaultdict(list)
+    for row in display.get('registry_rows',[]):
+        present={source['code'] for source in row['rows']}
+        for column,cell in zip(display['period_columns'],row['period_cells']):
+            if column['code'] in present:
+                forecasts[row['subdivision'],row['kind'],column['code']].append(cell.get('forecast_100',{}))
+    for group in groups:
+        for cell in group['cells']:
+            values=forecasts[group['subdivision'],group['kind'],cell['code']]
+            for metric in ('quarter','annual'):
+                cell['forecast_'+metric]=total(row.get(metric) for row in values)
