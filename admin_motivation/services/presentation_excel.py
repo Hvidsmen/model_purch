@@ -116,20 +116,33 @@ def workbook(kind, data, metadata, query=None, title=None):
     row(ws, [display['premium_possible_label']+' — сумма по выбранным периодам до применения условия выполнения плана. Начисление «В годовую премию» показано отдельно и в эту сумму не добавлено.'], 'note')
     row(ws, ['Подробности по сотрудникам — на отдельных листах. Состав директоров соответствует текущему справочнику.'], 'note')
 
-    for section in display['team_sections']:
-        ws = sheet(section['kind'][:31], ['Подразделение', 'Сотрудник', *period_headers,
-                   'Премия по расчёту', 'Годовая доплата', display['premium_total_label'], display['premium_possible_label'] + ', ' + currency, 'Статус'],
-                   [26, 44, *([21] * len(period_headers)), 23, 22, 24, 48, 36],
-                   section['kind'] + ' · Итоги по всем страницам отчёта')
-        for index, employee in enumerate(section['rows']):
-            row(ws, [employee['subdivision'], employee['author'], *employee['period_values'],
-                     employee['amount'], employee['bonus'], employee['total'], employee['possible'],
-                     'Не распределено' if employee['unallocated'] else 'Рассчитано; выплата не подтверждена'],
-                'alternate' if index % 2 else 'body')
-        last = ws._portal_row
-        ws.auto_filter.ref = 'A5:' + get_column_letter(len(ws._catchup_keep)) + str(max(5, last))
-        row(ws, ['ИТОГО · ' + section['kind'], None, *section['period_totals'],
-                 section['amount'], section['bonus'], section['total'], section['possible'], None], 'grand')
+    if kind=='team' and display.get('shareholder_premium_columns'):
+        premium_columns=display['shareholder_premium_columns']
+        metric_headers=[column['label']+' · '+metric+', '+currency for column in premium_columns for metric in column['metrics']]
+        def premium_values(cells):return [metric['value'] for cell in cells for metric in cell['metrics']]
+        for section in display['team_sections']:
+            ws=sheet(section['kind'][:31],['Подразделение','Сотрудник',*metric_headers],[26,44,*([25]*len(metric_headers))],
+                     section['kind']+' · Кварталы, годовая премия, доплаты и общий итог')
+            for index,employee in enumerate(section['rows']):
+                row(ws,[employee['subdivision'],'Не распределено' if employee['unallocated'] else employee['author'],*premium_values(employee['shareholder_premium_cells'])],
+                    'alternate' if index%2 else 'body')
+            ws.auto_filter.ref='A5:'+get_column_letter(len(ws._catchup_keep))+str(max(5,ws._portal_row))
+            row(ws,['ИТОГО · '+section['kind'],None,*premium_values(section['shareholder_premium_cells'])],'grand')
+    else:
+        for section in display['team_sections']:
+            ws = sheet(section['kind'][:31], ['Подразделение', 'Сотрудник', *period_headers,
+                       'Премия по расчёту', 'Годовая доплата', display['premium_total_label'], display['premium_possible_label'] + ', ' + currency, 'Статус'],
+                       [26, 44, *([21] * len(period_headers)), 23, 22, 24, 48, 36],
+                       section['kind'] + ' · Итоги по всем страницам отчёта')
+            for index, employee in enumerate(section['rows']):
+                row(ws, [employee['subdivision'], employee['author'], *employee['period_values'],
+                         employee['amount'], employee['bonus'], employee['total'], employee['possible'],
+                         'Не распределено' if employee['unallocated'] else 'Рассчитано; выплата не подтверждена'],
+                    'alternate' if index % 2 else 'body')
+            last = ws._portal_row
+            ws.auto_filter.ref = 'A5:' + get_column_letter(len(ws._catchup_keep)) + str(max(5, last))
+            row(ws, ['ИТОГО · ' + section['kind'], None, *section['period_totals'],
+                     section['amount'], section['bonus'], section['total'], section['possible'], None], 'grand')
 
     ws = sheet('По периодам', ['Подразделение', 'Сотрудник', 'Вид мотивации', 'Период',
                'Валюта премии', display['premium_possible_label'] + ', ' + currency, 'Премия по расчёту', 'Годовая доплата', display['premium_total_label'], 'Пояснение'],
