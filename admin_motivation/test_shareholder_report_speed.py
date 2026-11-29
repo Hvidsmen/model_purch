@@ -73,3 +73,49 @@ class ShareholderReportSpeedTests(TestCase):
                     self.assertEqual(build.call_count,1)
                     self.assertEqual(actual,expected)
                     self.assertEqual(after['rows'],before['rows'])
+
+    def test_summary_skips_detailed_multiplier_pass_and_keeps_amounts(self):
+        from .services.closing_coefficient import ReportMultipliers
+        original_apply=ReportMultipliers.apply;calls=[]
+        def tracked(instance,rows):
+            calls.append(rows)
+            return original_apply(instance,rows)
+        query=QueryDict('type=Политики&period=1&period=2&period=5&currency=USD')
+        expected=reports.data_for(self.run,query)
+        with patch.object(ReportMultipliers,'apply',new=tracked):
+            summary=reports.data_for(self.run,query,detailed=False)
+        self.assertEqual(len(calls),2)  # Filtered premiums and annual accrual, no unused detail pass.
+        self.assertEqual(summary['rows'],expected['rows'])
+        self.assertEqual(summary['total'],expected['total'])
+
+    def test_html_and_excel_request_different_forecast_audit_detail(self):
+        from .services import plan_premium_forecast
+        actual=plan_premium_forecast.load
+        for export,audit in [('',False),('xlsx',True)]:
+            with self.subTest(export=export),patch.object(plan_premium_forecast,'load',wraps=actual) as load:
+                response=self.client.get(self.url('team'),{'type':'Политики','export':export})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(load.call_args.kwargs['audit'],audit)
+            if export:response.close()
+
+    def test_period_template_is_resolved_once_per_context_and_never_shared_between_requests(self):
+        from datetime import date
+        from decimal import Decimal
+        from .services.closing_coefficient import ReportMultipliers
+        class Templates(list):
+            reads=0
+            def __iter__(self):
+                self.reads+=1
+                return super().__iter__()
+        report=ReportMultipliers(mode='period-unified-v1')
+        # A lookup before inputs are loaded must not poison the report cache.
+        self.assertEqual(report.template('a',2026,2),1)
+        report.values={}
+        report.templates=Templates([(date(2027,1,1),'a',2,Decimal('.5')),(date(2026,1,1),'a',2,Decimal('.9'))])
+        for _ in range(20):self.assertEqual(report.template('a','2026','2'),Decimal('.9'))
+        self.assertEqual(report.templates.reads,1)
+        self.assertEqual(report.template('b',2026,2),1)
+        self.assertEqual(report.template('a',2027,2),Decimal('.5'))
+        fresh=ReportMultipliers(mode='period-unified-v1');fresh.values={}
+        fresh.templates=[(date(2026,1,1),'a',2,Decimal('1.1'))]
+        self.assertEqual(fresh.template('a',2026,2),Decimal('1.1'))

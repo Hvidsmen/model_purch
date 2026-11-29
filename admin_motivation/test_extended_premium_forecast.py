@@ -67,3 +67,23 @@ class ExtendedForecastTests(SimpleTestCase):
         ledger['sections']=[{},{}]
         enrich(detail,ledger)
         self.assertEqual(detail['detail_totals'][0][-2:],[D(300),D(90)])
+
+    def test_forecast_tree_indexes_authors_instead_of_rescanning_branch_per_person(self):
+        from unittest.mock import patch
+        from .services import extended_premium_forecast as module
+        visits=[]
+        class Field(str):
+            def __hash__(self):
+                visits.append(1)
+                return str.__hash__(self)
+        rows=[dict(Подразделение='A',АвторСделки='Person '+str(i),ТипКоэф='Политики',Год=2026,
+                   КварталМотивации='2 Квартал',ГруппаПлановПродаж='RAC',ГруппаТоваров='Group',Марка='B') for i in range(500)]
+        forecasts=[dict(r,kind='Политики',code='2',quarter=D(1),annual=D('.25')) for r in rows]
+        nodes=[dict(label=r['АвторСделки'],level=1,children=[],values=[[0]*20,[0]*20]) for r in rows]
+        detail=dict(_source_rows=rows,periods=['2 Квартал'],headers=[{} for _ in range(20)],detail_totals=[[0]*20,[0]*20],
+                    nodes=[dict(label='A',level=0,children=nodes,values=[[0]*20,[0]*20])])
+        with patch.object(module,'DIMENSIONS',[Field(k) for k in module.DIMENSIONS]):
+            enrich(detail,dict(plan_forecast_rows=forecasts))
+        self.assertLess(len(visits),20*len(rows))
+        self.assertEqual(detail['detail_totals'][0][-2:],[D(500),D(125)])
+        self.assertTrue(all(n['values'][0][-2:]==[D(1),D('.25')] for n in nodes))

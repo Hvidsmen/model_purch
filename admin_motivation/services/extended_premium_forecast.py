@@ -1,4 +1,5 @@
 """Project the same indicative forecast onto the detailed product hierarchy."""
+from collections import defaultdict
 from decimal import Decimal
 from .premium_forecast import total
 from .plan_premium_forecast import empty_plan_known
@@ -28,11 +29,14 @@ def enrich(detail,ledger):
         if key not in represented:
             prepared.append({**original,'_code':code,'_forecast':(ZERO,ZERO) if empty_plan_known(ledger,original.get('ТипКоэф')) else (None,None)})
             represented.add(key)
+    codes=[period_code(label) for label in detail['periods']]
     def values(rows):
         rows=list(rows)
+        by_code=defaultdict(list)
+        for row in rows:by_code[row['_code']].append(row)
         blocks=[]
-        for label in detail['periods']:
-            subset=[r for r in rows if r['_code']==period_code(label)]
+        for code in codes:
+            subset=by_code.get(code,())
             blocks.append([total(r['_forecast'][i] for r in subset) for i in (0,1)])
         quarters=[r for r in rows if r['_code']!='5'];years=[r for r in rows if r['_code']=='5']
         blocks.append([total(r['_forecast'][0] for r in quarters) if quarters else ZERO,total(r['_forecast'][1] for r in (years or quarters))])
@@ -40,12 +44,23 @@ def enrich(detail,ledger):
     def append(blocks,rows):
         for block,forecast in zip(blocks,values(rows)):block.extend(forecast)
     def walk(nodes,rows):
+        # Siblings share one index; never rescan a whole branch for every author.
+        indexes={}
         for node in nodes:
-            subset=[r for r in rows if (r.get(DIMENSIONS[node['level']]) or '—')==node['label']]
+            level=node['level']
+            if level not in indexes:
+                index=defaultdict(list)
+                for row in rows:index[row.get(DIMENSIONS[level]) or '—'].append(row)
+                indexes[level]=index
+            subset=indexes[level].get(node['label'],())
             append(node['values'],subset)
             walk(node.get('children',[]),subset)
-            for group in node.get('formula_groups',[]):
-                scoped=[r for r in subset if (str(r.get('VariationCalculate') or '').strip() or 'Без способа расчёта')==group['label']]
+            formula_groups=node.get('formula_groups',[])
+            formulas=defaultdict(list)
+            if formula_groups:
+                for row in subset:formulas[str(row.get('VariationCalculate') or '').strip() or 'Без способа расчёта'].append(row)
+            for group in formula_groups:
+                scoped=formulas.get(group['label'],())
                 append(group['values'],scoped);walk(group.get('children',[]),scoped)
     append(detail['detail_totals'],prepared);walk(detail['nodes'],prepared)
     for block in detail.get('division_execution',[]):block.extend([None,None])

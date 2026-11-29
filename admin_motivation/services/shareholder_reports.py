@@ -105,7 +105,7 @@ def filtered_performance(source,stored):
     return result
 
 
-def data_for(run,query,*,detailed=True,defer_detail=False):
+def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True):
     if run.state!='completed':raise ValidationError('Результаты доступны только после успешного завершения всего задания.')
     periods,kinds=selection(run,query);currency=query.get('currency','USD')
     from .closing_coefficient import ReportMultipliers
@@ -120,7 +120,8 @@ def data_for(run,query,*,detailed=True,defer_detail=False):
         # Department performance still needs all authors/products in the branch.
         raw=[row for row in records(run,'report_'+tag)
              if not query.getlist('subdivision') or row.get('Подразделение') in query.getlist('subdivision')]
-        source=multipliers.apply([row for row in raw if period_code(row['КварталМотивации']) in periods])
+        # Summary screens never consume detailed execution rows.
+        source=multipliers.apply([row for row in raw if period_code(row['КварталМотивации']) in periods]) if detailed or defer_detail else None
         selected=[row for row in raw if matches(row,query) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
         from .coefficient_totals import performance as coefficient_totals
         coefficient_performance.extend(coefficient_totals(selected,kind,periods,original_rules=original_rules))
@@ -183,7 +184,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False):
                     'annual_accrual':annual[(item['subdivision'],item['author'],code)] if code in '1234' else None,
                     'detail_url':reverse('motivation_shareholder_report',args=[run.pk,'detail'])+'?'+target.urlencode()})
     from .plan_premium_forecast import load as load_forecast,VERSION as FORECAST_VERSION
-    forecast_rows=load_forecast(run,query,periods,kinds)
+    forecast_rows=load_forecast(run,query,periods,kinds,audit=forecast_audit)
     return {'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('plan_forecast_version')==FORECAST_VERSION,
         'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
         'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
