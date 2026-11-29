@@ -44,6 +44,17 @@ class FaoDocument(models.Model):
         return super().save(*args,**kwargs)
 
 
+class FaoReviewDocument(models.Model):
+    review=models.ForeignKey(FaoReview,on_delete=models.PROTECT,related_name='documents')
+    document=models.ForeignKey(FaoDocument,on_delete=models.PROTECT,related_name='reviews')
+    added_by=models.ForeignKey('auth.User',null=True,on_delete=models.SET_NULL)
+    actor_label=models.CharField(max_length=255,blank=True,default='')
+    added_at=models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['review','document'],name='unique_fao_review_document')]
+
+
 class FaoCorrection(models.Model):
     review=models.ForeignKey(FaoReview,on_delete=models.PROTECT,related_name='corrections')
     document=models.ForeignKey(FaoDocument,on_delete=models.PROTECT,related_name='corrections')
