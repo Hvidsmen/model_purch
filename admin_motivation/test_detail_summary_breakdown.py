@@ -69,3 +69,26 @@ class DetailSummaryBreakdownTests(SimpleTestCase):
         enrich(detail,ledger,display)
         self.assertEqual(detail['period_summary']['totals']['quarter_possible'],[{'label':'2 кв.','value':D(0)},{'label':'Год','value':D(20)}])
         self.assertEqual([line['label'] for line in detail['period_summary']['totals']['quarter_annual']],['2 кв.'])
+
+    def test_forecast_disclosure_matches_selected_quarters_and_annual_basis(self):
+        detail,ledger,display=self.data()
+        detail['period_summary']['columns']=[{'label':'2 кв.'},{'label':'3 кв.'}]
+        display['period_columns']=[{'code':'2'},{'code':'3'}]
+        forecast=display['registry_rows'][0]
+        forecast['period_cells']=[{'forecast_100':{'quarter':D(80),'annual':D(20)}},
+                                  {'forecast_100':{'quarter':D(120),'annual':D(30)}}]
+        enrich(detail,ledger,display)
+        nodes=[detail['period_summary']['totals'],detail['period_summary']['groups'][0],detail['period_summary']['groups'][0]['authors'][0]]
+        for node in nodes:
+            self.assertEqual(node['quarter_forecast_quarter'],[{'label':'2 кв.','value':D(80)},{'label':'3 кв.','value':D(120)}])
+            self.assertEqual(sum(x['value'] for x in node['quarter_forecast_quarter']),node['forecast_100']['quarter'])
+            self.assertEqual(sum(x['value'] for x in node['quarter_forecast_annual']),node['forecast_100']['annual'])
+        detail['period_summary']['columns'].append({'label':'Год'})
+        display['period_columns'].append({'code':'5'})
+        forecast['period_cells'].append({'forecast_100':{'quarter':D(0),'annual':D(100)}})
+        forecast['forecast_100']['annual']=D(100)
+        enrich(detail,ledger,display)
+        self.assertEqual(nodes[0]['quarter_forecast_annual'],[{'label':'Год','value':D(100)}])
+        forecast['period_cells'][1]['forecast_100']['quarter']=None
+        enrich(detail,ledger,display)
+        self.assertIsNone(nodes[0]['quarter_forecast_quarter'][1]['value'])
