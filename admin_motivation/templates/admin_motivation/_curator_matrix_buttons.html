@@ -1,0 +1,2 @@
+{% if portal_can_edit_motivation %}<a class="btn btn-outline-primary" href="{% url 'motivation_curator_matrix_import' %}{% if selected_version %}?version={{ selected_version.pk }}{% endif %}">Загрузить коэффициенты кураторов</a>
+<a class="btn btn-outline-primary" href="{% url 'motivation_curator_matrix_import' %}?export=1{% if selected_version %}&amp;version={{ selected_version.pk }}{% endif %}">Excel — все кураторы</a>{% endif %}
