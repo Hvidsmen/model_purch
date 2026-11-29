@@ -183,3 +183,24 @@ class ShareholderRoleAccessTests(TestCase):
         response=self.client.get(self.url('team'),{'period':'1'})
         self.assertEqual(response.status_code,200)
         self.assertEqual({r['subdivision'] for r in response.context['ledger']['rows']},{'A','B'})
+
+    def test_director_kind_does_not_depend_on_legacy_type_directory(self):
+        from unittest.mock import patch
+        from base.report_access import politician_scope
+        user=self.login_role(BRANCH_DIRECTOR)
+        with patch('admin_motivation.models.TypeCoeff.objects.values_list',return_value=['Политики','Продажи','Кураторы']):
+            scope=politician_scope(user)
+            self.assertIn('Директора',scope['type'])
+            self.assertNotIn('Кураторы',scope['type'])
+            from django.http import QueryDict
+            from .services.reports_next import restrict
+            self.assertIn('Директора',restrict(user,QueryDict())[1])
+            response=self.client.get(self.url('team'),{'period':'1','type':'Директора'})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual({r['kind'] for r in response.context['ledger']['rows']},{'Директора'})
+            self.assertEqual({r['subdivision'] for r in response.context['ledger']['rows']},{'A'})
+            denied=self.client.get(self.url('team'),{'period':'1','type':'Директора','subdivision':'B'})
+            self.assertEqual(denied.status_code,403)
+            index=self.client.get(reverse('motivation_reports'),{'section':'additional'})
+            self.assertEqual(index.status_code,200)
+            self.assertContains(index,'Отчёты для акционеров')
