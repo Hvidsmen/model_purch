@@ -72,6 +72,19 @@ class PlanForecastSnapshotTests(TestCase):
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_history',sequence=0,payload=[sale(segment=0,usd=25),sale(segment=2,usd=75)])
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=[plan(),plan(Квартал=2,Марка='Other',СуммаПланUSD='2000')])
 
+    def test_shared_quarter_year_estimate_and_lightweight_html_preserve_all_totals(self):
+        from unittest.mock import patch
+        from .services import plan_premium_forecast as service
+        query=QueryDict('currency=USD')
+        full=load(self.run,query,['1','5'],['Политики'])
+        with patch.object(service,'estimate',wraps=service.estimate) as calculate:
+            compact=load(self.run,query,['1','5'],['Политики'],audit=False)
+        self.assertEqual(calculate.call_count,2)  # Two native rows, not three period projections.
+        self.assertTrue(all(not r['forecast_parts'] for r in compact))
+        self.assertTrue(all(len(r['forecast_parts'])==5 for r in full))
+        self.assertEqual([{k:v for k,v in r.items() if k!='forecast_parts'} for r in compact],
+                         [{k:v for k,v in r.items() if k!='forecast_parts'} for r in full])
+
     def test_q1_and_year_use_plan_and_year_counts_all_quarters_once(self):
         rows=load(self.run,QueryDict('currency=USD'),['1','5'],['Политики'])
         self.assertEqual(sum(r['quarter'] for r in rows),D(20))

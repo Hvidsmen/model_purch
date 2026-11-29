@@ -60,6 +60,7 @@ class History:
         self.product=defaultdict(lambda:[ZERO]*5)
         self.branch=defaultdict(lambda:[ZERO]*5)
         self.company=[ZERO]*5
+        self._distributions={}
         for row in rows:
             amount=number(row.get('USD'))
             try:segment=int(row['Segment'])
@@ -71,17 +72,20 @@ class History:
 
     def distribution(self,row):
         product=(row.get('Подразделение'),*(row.get(k) for k in PRODUCT))
+        if product in self._distributions:return self._distributions[product]
         for scope,amounts in [('Товар',self.product.get(product,[])),('Подразделение',self.branch.get(product[0],[])),('Компания',self.company)]:
             total=sum(amounts,ZERO)
             if total>0:
                 weights=[amount/total for amount in amounts]
                 first=next(i for i,v in enumerate(amounts) if v>0)
                 weights[first]=Decimal(1)-sum((v for i,v in enumerate(weights) if i!=first),ZERO)
-                return weights,scope
-        return None,'Нет статистики 2025 года'
+                self._distributions[product]=(tuple(weights),scope)
+                return self._distributions[product]
+        self._distributions[product]=(None,'Нет статистики 2025 года')
+        return self._distributions[product]
 
 
-def estimate(row,history,quarter_share,year_share,fx=Decimal(1)):
+def estimate(row,history,quarter_share,year_share,fx=Decimal(1),*,audit=True):
     plan=number(row.get('СуммаПланUSD'));weights,scope=history.distribution(row)
     result={**row,'forecast_scope':scope,'quarter':None,'annual':None,'forecast_parts':[]}
     if plan is None or fx is None or fx<=0:return result
@@ -97,13 +101,13 @@ def estimate(row,history,quarter_share,year_share,fx=Decimal(1)):
             premium=None;valid=False
         else:premium=amount*(rate or ZERO)
         premiums.append(premium)
-        result['forecast_parts'].append({'step':f'K{i}','weight':weight,'plan':amount,'rate':rate,'premium_usd':premium})
+        if audit:result['forecast_parts'].append({'step':f'K{i}','weight':weight,'plan':amount,'rate':rate,'premium_usd':premium})
     if not valid:return result
     premium=sum(premiums,ZERO)*fx
     return {**result,'quarter':premium*quarter_share,'annual':premium*year_share}
 
 
-def load(run,query,periods,kinds):
+def load(run,query,periods,kinds,*,audit=True):
     """Read immutable forecast snapshots only; no live DWH/coefficients on GET."""
     from .shareholder_reports import matches,KINDS
     from .shareholder_regions import enabled,REGIONS
@@ -120,12 +124,13 @@ def load(run,query,periods,kinds):
                 from .shareholder_scope import permits
                 if not permits(row,kind=kind,run=run):continue
                 if not matches(row,query) or search and search not in str(row.get('АвторСделки') or '').casefold():continue
+                item=None
                 for code in periods:
                     if code!='5' and str(row['Квартал'])!=code:continue
                     mode='separate' if run.scenario=='separate' and code in ('1','2','3') else 'combined'
                     if enabled(run) and row.get('Подразделение') in REGIONS:mode='combined'
                     if chunk.mode!=mode:continue
-                    item=estimate(row,histories[mode],quarter_share,year_share,fx)
+                    if item is None:item=estimate(row,histories[mode],quarter_share,year_share,fx,audit=audit)
                     result.append({**item,'kind':kind,'code':code,'quarter':ZERO if code=='5' else item['quarter']})
     return result
 

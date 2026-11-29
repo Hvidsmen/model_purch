@@ -64,6 +64,7 @@ class ReportMultipliers:
         self.mode=mode if mode is not None else correction_mode.get()
         self.variant=variant
         self.templates=[]
+        self._template_values={}
 
     def template(self, branch, year, period):
         try:
@@ -72,9 +73,14 @@ class ReportMultipliers:
             month=12 if period==5 else period*3
             end=date(year,month,monthrange(year,month)[1])
         except (ValueError,TypeError):return Decimal(1)
+        key=(branch,year,period)
+        if self.values is not None and key in self._template_values:return self._template_values[key]
+        result=Decimal(1)
         for effective,sub,code,value in self.templates:
-            if sub==branch and code==period and effective<=end:return value
-        return Decimal(1)
+            if sub==branch and code==period and effective<=end:
+                result=value;break
+        if self.values is not None:self._template_values[key]=result
+        return result
 
     def multiplier(self, branch, year, code, kind=None, author=None):
         template=self.template(branch,year,code)
