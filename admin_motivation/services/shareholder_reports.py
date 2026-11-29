@@ -17,6 +17,9 @@ OPTIONS_KEY='report_filter_options_v2'
 def records(run,dataset):
     from .shareholder_regions import enabled as regional_enabled,REGIONS
     regional=regional_enabled(run)
+    from .shareholder_scope import current,TAGS
+    scope=current.get();kind=TAGS.get(dataset.rsplit('_',1)[-1])
+    if scope is not None and kind is not None and kind not in scope.kinds:return
     chunks=run.chunks.filter(dataset=dataset)
     if run.scenario=='combined' or dataset in ('mapping','deals') or dataset.endswith('_cur'):
         chunks=chunks.filter(mode='combined')
@@ -38,7 +41,8 @@ def options(run):
     restricted=current.get() is not None
     stored=run.metadata.get(OPTIONS_KEY) if run.state=='completed' and not restricted else None
     if isinstance(stored,dict) and isinstance(stored.get('author_subdivisions'),dict) and all(isinstance(stored.get(key),list) for key in OPTION_FIELDS):return stored
-    cache_key=f'shareholder-options-v2:{run.pk}:{run.completed_at.isoformat()}' if run.state=='completed' and run.completed_at and not restricted else None
+    cache_key=f'shareholder-options-v2:{run.pk}:{run.completed_at.isoformat()}' if run.state=='completed' and run.completed_at else None
+    if cache_key and restricted:cache_key+=':scope:'+current.get().cache_identity()
     if cache_key:
         saved=cache.get(cache_key)
         if saved is not None:return saved

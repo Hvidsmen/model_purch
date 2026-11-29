@@ -152,3 +152,11 @@ class PlanForecastSnapshotTests(TestCase):
         sql=plan_sql(batch,'Директора')
         self.assertIn('FROM #plan_2024',sql)
         self.assertIn('[K0],[K1],[K2],[K3],[K4]',sql)
+
+    def test_unmatched_author_does_not_read_or_index_history(self):
+        from unittest.mock import patch
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as queries, patch('admin_motivation.services.plan_premium_forecast.History',side_effect=AssertionError('unused history')):
+            self.assertEqual(load(self.run,QueryDict('author=Missing'),['1'],['Политики']),[])
+        self.assertFalse(any('forecast_history' in q['sql'] for q in queries))

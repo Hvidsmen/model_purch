@@ -204,3 +204,26 @@ class ShareholderRoleAccessTests(TestCase):
             index=self.client.get(reverse('motivation_reports'),{'section':'additional'})
             self.assertEqual(index.status_code,200)
             self.assertContains(index,'Отчёты для акционеров')
+
+    def test_scoped_filter_cache_reuses_options_and_changes_with_permissions(self):
+        from django.core.cache import cache
+        from django.utils import timezone
+        from unittest.mock import patch
+        from .services.shareholder_scope import for_user,current
+        cache.clear();self.addCleanup(cache.clear)
+        self.run.completed_at=timezone.now()
+        user=self.login_role(POLITICIAN)
+        token=current.set(for_user(user))
+        try:
+            first=shareholder_reports.options(self.run)
+            with patch('admin_motivation.services.shareholder_reports.records',side_effect=AssertionError('snapshot read on warm options')):
+                self.assertEqual(shareholder_reports.options(self.run),first)
+        finally:current.reset(token)
+        access=MotivationReportAccess.objects.get(user=user);access.deal_author=OTHER;access.save()
+        token=current.set(for_user(user))
+        try:
+            changed=shareholder_reports.options(self.run)
+            self.assertEqual(changed['author'],[OTHER])
+            with self.assertNumQueries(0):self.assertEqual(list(shareholder_reports.records(self.run,'report_dir')),[])
+        finally:current.reset(token)
+        self.assertEqual(first['author'],[OWN])
