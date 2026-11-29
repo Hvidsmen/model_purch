@@ -130,3 +130,32 @@ class DirectorySearchTests(SimpleTestCase):
         with patch('base.directory_search.subprocess.run', return_value=response):
             with self.assertRaisesRegex(WindowsDirectoryError, 'NetGetDCName: ошибка Windows 1355'):
                 _load_catalog('TT', '', '', 'sid-error-test')
+
+    def test_selected_domain_controller_does_not_depend_on_primary_domain(self):
+        env={'PORTAL_AD_DIRECTORY_SERVERS':'SPB=dc-spb.example.test;TT=dc-tt.example.test',
+             'PORTAL_AD_DIRECTORY_SERVER':'dc-primary.example.test'}
+        with patch('base.directory_search.os',SimpleNamespace(name='nt',environ=env)), patch('base.windows_domains.domain_map',return_value={'daichi':'example.test','spb':'spb.example.test','tt':'tt.example.test'}), patch('base.directory_search.subprocess.run',return_value=self.result()) as run:
+            search_accounts('Семенов',domain='SPB')
+            self.assertEqual(run.call_args.args[0][-3:-1],['SPB','dc-spb.example.test'])
+            search_accounts('Семенов',domain='TT')
+            self.assertEqual(run.call_args.args[0][-2],'dc-tt.example.test')
+            search_accounts('Семенов',domain='DAICHI')
+            self.assertEqual(run.call_args.args[0][-2],'dc-primary.example.test')
+            env['PORTAL_AD_DIRECTORY_SERVERS']='SPB=dc-new.example.test'
+            search_accounts('Семенов',domain='SPB')
+            self.assertEqual(run.call_args.args[0][-2],'dc-new.example.test')
+            self.assertEqual(run.call_count,4)
+
+    def test_mapping_is_case_insensitive_and_unknown_domains_remain_blocked(self):
+        from .directory_search import directory_server
+        with patch('base.directory_search.os',SimpleNamespace(name='nt',environ={'PORTAL_AD_DIRECTORY_SERVERS':' spb = dc-spb.example.test '})):
+            self.assertEqual(directory_server('SPB'),'dc-spb.example.test')
+            self.assertEqual(directory_server('TT'),'')
+            with patch('base.windows_domains.domain_map',return_value={'daichi':'example.test'}):
+                with self.assertRaisesRegex(RuntimeError,'Домен не найден'):search_accounts('Семенов',domain='SPB')
+
+    def test_invalid_controller_map_is_reported(self):
+        from .directory_search import directory_server
+        for value in ['SPB','SPB=','SPB=one;spb=two']:
+            with patch('base.directory_search.os',SimpleNamespace(name='nt',environ={'PORTAL_AD_DIRECTORY_SERVERS':value})):
+                with self.assertRaisesRegex(RuntimeError,'PORTAL_AD_DIRECTORY_SERVERS'):directory_server('SPB')
