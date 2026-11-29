@@ -27,19 +27,21 @@ class PersonalPeriodExplanationsTests(SimpleTestCase):
         self.assertEqual(len(display['personal_explanations'][1]['goals']),1)
         self.assertEqual({k:v for k,v in display.items() if k!='personal_explanations'},saved)
 
-    def test_combined_mode_moves_conditions_and_zero_reasons_out_of_both_cards(self):
+    def test_combined_mode_keeps_conditions_and_reasons_once_in_premium_popovers(self):
         display,ledger=self.display();enrich(display)
         context=dict(presentation=display,ledger=ledger,shareholder_report=True,shareholder_policy_gate=True,combine_personal_explanations=True)
         goal=render_to_string('admin_motivation/reports_next/_my_goals.html',context)
         premium=render_to_string('admin_motivation/reports_next/_my_periods.html',context)
-        explanation=render_to_string('admin_motivation/reports_next/_personal_period_explanations.html',context)
+        explanation=premium
         phrase='Не пройден порог политиков: 70% при требуемых 80%.'
-        self.assertNotIn(phrase,goal);self.assertNotIn(phrase,premium)
+        self.assertNotIn(phrase,goal);self.assertEqual(premium.count(phrase),1)
         self.assertEqual(explanation.count(phrase),1)
         self.assertNotIn('Условия и пояснения',goal)
         self.assertNotIn('Личный план — одна из',goal)
         self.assertIn('Личный план — одна из',explanation)
-        self.assertNotIn('Состав суммы',premium)
+        self.assertIn('popover="manual"',premium)
+        self.assertEqual(premium.count('data-personal-explanation-trigger'),4)
+        self.assertNotIn('Пояснения по периодам',premium)
         self.assertIn('Итог берётся по последнему окну плана.',explanation)
         self.assertEqual(explanation.count('data-personal-explanation='),4)
         self.assertIn('USD',premium)
