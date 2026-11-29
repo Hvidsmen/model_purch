@@ -15,11 +15,11 @@ def enrich(detail,ledger):
         if not visible:continue
         contexts.update(visible)
         source=[r for r in data.get('coefficient_performance',[]) if (r.get('subdivision'),str(r.get('year'))) in visible]
-        sources.append(('% выполнения '+NAMES.get(section['kind'],section['kind'].casefold()),source,14,visible))
+        sources.append(('% выполнения '+NAMES.get(section['kind'],section['kind'].casefold()),source,visible))
     department=[r for r in ledger.get('department_plan_fact',[]) if (r.get('subdivision'),str(r.get('year'))) in contexts]
     label='% выполнения подразделения' if len({b for b,y in contexts})<=1 else '% выполнения подразделений'
     result=[]
-    for label,source,offset,expected in [(label,department,10,contexts),*sources]:
+    for label,source,expected in [(label,department,contexts),*sources]:
         blocks=[]
         for period in periods:
             code=period_code(period);by_context=defaultdict(set)
@@ -35,7 +35,9 @@ def enrich(detail,ledger):
             block=[None]*size
             if known:
                 plan=sum((p for p,f in pairs),Decimal(0));fact=sum((f for p,f in pairs),Decimal(0))
-                block[offset:offset+3]=[plan,fact,ratio(fact,plan)]
+                execution=[plan,fact,ratio(fact,plan)]
+                block[10:13]=execution
+                block[14:17]=execution
             blocks.append(block)
         # Selected quarter windows may overlap; retain the latest target in total.
         latest=max(range(len(periods)),key=lambda i:(periods[i].split(' · ',1)[0] if ' · ' in periods[i] else '',period_code(periods[i]))) if periods else None

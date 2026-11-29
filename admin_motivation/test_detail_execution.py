@@ -27,9 +27,9 @@ class DetailExecutionTests(SimpleTestCase):
         self.assertEqual([r['label'] for r in detail['execution_rows']],['% выполнения подразделения','% выполнения политиков'])
         department,kind=detail['execution_rows']
         self.assertEqual(department['values'][0][12],D('.86'))
-        self.assertIsNone(department['values'][0][16])
+        self.assertEqual(department['values'][0][16],D('.86'))
         self.assertEqual(kind['values'][0][16],D('.71'))
-        self.assertIsNone(kind['values'][0][12])
+        self.assertEqual(kind['values'][0][12],D('.71'))
         self.assertEqual(detail['detail_totals'],before)
         self.assertEqual(department['values'][0],department['values'][-1])
         html=render_to_string('admin_motivation/reports/manager_detail.html',{'data':detail,'new_report_terms':True})
@@ -58,3 +58,18 @@ class DetailExecutionTests(SimpleTestCase):
         self.assertEqual(row['label'],'% выполнения подразделений')
         self.assertEqual(row['values'][1][12],D('.6'))
         self.assertEqual(row['values'][-1][12],D('.6'))
+
+    def test_both_execution_columns_match_own_basis_in_every_period_and_total(self):
+        detail,ledger=self.data()
+        detail['periods']=['1 квартал','2 квартал','3 квартал','4 квартал','Год']
+        ledger['department_plan_fact']=[base(plan=200,fact=100,period=p) for p in detail['periods']]
+        ledger['sections'][0]['data']['coefficient_performance']=[base(plan=300,fact=60,period=p) for p in detail['periods']]
+        enrich(detail,ledger)
+        for row,expected in zip(detail['execution_rows'],[D('.5'),D('.2')]):
+            for block in row['values']:
+                self.assertEqual(block[12],expected)
+                self.assertEqual(block[16],expected)
+        ledger['department_plan_fact'][0]['plan']=None
+        enrich(detail,ledger)
+        self.assertIsNone(detail['execution_rows'][0]['values'][0][12])
+        self.assertIsNone(detail['execution_rows'][0]['values'][0][16])
