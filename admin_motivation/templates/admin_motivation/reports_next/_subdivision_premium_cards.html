@@ -1,10 +1,4 @@
 {% load report_format %}
 {% if subdivision_premiums %}<div class="nr-section-title"><h2>Премии всего подразделения</h2><span>Суммарно по выбранным видам мотивации · {{ ledger.currency }}</span></div>
 {% for group in subdivision_premiums %}<section aria-label="Премии подразделения {{ group.subdivision }}"><h3>{{ group.subdivision }}</h3><div class="sh-premium-grid sh-quarter-cards">
-{% for cell in group.cells %}<article class="sh-premium-card" data-subdivision-premium="{{ cell.code }}"><header><h3>{{ cell.label }}</h3><span class="sh-card-currency">{{ ledger.currency }}</span></header>
-<span class="sh-card-caption">{% if cell.code == '5' %}Годовая премия{% else %}Премия{% endif %} с учётом выполнения плана</span><strong class="sh-card-amount">{{ cell.amount|report_cash }}</strong>
-{% if cell.code != '5' %}<div class="sh-card-accrual"><span>В годовую премию</span><b>{{ cell.annual_accrual|report_cash }}</b></div>{% endif %}
-<div class="sh-card-possible"><span>{% if cell.code == '5' %}Возможная годовая премия{% else %}Возможная премия{% endif %}</span><b>{{ cell.possible|report_cash }}</b></div>
-{% if cell.code == '5' %}<div class="sh-card-possible"><span>Прогноз годовой премии при 100% плана</span><b>{{ cell.forecast_annual|report_cash }}</b></div>{% if presentation.show_catchup %}<div class="sh-card-possible"><span>Доплата за кварталы с учётом выполнения</span><b>{{ cell.bonus|report_cash }}</b></div><div class="sh-card-possible"><span>Возможная доплата за кварталы</span><b>{{ cell.potential_bonus|report_cash }}</b></div>{% endif %}<div class="sh-card-accrual"><span>Итого к выплате за год</span><b>{{ cell.total|report_cash }}</b></div>
-{% else %}<div class="sh-card-possible"><span>Прогноз при 100% плана · квартальная часть</span><b>{{ cell.forecast_quarter|report_cash }}</b></div><div class="sh-card-possible"><span>Прогноз при 100% плана · в годовую премию</span><b>{{ cell.forecast_annual|report_cash }}</b></div>{% endif %}
-</article>{% endfor %}</div></section>{% endfor %}{% endif %}
+{% for cell in group.cells %}{% include 'admin_motivation/reports_next/_overview_premium_period.html' with subdivision_card=True %}{% endfor %}</div></section>{% endfor %}{% endif %}
