@@ -1,7 +1,7 @@
 {% extends 'admin_motivation/base.html' %}{% load static %}{% block content %}
 <link rel="stylesheet" href="{% static 'admin_motivation/curators.css' %}">
 <section class="content cu-page">
-<h1>Коэффициенты кураторов</h1><p>Выберите версию коэффициентов, затем куратора и подразделение для работы со ставками K0–K4. Для каждого подразделения ставки задаются отдельно.</p>
+<h1>Коэффициенты кураторов</h1><p>{% include 'admin_motivation/_curator_matrix_buttons.html' %}</p><p>Выберите версию коэффициентов, затем куратора и подразделение для работы со ставками K0–K4. Для каждого подразделения ставки задаются отдельно.</p>
 <p><a href="{% url 'motivation_curators' %}">Справочник кураторов и закрепления →</a></p>
 <form method="get"><label>Версия коэффициентов<select name="version">{% for v in versions %}<option value="{{ v.pk }}"{% if v.pk == selected_version.pk %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label><button class="btn btn-outline-primary">Показать</button></form>
 {% if selected_version %}<p>{% if version_editable %}Редактирование ставок в выбранном черновике.{% else %}Версия доступна для просмотра. Для изменения ставок выберите последний черновик.{% endif %}</p>{% else %}<p>Создайте версию коэффициентов, чтобы задать ставки.</p>{% endif %}

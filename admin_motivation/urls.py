@@ -8,7 +8,7 @@ from . import report_navigation_views,coefficient_iteration_views,coefficient_it
 from . import shareholder_views
 
 from . import global_from_branches_views
-from . import curator_views
+from . import curator_views, curator_matrix_views
 
 from . import premium_distribution_views, sales_employee_views, closing_details_views, fao_views, calculation_guide_views
 
@@ -21,6 +21,7 @@ urlpatterns = [
     path('coefficients/from-subdivisions/',global_from_branches_views.page,name='motivation_global_from_subdivisions'),
     path('curator-coefficients/copy-global/',curator_views.copy_global,name='motivation_curator_copy_global'),
     path('curator-coefficients/global/',curator_views.global_rates,name='motivation_curator_global_rates'),
+    path('curator-coefficients/import/',curator_matrix_views.page,name='motivation_curator_matrix_import'),
     path('curator-coefficients/',curator_views.coefficient_workspace,name='motivation_curator_coefficients'),
     path('sales-employees/',sales_employee_views.directory,name='motivation_sales_employees'),
     path('distributions/comparisons/',closing_details_views.comparisons,name='motivation_closing_comparisons'),
