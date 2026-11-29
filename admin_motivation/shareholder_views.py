@@ -195,6 +195,8 @@ def report(request,pk,kind):
                 employee_page=Paginator(display['employees'],50).get_page(query.get('page',1)),ledger_page=Paginator(display['registry_rows'],50).get_page(query.get('page',1)))
             if kind=='mine':
                 display.update(rewrite_links(personal_details(data,query,period_codes=periods),run))
+                from .services.personal_period_explanations import enrich as enrich_personal_explanations
+                enrich_personal_explanations(display)
             if kind=='detail':
                 from .services.manager_detail import combine_reports
                 detail=new_detail_labels(combine_reports(data['sections'],data['currency']))
