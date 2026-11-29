@@ -21,6 +21,11 @@ class PersonalMatrixPlanTests(SimpleTestCase):
         self.assertIn('data-matrix-plan-button="0"', html)
         self.assertIn('data-matrix-plan-button="total"', html)
         self.assertIn('План сотрудника, USD', html)
+        self.assertIn('data-matrix-motivation-button="0"', html)
+        self.assertIn('data-matrix-motivation-button="total"', html)
+        self.assertIn('План мотивационный, USD', html)
+        self.assertIn('Факт мотивационный, USD', html)
+        self.assertIn('hidden data-matrix-motivation-cell="0"', html)
         self.assertIn('hidden data-matrix-plan-cell="0"', html)
 
     def test_ordinary_reports_keep_existing_columns(self):
@@ -29,3 +34,5 @@ class PersonalMatrixPlanTests(SimpleTestCase):
                                 dict(presentation=display, ledger=ledger))
         self.assertNotIn('data-matrix-plan-button', html)
         self.assertNotIn('data-matrix-plan-cell', html)
+        self.assertNotIn('data-matrix-motivation-button', html)
+        self.assertNotIn('data-matrix-motivation-cell', html)
