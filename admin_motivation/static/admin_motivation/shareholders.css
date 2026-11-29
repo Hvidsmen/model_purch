@@ -24,3 +24,6 @@
 .content-wrapper .nr-page .nr-matrix[data-forecast-columns="2"] .nr-matrix-periods>.nr-matrix-final-head{grid-column:span 8}
 .content-wrapper .nr-page .nr-matrix[data-forecast-columns="2"][data-mode=basic] .nr-matrix-periods>strong{grid-column:span 4}
 .content-wrapper .nr-page .nr-matrix[data-forecast-columns="2"][data-mode=basic] .nr-matrix-periods>.nr-matrix-final-head{grid-column:span 6}
+
+/* Keep each premium period together: actual, possible and plan-only forecast. */
+.sh-premium-columns{table-layout:auto!important;min-width:100%}.sh-premium-columns th,.sh-premium-columns td{min-width:145px;vertical-align:top!important}.sh-premium-columns th:first-child,.sh-premium-columns td:first-child{min-width:170px}.sh-premium-columns th small{display:block;font-size:10px;font-weight:400;margin-top:7px}.sh-premium-columns .sh-premium-cell{padding:12px!important}.sh-premium-metric{display:grid;gap:3px;margin-bottom:12px;font-variant-numeric:tabular-nums}.sh-premium-metric:last-child{margin-bottom:0}.sh-premium-metric>span{font-size:10px;line-height:1.35;color:#65758d;white-space:normal}.sh-premium-metric strong,.sh-premium-metric>a{font-size:12px;font-weight:400;white-space:nowrap}.sh-premium-primary strong,.sh-premium-primary>a{font-weight:600}.sh-premium-columns tfoot .sh-premium-metric>span{color:inherit;opacity:.8}

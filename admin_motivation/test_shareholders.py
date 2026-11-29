@@ -288,8 +288,8 @@ class ShareholderReadPerformanceTests(TestCase):
         url=reverse('motivation_shareholder_report',args=[self.run.pk,'team'])
         response=self.client.get(url,{'period':['1','5'],'type':'Политики'})
         self.assertEqual(response.status_code,200)
-        self.assertContains(response,'Доплата за кварталы, USD')
-        self.assertContains(response,'Доплата за кварталы',count=3)
+        self.assertContains(response,'Доплаты за кварталы')
+        self.assertContains(response,'data-premium-column="catchup"',count=3)
         self.assertEqual(response.context['presentation']['bonus'],0)
         for section in response.context['presentation']['team_sections']:
             self.assertEqual(section['bonus'],0)

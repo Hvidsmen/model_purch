@@ -172,6 +172,9 @@ def present(kind, data, ledger=None, period='all'):
         section['premium_column_count']=len(codes)+3+(2 if result.get('forecast_100') else 0)
         if result['show_catchup'] and ledger.get('shareholder_forecast'):section['premium_column_count']+=2 if ledger.get('original_rules') else 1
         if not ledger.get('shareholder_forecast') and section['kind'] not in ('Директора','Кураторы'):section['premium_column_count']+=1
+    if kind=='team' and ledger.get('shareholder_forecast'):
+        from .shareholder_team_columns import enrich as enrich_team_columns
+        enrich_team_columns(result)
     if any('distributed_total' in row for row in ledger['rows']):
         from .distribution_reporting import enrich
         enrich(result,ledger)
