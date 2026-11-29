@@ -20,6 +20,14 @@ class Scope:
         self.kinds=[k for k in TAGS.values() if k in types]
         if not self.kinds:raise PermissionDenied
 
+    def cache_identity(self):
+        import hashlib,json
+        rules=[]
+        for kind in self.kinds:
+            rule,branches=self.worker(kind)
+            rules.append((kind,sorted(branches),bool(rule.get('all_authors')),rule.get('author')))
+        return hashlib.sha256(json.dumps([self.user.pk,rules],ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+
     def worker(self,kind):
         if kind in self._workers:return self._workers[kind]
         if kind not in self.kinds:raise PermissionDenied

@@ -112,8 +112,7 @@ def load(run,query,periods,kinds,*,audit=True):
     from .shareholder_reports import matches,KINDS
     from .shareholder_regions import enabled,REGIONS
     if run.metadata.get('plan_forecast_version')!=VERSION:return []
-    history_rows=[row for chunk in run.chunks.filter(dataset='forecast_history',mode='combined').only('payload').order_by('sequence') for row in chunk.payload]
-    histories={'separate':History(history_rows),'combined':History({**r,'Подразделение':'Д-Москва' if r.get('Подразделение')=='ТЕРМОТРЕЙД' else r.get('Подразделение')} for r in history_rows)}
+    history_rows=None;histories={}
     quarter_share=number(run.configuration['quarter_share'])/100
     year_share=number(run.configuration['year_share'])/100
     fx=Decimal(1) if query.get('currency','USD')=='USD' else number(run.configuration.get('forecast_usd_rub'))
@@ -130,7 +129,13 @@ def load(run,query,periods,kinds,*,audit=True):
                     mode='separate' if run.scenario=='separate' and code in ('1','2','3') else 'combined'
                     if enabled(run) and row.get('Подразделение') in REGIONS:mode='combined'
                     if chunk.mode!=mode:continue
-                    if item is None:item=estimate(row,histories[mode],quarter_share,year_share,fx,audit=audit)
+                    if item is None:
+                        if history_rows is None:
+                            history_rows=[r for chunk in run.chunks.filter(dataset='forecast_history',mode='combined').only('payload').order_by('sequence') for r in chunk.payload]
+                        if mode not in histories:
+                            histories[mode]=History(history_rows if mode=='separate' else
+                                ({**r,'Подразделение':'Д-Москва' if r.get('Подразделение')=='ТЕРМОТРЕЙД' else r.get('Подразделение')} for r in history_rows))
+                        item=estimate(row,histories[mode],quarter_share,year_share,fx,audit=audit)
                     result.append({**item,'kind':kind,'code':code,'quarter':ZERO if code=='5' else item['quarter']})
     return result
 
