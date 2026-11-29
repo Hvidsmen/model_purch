@@ -62,6 +62,20 @@ def _background_catalog(domain, server, exact, key):
     raise DirectoryPending('Загружаем каталог AD. Первая загрузка может занять до двух минут…')
 
 
+def directory_server(domain):
+    """Explicit per-domain controllers override the legacy primary-domain setting."""
+    configured={}
+    for item in os.environ.get('PORTAL_AD_DIRECTORY_SERVERS','').split(';'):
+        if not item.strip():continue
+        name,separator,server=item.partition('=')
+        name,server=name.strip().casefold(),server.strip()
+        if not separator or not name or not server or name in configured:
+            raise RuntimeError('PORTAL_AD_DIRECTORY_SERVERS: используйте DOMAIN=server;DOMAIN2=server2 без повторов доменов.')
+        configured[name]=server
+    return configured.get(domain.casefold(),
+        os.environ.get('PORTAL_AD_DIRECTORY_SERVER','').strip() if domain.casefold()==settings.AD_NETBIOS_DOMAIN.casefold() else '')
+
+
 def search_accounts(query, *, background=False, domain=None):
     if os.name != 'nt':
         raise RuntimeError('Поиск AD доступен на Windows-сервере, включённом в домен.')
@@ -79,7 +93,7 @@ def search_accounts(query, *, background=False, domain=None):
         if requested.casefold() not in domains:
             raise RuntimeError('Домен не найден среди доменов AD и доверенных доменов Windows. Выберите домен из списка.')
     domain = requested
-    server = os.environ.get('PORTAL_AD_DIRECTORY_SERVER', '').strip() if domain.casefold() == settings.AD_NETBIOS_DOMAIN.casefold() else ''
+    server = directory_server(domain)
     if not domain:
         raise RuntimeError('Задайте PORTAL_AD_NETBIOS_DOMAIN для поиска AD.')
     key = 'portal-domain-users:' + domain.casefold() + ':' + server.casefold()
