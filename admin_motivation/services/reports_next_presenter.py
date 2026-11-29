@@ -288,7 +288,7 @@ def personal_details(ledger, query, *, period_codes=None):
                 block = blocks[index]
                 plan, fact, ratio = block[14:17]
                 threshold = ledger.get('payout_threshold')
-                result.append({'possible': block[13], 'remaining': max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None and period_code(label) != '1' else None,
+                result.append({'plan': plan, 'fact': fact, 'possible': block[13], 'remaining': max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None and period_code(label) != '1' else None,
                     'ratio': ratio, 'calculated': block[17],
                     'forecast_quarter':block[20] if data.get('extended_forecast') else None,
                     'forecast_annual':block[21] if data.get('extended_forecast') else None,

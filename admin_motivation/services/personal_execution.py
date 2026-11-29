@@ -35,7 +35,7 @@ def rows(ledger,data,kind,branch):
         plan=sum((p for p,f in values),ZERO) if known else None
         fact=sum((f for p,f in values),ZERO) if known else None
         execution=ratio(fact,plan) if known else None
-        return {'possible':None,'remaining':max(plan-fact,ZERO) if plan is not None and plan>0 else None,'ratio':execution,
+        return {'plan':plan,'fact':fact,'possible':None,'remaining':max(plan-fact,ZERO) if plan is not None and plan>0 else None,'ratio':execution,
                 'calculated':None,'forecast_quarter':None,'forecast_annual':None,
                 'status':'nr-matrix-good' if execution is not None and execution>=threshold else 'nr-matrix-low' if execution is not None else ''}
     result=[]
