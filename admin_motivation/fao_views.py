@@ -46,7 +46,7 @@ class Adjustment(forms.Form):
 
 
 @require_http_methods(['GET','POST'])
-def page(request):
+def legacy_page(request):
     service.authorize(request.user)
     today=timezone.localdate();data=request.POST if request.method=='POST' else request.GET
     selection=Selection(data if 'subdivision' in data else None,initial={'year':today.year,'quarter':(today.month-1)//3+1})
@@ -125,6 +125,15 @@ def page(request):
         adjustment.fields['correction_date'].widget.attrs.update(min=date(review.year,month,1).isoformat(),max=date(review.year,month+2,monthrange(review.year,month+2)[1]).isoformat())
     return render(request,'admin_motivation/fao_review.html',dict(selection=selection,review=review,search=search,adjustment=adjustment,
         document_info=document_info,preview=preview,history=history,ready_error=ready_error,payment_closure=payment_closure,skip_motivation_workflow=True))
+
+
+@require_http_methods(['GET','POST'])
+def page(request):
+    # Old signed/form submissions remain usable during an application update.
+    if request.method=='POST' and request.POST.get('subdivision'):
+        return legacy_page(request)
+    from .fao_registry_views import page as registry_page
+    return registry_page(request)
 
 
 @require_http_methods(['POST'])

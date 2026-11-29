@@ -170,6 +170,8 @@ def adjust(user,review_id,revision,document_id,new_amount,correction_date,exclud
     payload=scale_rows(document,delta,correction_date)
     item=FaoCorrection.objects.create(review=review,document=document,previous_amount=before,new_amount=amount,delta=delta,
         correction_date=correction_date,excluded=excluded,payload=payload,actor=user,actor_label=(user.get_full_name() or user.get_username())[:255])
+    from ..models import FaoReviewDocument
+    FaoReviewDocument.objects.get_or_create(review=review,document=document,defaults={'added_by':user,'actor_label':(user.get_full_name() or user.get_username())[:255]})
     # Distinguish correction rows from the immutable original document on lookup.
     # This is part of the initial insert; the append-only model is not updated.
     review.revision+=1;review.save(update_fields=['revision'])
