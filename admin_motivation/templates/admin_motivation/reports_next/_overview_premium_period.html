@@ -1,5 +1,5 @@
 {% load report_format %}
-<article class="sh-premium-card" {% if subdivision_card %}data-subdivision-premium="{{ cell.code }}"{% else %}data-kind-premium="{{ cell.code }}"{% endif %}><header><h3>{{ cell.label }}</h3><span class="sh-card-currency">{{ ledger.currency }}</span></header>
+<article class="sh-premium-card" {% if subdivision_card %}data-subdivision-premium="{{ cell.code }}"{% else %}data-kind-premium="{{ cell.code }}"{% endif %}><header><h3>{{ cell.label|shareholder_period_label }}</h3><span class="sh-card-currency">{{ ledger.currency }}</span></header>
 <span class="sh-card-caption">{% if cell.code == '5' %}Годовая премия{% else %}Премия{% endif %} с учётом выполнения плана</span><strong class="sh-card-amount">{{ cell.amount|report_cash }}</strong>
 {% if cell.code != '5' %}<div class="sh-card-accrual"><span>В годовую премию</span><b>{{ cell.annual_accrual|report_cash }}</b></div>{% endif %}
 <div class="sh-card-possible"><span>{% if cell.code == '5' %}Возможная годовая премия{% else %}Возможная премия{% endif %}</span><b>{{ cell.possible|report_cash }}</b></div>

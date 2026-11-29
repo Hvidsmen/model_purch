@@ -41,3 +41,9 @@ def report_kind_order(rows):
     """Keep premium tabs and execution bases in the same business order."""
     order = {name: index for index, name in enumerate(('Политики', 'Продажи', 'Директора', 'Кураторы'))}
     return sorted(rows or [], key=lambda row: (order.get(row.get('kind'), len(order)), str(row.get('kind') or '')))
+
+
+@register.filter
+def shareholder_period_label(value):
+    from ..services.reports_next import period_code
+    return '1 кв. (100% выплата)' if period_code(str(value or ''))=='1' else value
