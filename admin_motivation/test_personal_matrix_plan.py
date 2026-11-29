@@ -36,3 +36,15 @@ class PersonalMatrixPlanTests(SimpleTestCase):
         self.assertNotIn('data-matrix-plan-cell', html)
         self.assertNotIn('data-matrix-motivation-button', html)
         self.assertNotIn('data-matrix-motivation-cell', html)
+
+    def test_execution_rows_do_not_show_plan_fact_in_employee_columns(self):
+        row={'metrics':[{'plan':12345,'fact':6789}],'total_metrics':{'plan':12345,'fact':6789}}
+        context=dict(row=row,section={},presentation={},shareholder_report=True)
+        employee=render_to_string('admin_motivation/reports_next/_my_matrix_values.html',context)
+        self.assertIn('12\u00a0345,00',employee)
+        self.assertIn('6\u00a0789,00',employee)
+        execution=render_to_string('admin_motivation/reports_next/_my_matrix_values.html',dict(context,hide_execution_plan_fact=True))
+        self.assertNotIn('12\u00a0345,00',execution)
+        self.assertNotIn('6\u00a0789,00',execution)
+        self.assertEqual(execution.count('data-matrix-plan-cell='),4)
+        self.assertEqual(execution.count('data-matrix-motivation-cell='),4)
