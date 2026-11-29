@@ -100,7 +100,7 @@ def begin(user,branch,year,quarter,reason):
     Subdivision.all_objects.select_for_update().get(pk=branch.pk)
     from .period_closure import ensure_open
     ensure_open(branch,year,quarter)
-    if FaoReview.objects.filter(subdivision=branch,state='open').exists():raise ValidationError('Корректировка подразделения уже открыта.')
+    if FaoReview.objects.filter(subdivision=branch,year=year,quarter=quarter,state='open').exists():raise ValidationError('Корректировка подразделения за выбранный год и квартал уже открыта.')
     review=FaoReview.objects.create(subdivision=branch,year=year,quarter=quarter,reason=reason.strip(),opened_by=user,opened_label=(user.get_full_name() or user.get_username())[:255])
     invalidate(user,branch,year,quarter)
     invalidate(user,branch,year,5)

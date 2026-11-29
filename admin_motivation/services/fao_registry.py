@@ -57,6 +57,12 @@ def choices(user,year,quarter,search=''):
     return dict(results=result,more=len(rows)>50)
 
 
+def ensure_document_available(document,year,quarter):
+    other=FaoReviewDocument.objects.filter(document=document,review__state='open').exclude(review__year=year,review__quarter=quarter).select_related('review').first()
+    if other:
+        raise ValidationError(f'Документ уже находится на проверке: {other.review.quarter} квартал {other.review.year}. Сначала завершите эту проверку.')
+
+
 @transaction.atomic
 def add(user,year,quarter,token):
     fao_review.authorize(user)
@@ -76,6 +82,7 @@ def add(user,year,quarter,token):
         if execution.pk!=selected['execution']:raise ValidationError('Основной расчёт изменился. Выберите документ заново.')
         from .fao_documents import lookup
         document=lookup(branch,selected['number'],document_date)
+    ensure_document_available(document,year,quarter)
     review=fao_review.current(branch,year,quarter)
     if not review or review.state!='open':
         review=fao_review.begin(user,branch,year,quarter,'Проверка РТУ: '+document.number)
@@ -119,6 +126,7 @@ def reopen(user,entry_id,revision,year,quarter):
     entry=FaoReviewDocument.objects.select_related('review','document','review__subdivision').get(pk=entry_id,review__year=year,review__quarter=quarter)
     branch=Subdivision.all_objects.select_for_update().get(pk=entry.review.subdivision_id)
     review=FaoReview.objects.select_for_update().get(pk=entry.review_id)
+    ensure_document_available(entry.document,year,quarter)
     current=fao_review.current(branch,year,quarter)
     if review.state!='completed' or review.revision!=revision:
         raise ValidationError('Цикл проверки изменился. Обновите список РТУ.')

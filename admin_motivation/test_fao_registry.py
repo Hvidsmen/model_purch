@@ -150,3 +150,16 @@ class FaoRegistryTests(TestCase):
             joined=registry.reopen(self.finance,second.pk,done.revision,2026,3)
         self.assertEqual(new.pk,joined.pk)
         self.assertEqual(FaoReviewDocument.objects.filter(review=new).count(),2)
+
+    def test_other_quarter_does_not_block_branch_but_same_document_is_protected(self):
+        first=self.document(number='first')
+        old=self.add(first)
+        second=self.document(number='second')
+        with patch('admin_motivation.services.fao_review.timezone.localdate',return_value=date(2026,11,29)):
+            new=registry.add(self.finance,2026,1,self.token(second,quarter=1))
+            self.assertEqual(new.review.quarter,1)
+            self.assertNotEqual(new.review_id,old.review_id)
+            self.assertEqual(registry.add(self.finance,2026,1,self.token(second,quarter=1)).pk,new.pk)
+            with self.assertRaisesMessage(ValidationError,'3 квартал 2026'):
+                registry.add(self.finance,2026,1,self.token(first,quarter=1))
+        self.assertEqual(FaoReview.objects.filter(subdivision=self.branch,state='open').count(),2)
