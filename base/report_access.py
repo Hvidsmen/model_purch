@@ -37,7 +37,7 @@ def _politician_scope(user):
         from admin_motivation.models import TypeCoeff
         groups = motivation_scopes(user.groups.all()).prefetch_related('subdivisions__merged_into')
         branches = sorted({(branch.merged_into or branch).subdivision_key for group in groups for branch in group.subdivisions.all()})
-        types = ['Политики'] if role == DEPUTY_DIRECTOR else sorted({name.strip() for name in TypeCoeff.objects.values_list('type_coeff_name', flat=True) if name and name.strip() and name.strip() != 'Кураторы'})
+        types = ['Политики'] if role == DEPUTY_DIRECTOR else sorted({'Директора'} | {name.strip() for name in TypeCoeff.objects.values_list('type_coeff_name', flat=True) if name and name.strip() and name.strip() != 'Кураторы'})
         if not branches or not types:
             return None
         result = {'subdivision': branches, 'type': types, 'all_authors': True, 'reports': report_kinds(user)}
