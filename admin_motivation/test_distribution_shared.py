@@ -155,3 +155,17 @@ class SharedDistributionTests(TestCase):
         self.assertEqual(self.balance(batch),0)
         changes=self.changes(batch);changes[negative['id']]['amount']='0'
         with self.assertRaises(ValidationError):service.update(self.admin,batch.pk,batch.revision,changes)
+
+    def test_detail_displays_each_kind_fund_and_cross_kind_remaining(self):
+        batch=self.fill_sales(self.batch())
+        batch=self.edit(batch,'Политики',80,action='go_directors')
+        batch=self.edit(batch,'Директора',110,action='go_sales')
+        self.client.force_login(self.admin)
+        response=self.client.get(reverse('motivation_distribution_detail',args=[batch.pk]))
+        self.assertEqual(response.status_code,200)
+        by_kind={f['kind']:f for f in response.context['kind_funds']}
+        self.assertEqual(by_kind['Политики']['remaining'],Decimal(20))
+        self.assertEqual(by_kind['Директора']['remaining'],Decimal(-10))
+        self.assertEqual(sum(f['remaining'] for f in by_kind.values()),self.balance(batch))
+        self.assertContains(response,'data-kind-fund',count=3)
+        self.assertContains(response,'Остаток своего фонда',count=3)
