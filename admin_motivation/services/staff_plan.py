@@ -32,7 +32,10 @@ def shares(amount, count):
 
 @with_exclusions
 @transaction.atomic
-def calculate(plan_id, version_id, actor, quarter_share=Decimal(80)):
+def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub):
+    usd_rub = number(usd_rub)
+    if not 0 < usd_rub <= 1000000:
+        raise ValidationError('Укажите курс USD/RUB больше нуля и не более 1 000 000.')
     quarter_share = number(quarter_share)
     if not 0 <= quarter_share <= 100:
         raise ValidationError('Квартальная доля должна быть от 0 до 100%.')
@@ -158,11 +161,16 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80)):
     for row in rows:
         for field in ('plan','annual','total'):
             row[field] = str(row[field])
+        row['quarters_rub'] = [str(v*usd_rub) for v in row['quarters']]
+        row['annual_rub'] = str(number(row['annual'])*usd_rub)
+        row['total_rub'] = str(number(row['total'])*usd_rub)
         row['quarters'] = list(map(str,row['quarters']))
-    result = dict(rows=rows,details=details,warnings=sorted(warnings),
+    for detail in details:
+        detail['motivation_rub'] = str(number(detail['motivation'])*usd_rub)
+    result = dict(total_rub=str(sum((number(r['total_rub']) for r in rows),ZERO)),rows=rows,details=details,warnings=sorted(warnings),
         total=str(sum((number(r['total']) for r in rows),ZERO)))
     return StaffPlanCalculation.objects.create(created_by=actor,plan=plan,version=version,
-        inputs=dict(year=2027,basis='plan_at_100',plan_title=plan.title,source_version=plan.source_version,
+        inputs=dict(usd_rub=str(usd_rub),year=2027,basis='plan_at_100',plan_title=plan.title,source_version=plan.source_version,
             version_title=str(version),version_status=version.status,version_revision=version.revision,
             quarter_share=str(quarter_share),year_share=str(100-quarter_share),
             excluded_subdivisions=list(excluded_names()),participation_rules=list(rules())),result=result)

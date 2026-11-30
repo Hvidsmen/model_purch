@@ -42,7 +42,7 @@ class StaffPlanTests(TestCase):
     def test_all_four_kinds_equal_shares_and_no_global_double_count(self):
         SalesPlanLine.objects.create(scenario=self.plan,plan_date=date(2027,1,1),subdivision='',
             planning_group_sales='Global',group='Global',brand='Global',amount_usd=999999,segment_amounts={'O0':'999999'})
-        run=calculate(self.plan.pk,self.version.pk,self.admin)
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         policies=[r for r in run.result['rows'] if r['kind']=='Политики']
         self.assertEqual([D(r['plan']) for r in policies],[D(500),D(500)])
         self.assertEqual([D(r['total']) for r in policies],[D(50),D(50)])
@@ -57,7 +57,7 @@ class StaffPlanTests(TestCase):
         self.p2.is_archived=True;self.p2.save()
         self.s1.started_on=date(2027,2,1);self.s1.save()
         self.director.subdivisions.clear()
-        run=calculate(self.plan.pk,self.version.pk,self.admin)
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         policies=[r for r in run.result['rows'] if r['kind']=='Политики']
         self.assertEqual(len(policies),1);self.assertEqual(D(policies[0]['plan']),D(1000))
         self.assertFalse(any(r['kind']=='Директора' for r in run.result['rows']))
@@ -70,13 +70,13 @@ class StaffPlanTests(TestCase):
         self.line.source_subdivisions={self.a.subdivision_key:{'amount':'600','segments':{'O0':'600'},'channel':'Дилерский'},
             self.b.subdivision_key:{'amount':'400','segments':{'O0':'400'},'channel':'Дилерский'}}
         self.line.save()
-        run=calculate(self.plan.pk,self.version.pk,self.admin)
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         rows=[r for r in run.result['rows'] if r['kind']=='Кураторы']
         self.assertEqual({r['subdivision']:D(r['total']) for r in rows},{self.a.subdivision_key:D(30),self.b.subdivision_key:D(40)})
 
     def test_view_save_excel_and_permissions(self):
         url=reverse('motivation_staff_plan')
-        response=self.client.post(url,{'plan':self.plan.pk,'version':self.version.pk,'quarter_share':80})
+        response=self.client.post(url,{'plan':self.plan.pk,'version':self.version.pk,'quarter_share':80,'usd_rub':80})
         self.assertEqual(response.status_code,302)
         run=StaffPlanCalculation.objects.latest('pk')
         self.assertContains(self.client.get(response.url),'Расчёт №')
@@ -91,12 +91,12 @@ class StaffPlanTests(TestCase):
 
     def test_empty_year_invalid_segments_and_missing_personal_rates(self):
         empty=SalesPlanScenario.objects.create(title='Empty',source_version='Empty')
-        with self.assertRaises(ValidationError):calculate(empty.pk,self.version.pk,self.admin)
+        with self.assertRaises(ValidationError):calculate(empty.pk,self.version.pk,self.admin,usd_rub=80)
         self.line.segment_amounts={'O0':'10'};self.line.save()
-        with self.assertRaises(ValidationError):calculate(self.plan.pk,self.version.pk,self.admin)
+        with self.assertRaises(ValidationError):calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         self.line.segment_amounts={'O0':'1000','channels':{'Дилерский':['1000','0','0','0','0']}};self.line.save()
         SubdivisionDirectorCoeff.objects.filter(employee=self.director).delete()
-        run=calculate(self.plan.pk,self.version.pk,self.admin)
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         row=next(r for r in run.result['rows'] if r['kind']=='Директора')
         self.assertTrue(row['missing']);self.assertEqual(D(row['total']),0)
 
@@ -105,7 +105,7 @@ class StaffPlanTests(TestCase):
         SalesPlanLine.objects.create(scenario=self.plan,plan_date=date(2026,1,1),subdivision=self.a.subdivision_key,
             planning_group_sales=self.good.planning_group_sales,group=self.good.group,brand=self.good.brand,
             amount_usd=88888,segment_amounts={'O0':'88888'})
-        run=calculate(self.plan.pk,self.version.pk,self.admin)
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         rows=[r for r in run.result['rows'] if r['kind']=='Политики']
         self.assertEqual(sum((D(r['plan']) for r in rows),D(0)),D(1000))
         self.assertEqual(sum((D(r['total']) for r in rows),D(0)),D(100))
@@ -113,10 +113,10 @@ class StaffPlanTests(TestCase):
 
     def test_missing_policy_rates_are_visible_and_zero_rates_are_valid(self):
         SubdivisionCoeff.objects.filter(type_coeff__type_coeff_name='Политики').delete()
-        run=calculate(self.plan.pk,self.version.pk,self.admin)
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         self.assertTrue(all(r['missing'] for r in run.result['rows'] if r['kind']=='Политики'))
         SubdivisionCoeff.objects.filter(type_coeff__type_coeff_name='Продажи').update(motivation_coeff=0)
-        run=calculate(self.plan.pk,self.version.pk,self.admin)
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         row=next(r for r in run.result['rows'] if r['kind']=='Продажи')
         self.assertFalse(row['missing']);self.assertEqual(D(row['total']),0)
 
@@ -126,6 +126,44 @@ class StaffPlanTests(TestCase):
         user=User.objects.create_user(username='staff-plan-modeler')
         user.groups.add(Group.objects.get_or_create(name=MODELER)[0])
         self.client.force_login(user)
-        response=self.client.post(reverse('motivation_staff_plan'),{'plan':self.plan.pk,'version':self.version.pk,'quarter_share':70})
+        response=self.client.post(reverse('motivation_staff_plan'),{'plan':self.plan.pk,'version':self.version.pk,'quarter_share':70,'usd_rub':80})
         self.assertEqual(response.status_code,302)
         self.assertEqual(self.client.get(response.url).status_code,200)
+
+    def test_rubles_use_saved_rate_for_every_period_and_excel(self):
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=D('91.234567'))
+        self.assertEqual(run.inputs['usd_rub'],'91.234567')
+        self.assertEqual(D(run.result['total_rub']),D(run.result['total'])*D('91.234567'))
+        for row in run.result['rows']:
+            self.assertEqual(D(row['total_rub']),D(row['total'])*D('91.234567'))
+            self.assertEqual(sum(map(D,row['quarters_rub']))+D(row['annual_rub']),D(row['total_rub']))
+        url=reverse('motivation_staff_plan_result',args=[run.pk])
+        self.assertContains(self.client.get(url),'Всего, RUB')
+        from io import BytesIO
+        from openpyxl import load_workbook
+        response=self.client.get(url+'?excel=1')
+        book=load_workbook(BytesIO(b''.join(response.streaming_content)))
+        sheet=book['Мотивация 2027']
+        self.assertEqual(sheet.cell(3,16).value,'Всего, RUB')
+        self.assertAlmostEqual(sheet.cell(4,16).value,float(run.result['rows'][0]['total_rub']))
+        # A saved result is not translated again using an external/current rate.
+        self.line.amount_usd=2000;self.line.save()
+        run.refresh_from_db()
+        self.assertEqual(D(run.result['total_rub']),D(run.result['total'])*D('91.234567'))
+
+    def test_invalid_rates_and_old_results_without_exchange_rate(self):
+        for rate in [0,-1,'NaN','Infinity',1000001]:
+            with self.assertRaises(ValidationError):
+                calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=rate)
+        response=self.client.post(reverse('motivation_staff_plan'),{'plan':self.plan.pk,'version':self.version.pk,'quarter_share':80})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(StaffPlanCalculation.objects.count(),0)
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
+        run.inputs.pop('usd_rub');run.result.pop('total_rub')
+        for row in run.result['rows']:
+            for key in ['quarters_rub','annual_rub','total_rub']:row.pop(key)
+        for row in run.result['details']:row.pop('motivation_rub')
+        run.save()
+        url=reverse('motivation_staff_plan_result',args=[run.pk])
+        self.assertContains(self.client.get(url),'курс не задан')
+        self.assertEqual(self.client.get(url+'?excel=1').status_code,200)
