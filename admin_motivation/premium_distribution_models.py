@@ -51,7 +51,7 @@ class PremiumDistributionEvent(models.Model):
 class SalesEmployee(models.Model):
     full_name = models.CharField(max_length=255)
     personnel_number = models.CharField(max_length=64, blank=True)
-    subdivision = models.ForeignKey('admin_motivation.Subdivision', on_delete=models.PROTECT)
+    subdivision = models.ForeignKey('admin_motivation.Subdivision', on_delete=models.PROTECT, null=True, blank=True)
     started_on = models.DateField(null=True, blank=True)
     ended_on = models.DateField(null=True, blank=True)
     is_archived = models.BooleanField(default=False)

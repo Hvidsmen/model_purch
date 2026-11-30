@@ -12,7 +12,11 @@ from . import curator_views, curator_matrix_views
 
 from . import premium_distribution_views, sales_employee_views, closing_details_views, fao_views, calculation_guide_views
 
+from . import employee_import_views
+
 urlpatterns = [
+    path('employee-import/<str:kind>/', employee_import_views.import_names, name='motivation_employee_import'),
+    path('politicians/', employee_import_views.politicians, name='motivation_politicians'),
     path('calculation-guide/',calculation_guide_views.page,name='motivation_calculation_guide'),
     path('fao-review/',fao_views.page,name='motivation_fao_review'),
     path('distributions/<int:pk>/paid/',fao_views.paid,name='motivation_distribution_paid'),
@@ -88,5 +92,3 @@ urlpatterns = [
     path("loader_motive", views.loader_motive, name="loader_motive"),
 
 ]
-
-
