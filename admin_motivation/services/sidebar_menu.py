@@ -12,6 +12,7 @@ def menu(context):
     calc=[]
     if admin:calc.append(link('Задания расчёта','motivation_calculations',route=='motivation_calculations'))
     if not personal and not finance:calc.append(link('Планы продаж','motivation_sales_plans',route.startswith('motivation_sales_plan')))
+    if admin:calc.append(link('Выгрузка в DWH','loader_motive',route=='loader_motive'))
     group('calculation','Расчёт',calc,any(i['active'] for i in calc))
     coefficients=[]
     if not personal:
@@ -37,6 +38,5 @@ def menu(context):
     reports=[link('Основные','motivation_reports',not shareholder and route.startswith(('motivation_report','motivation_plan_summary')))]
     from .shareholder_access import can_view
     if request is not None and can_view(request.user):reports.append(link('Для акционеров','motivation_shareholders',shareholder))
-    if admin:reports.append(link('Выгрузка в DWH','loader_motive',route=='loader_motive'))
     group('reports','Отчёты',reports,any(i['active'] for i in reports))
     return groups
