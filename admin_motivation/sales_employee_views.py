@@ -2,7 +2,7 @@ from django import forms
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404,redirect,render
 from django.views.decorators.http import require_http_methods
-from base.access import role_for,ADMIN,DIRECTOR,BRANCH_DIRECTOR
+from base.access import role_for,ADMIN,MODELER,DIRECTOR,BRANCH_DIRECTOR
 from .models import SalesEmployee,Subdivision,PremiumDistribution
 from .services.premium_distribution import branches,authorize
 
@@ -16,7 +16,7 @@ class EmployeeForm(forms.ModelForm):
 
     def __init__(self,*args,user,**kwargs):
         super().__init__(*args,**kwargs)
-        allowed=branches(user,write=True)
+        allowed=None if role_for(user,'motivation')==MODELER else branches(user,write=True)
         self.fields['subdivision'].queryset=Subdivision.objects.all() if allowed is None else Subdivision.objects.filter(subdivision_key__in=allowed)
         if role_for(user,'motivation')!=ADMIN:self.fields.pop('user')
 
@@ -37,15 +37,15 @@ class EmployeeForm(forms.ModelForm):
 
 @require_http_methods(['GET','POST'])
 def directory(request):
-    allowed=branches(request.user)
-    can_edit=role_for(request.user,'motivation') in (ADMIN,DIRECTOR,BRANCH_DIRECTOR)
+    allowed=None if role_for(request.user,'motivation')==MODELER else branches(request.user)
+    can_edit=role_for(request.user,'motivation') in (ADMIN,MODELER,DIRECTOR,BRANCH_DIRECTOR)
     people=SalesEmployee.objects.select_related('subdivision').all()
     if allowed is not None:people=people.filter(subdivision__subdivision_key__in=allowed)
     employee=get_object_or_404(people,pk=request.GET['employee']) if request.GET.get('employee') else None
     if request.method=='POST' and not can_edit:raise PermissionDenied
     form=EmployeeForm(request.POST or None,user=request.user,instance=employee) if can_edit else None
     if request.method=='POST' and form.is_valid():
-        if employee:authorize(request.user,employee.subdivision,write=True)
+        if employee and role_for(request.user,'motivation')!=MODELER:authorize(request.user,employee.subdivision,write=True)
         form.save()
         return redirect('motivation_sales_employees')
     return render(request,'admin_motivation/distribution/employees.html',{'form':form,'people':people,'can_edit':can_edit})

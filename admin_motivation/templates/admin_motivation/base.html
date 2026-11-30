@@ -222,11 +222,13 @@
 {% block module_navigation %}{% include 'admin_motivation/_sidebar_menu.html' %}{% endblock %}
 {% block module_administration %}
 {% if not portal_reports_only and not portal_motivation_readonly %}
-<details class="portal-section-nav motivation-directory-nav" name="motivation-sidebar" data-motivation-menu {% if request.resolver_match.url_name == 'motivation_curators' or request.resolver_match.url_name == 'motivation_director_directory' or request.resolver_match.url_name == 'motivation_exclusion_directory' or request.resolver_match.url_name == 'motivation_groups_exclusion_directory' or request.resolver_match.url_name == 'motivation_channels_exclusion_directory' or request.resolver_match.url_name == 'motivation_subdivision_directory' %}open{% endif %}>
+<details class="portal-section-nav motivation-directory-nav" name="motivation-sidebar" data-motivation-menu {% if request.resolver_match.url_name == 'motivation_politicians' or request.resolver_match.url_name == 'motivation_employee_import' or request.resolver_match.url_name == 'motivation_sales_employees' or request.resolver_match.url_name == 'motivation_curators' or request.resolver_match.url_name == 'motivation_director_directory' or request.resolver_match.url_name == 'motivation_exclusion_directory' or request.resolver_match.url_name == 'motivation_groups_exclusion_directory' or request.resolver_match.url_name == 'motivation_channels_exclusion_directory' or request.resolver_match.url_name == 'motivation_subdivision_directory' %}open{% endif %}>
 <summary class="nav-link">Справочники</summary>
 <div class="motivation-directory-links">
 <a class="nav-link {% if request.resolver_match.url_name == 'motivation_subdivision_directory' %}active{% endif %}" href="{% url 'motivation_subdivision_directory' %}">Справочник подразделений</a>
 <a class="nav-link {% if request.resolver_match.url_name == 'motivation_director_directory' %}active{% endif %}" href="{% url 'motivation_director_directory' %}">Справочник директоров</a>
+<a class="nav-link {% if request.resolver_match.url_name == 'motivation_politicians' %}active{% endif %}" href="{% url 'motivation_politicians' %}">Справочник политиков</a>
+<a class="nav-link {% if request.resolver_match.url_name == 'motivation_sales_employees' %}active{% endif %}" href="{% url 'motivation_sales_employees' %}">Сотрудники продаж</a>
 <a class="nav-link {% if request.resolver_match.url_name == 'motivation_curators' or request.resolver_match.url_name == 'motivation_curator_rates' %}active{% endif %}" href="{% url 'motivation_curators' %}">Справочник кураторов</a>
 <a class="nav-link {% if request.resolver_match.url_name == 'motivation_exclusion_directory' %}active{% endif %}" href="{% url 'motivation_exclusion_directory' %}">Справочник исключений</a>
 <a class="nav-link {% if request.resolver_match.url_name == 'motivation_groups_exclusion_directory' %}active{% endif %}" href="{% url 'motivation_groups_exclusion_directory' %}">Исключения групп планов продаж</a>
@@ -256,6 +258,3 @@
 
 
 {% endblock %}
-
-
-

@@ -1137,3 +1137,5 @@ from .premium_distribution_models import SalesEmployee
 from .premium_distribution_models import PeriodMotivationCoefficient
 
 from .fao_models import FaoWorkflow, FaoReview, FaoDocument, FaoCorrection, FaoPaymentClosure, FaoReviewDocument
+
+from .employee_directory_models import PoliticianEmployee, EmployeeDirectoryImport, EmployeeDirectoryImportLock

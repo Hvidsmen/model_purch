@@ -24,6 +24,7 @@ def _politician_scope(user):
     if role == SALES:
         from admin_motivation.models import SalesEmployee
         employee=SalesEmployee.objects.select_related('subdivision').filter(user=user).first()
+        if employee and not employee.subdivision_id:return None
         if employee:
             return {'subdivision':[employee.subdivision.subdivision_key],'author':employee.full_name,'type':['Продажи'],'reports':PERSONAL_REPORTS}
     if role == CURATOR:
