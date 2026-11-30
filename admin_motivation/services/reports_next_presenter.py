@@ -174,7 +174,7 @@ def present(kind, data, ledger=None, period='all'):
         if not ledger.get('shareholder_forecast') and section['kind'] not in ('Директора','Кураторы'):section['premium_column_count']+=1
     if kind=='team' and ledger.get('shareholder_forecast'):
         from .shareholder_team_columns import enrich as enrich_team_columns
-        enrich_team_columns(result)
+        enrich_team_columns(result,include_forecast=not ledger.get('hide_plan_targets'))
     if any('distributed_total' in row for row in ledger['rows']):
         from .distribution_reporting import enrich
         enrich(result,ledger)
@@ -261,7 +261,7 @@ def personal_details(ledger, query, *, period_codes=None):
     multiple_curator_branches=len({s.get('branch') for s in personal if s['kind']=='Кураторы' and s.get('branch')})>1
     for section in personal:
         data, kind = section['data'], section['kind']
-        if ledger.get('shareholder_forecast') and not data.get('extended_forecast'):
+        if ledger.get('shareholder_forecast') and not ledger.get('hide_plan_targets') and not data.get('extended_forecast'):
             from .extended_premium_forecast import enrich as enrich_matrix_forecast
             enrich_matrix_forecast(data,ledger)
         for index, label in enumerate(data['periods']):
@@ -333,7 +333,7 @@ def personal_details(ledger, query, *, period_codes=None):
                 link['start'] = date(year, start, 1).isoformat()
                 link['end'] = date(year, end, monthrange(year, end)[1]).isoformat()
                 deal_links.append({'label': 'Год' if selected == '5' else selected + ' кв.', 'url': reverse('motivation_report_next', args=['deals']) + '?' + link.urlencode()})
-            return {'label': node['label'], 'level': level,
+            return {'label': 'Остальное' if ledger.get('hide_plan_targets') and level == 1 and node['label'] == 'Подразделение' else node['label'], 'level': level,
                 'values': [block[19] for block in node['values']], **matrix_metrics(node['values']),
                 'detail_url': detail_url,
                 'deals_url': deal_links[0]['url'], 'deal_links': deal_links,
@@ -350,7 +350,7 @@ def personal_details(ledger, query, *, period_codes=None):
         for group in groups:group['execution_rows']=execution_rows(ledger,data,kind,group['branch'])
         sections.append({'kind': kind, 'periods': [display_period(label) for label in data['periods']], 'groups': groups, 'global_scope': data.get('global_subdivision_mode', False),
                          'forecast_columns':2 if data.get('extended_forecast') else 0,
-                         'metric_columns': len(data['periods']) * (6 if data.get('extended_forecast') else 4) + (8 if data.get('extended_forecast') else 6) - (0 if '5' in (period_codes if period_codes is not None else selected_periods(query)) else 1), 'division': matrix_metrics(data['division_execution']) if data.get('division_execution') else None})
+                         'metric_columns': (-(len(data['periods'])+1) if ledger.get('hide_plan_targets') else 0) + len(data['periods']) * (6 if data.get('extended_forecast') else 4) + (8 if data.get('extended_forecast') else 6) - (0 if '5' in (period_codes if period_codes is not None else selected_periods(query)) else 1), 'division': matrix_metrics(data['division_execution']) if data.get('division_execution') else None})
     # Premium components are additive; cumulative sales targets are not.
     latest = {}
     for goal in goals:
@@ -363,6 +363,8 @@ def personal_details(ledger, query, *, period_codes=None):
         'reward_at_target': None, 'remaining': basis['remaining'] if basis and not basis['first_quarter'] else None,
         'reward_reason': 'Прогноз итоговой премии при 100% пока не рассчитан: неизвестны будущие личные отгрузки, товары и ступени скидки.',
         'basis_note': ('Цель — ' + basis['period'] + '. Квартальная и годовая цели пересекаются, поэтому план, факт и остаток учтены один раз. Возможная премия и премия по расчёту суммируются за выбранные периоды.') if basis else ('Выполнение куратора проверяется отдельно в каждом подразделении. Общий процент не рассчитывается; складываются только премии.' if multiple_curator_branches else 'Выбрано несколько видов мотивации с разными базами выполнения. Единого плана, факта, процента и остатка до 100% нет; смотрите цели по видам. Суммы премий сложены за выбранные периоды.')}
+    if ledger.get('hide_plan_targets'):
+        goal_total['basis_note']='Премии по расчёту суммируются за выбранные периоды. Выполнение проверяется по базе каждого вида мотивации и подразделения.'
     return {'goals': goals, 'goals_with_total': [*goals, goal_total] if goals else [], 'goal_total': goal_total, 'product_sections': sections}
 
 

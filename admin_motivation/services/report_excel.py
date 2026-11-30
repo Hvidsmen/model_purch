@@ -46,6 +46,8 @@ def report_excel(data, parameters, scope='all', *, provenance=None,allocation_ro
             raise ValidationError('Слишком много столбцов для Excel. Уточните годы отчёта.')
         target = book.create_sheet(name)
         target._catchup_keep=columns(headers,show_catchup)
+        if data.get('hide_plan_targets'):
+            target._catchup_keep=[i for i in target._catchup_keep if '100%' not in headers[i]]
         widths=[w for i,w in enumerate(widths) if i in target._catchup_keep]
         target.sheet_view.showGridLines = False
         target.freeze_panes = freeze

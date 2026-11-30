@@ -12,7 +12,9 @@
   let columns = 0;
   headings.forEach((heading, index) => {
    const key = index < count ? String(index) : 'total';
+   const targetColumns = !basic && matrix.dataset.noTargets === 'true' ? 1 : 0;
    let span = index < count ? (basic ? 2 : 4) + forecast : (basic ? 3 : 5) + forecast + catchup;
+   span -= targetColumns;
    kinds.forEach(kind => {
     const button = header.querySelector(`[data-matrix-${kind}-button="${key}"]`);
     const expanded = !basic && button?.getAttribute('aria-expanded') === 'true';

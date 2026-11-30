@@ -19,7 +19,7 @@ def total(values):
 
 
 def enrich(display,ledger):
-    if not ledger.get('shareholder_forecast') or not ledger.get('rows'):return
+    if ledger.get('hide_plan_targets') or not ledger.get('shareholder_forecast') or not ledger.get('rows'):return
     from .plan_premium_forecast import empty_plan_known
     forecast_index=defaultdict(list)
     for item in ledger.get('plan_forecast_rows',[]):
