@@ -44,7 +44,7 @@ class GoodsEditorTests(TestCase):
             self.assertAlmostEqual(cell.value,110)
             self.assertEqual(cell.data_type,'n')
             self.assertEqual(cell.number_format,'0.00')
-            self.assertEqual(headers[10:16],['DDP USD','KDDP','Запас (дни)','% запаса','Объём контейнера, м³','Пошлина, %'])
+            self.assertEqual(headers[10:16],['DDP USD','KDDP','Запас (дни)','Остаток на конец года, %','Объём контейнера, м³','Пошлина, %'])
         finally:workbook.close()
         PGGoods.objects.filter(pk=self.good.pk).update(stock_quantity=1000)
         response=self.client.get(reverse('export_pggoods'),{'scenario':self.scenario.pk})
