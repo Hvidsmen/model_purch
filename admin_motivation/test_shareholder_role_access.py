@@ -227,3 +227,20 @@ class ShareholderRoleAccessTests(TestCase):
             with self.assertNumQueries(0):self.assertEqual(list(shareholder_reports.records(self.run,'report_dir')),[])
         finally:current.reset(token)
         self.assertEqual(first['author'],[OWN])
+
+    def test_each_report_snapshot_is_read_once_without_losing_author_scope(self):
+        from unittest.mock import patch
+        for role in (POLITICIAN,BRANCH_DIRECTOR,DEPUTY_DIRECTOR):
+            user=self.login_role(role)
+            query={'type':'Политики','author':OWN,'subdivision':'A'}
+            from .services.shareholder_scope import current,for_user
+            token=current.set(for_user(user))
+            try:options=shareholder_reports.options(self.run)
+            finally:current.reset(token)
+            for kind in ('mine','detail','registry'):
+                with self.subTest(role=role,kind=kind),patch.object(shareholder_reports,'options',return_value=options),patch.object(shareholder_reports,'records',wraps=shareholder_reports.records) as read:
+                    response=self.client.get(self.url(kind),query)
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(sum(call.args[1]=='report_pol' for call in read.call_args_list),1)
+                if role==POLITICIAN:self.assertNotContains(response,OTHER)
+                self.assertEqual({row['author'] for row in response.context['ledger']['rows']},{OWN})

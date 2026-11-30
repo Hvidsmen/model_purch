@@ -9,7 +9,7 @@ def cards(ledger,display,periods):
     for row in ledger['rows']:
         if row['code'] in periods:rows[row['subdivision'],row['code']].append(row)
     forecasts=defaultdict(list)
-    for group in display.get('registry_rows',[]):
+    for group in ([] if ledger.get('hide_plan_targets') else display.get('registry_rows',[])):
         present={row['code'] for row in group['rows']}
         for column,cell in zip(display['period_columns'],group['period_cells']):
             if column['code'] in present:

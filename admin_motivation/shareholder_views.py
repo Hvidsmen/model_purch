@@ -209,11 +209,12 @@ def report(request,pk,kind):
             if kind=='executive':
                 from .services.subdivision_premium_cards import cards as subdivision_premium_cards
                 context['subdivision_premiums']=subdivision_premium_cards(data,display,periods)
-            macro=reports.macro_rows(data,periods);context['macro_rows']=macro
-            from .services.reports_next_presenter import performance_matrix
-            global_bases=[r for r in data['plan_fact'] if r['formula']=='Подразделение(Глобально)']
-            context['macro_bases']=performance_matrix(global_bases,display['period_columns'])
-            context['macro_periods']=[('Год' if code=='5' else code+' квартал') for code in periods]
+            if kind=='executive':
+                macro=reports.macro_rows(data,periods);context['macro_rows']=macro
+                from .services.reports_next_presenter import performance_matrix
+                global_bases=[r for r in data['plan_fact'] if r['formula']=='Подразделение(Глобально)']
+                context['macro_bases']=performance_matrix(global_bases,display['period_columns'])
+                context['macro_periods']=[('Год' if code=='5' else code+' квартал') for code in periods]
             audit=kind=='detail' and query.get('audit')=='1';context['audit']=audit
             if audit:context['audit_page']=Paginator(list(reports.audit_rows(run,query)),50).get_page(query.get('page',1))
             if query.get('export')=='xlsx':

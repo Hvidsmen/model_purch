@@ -40,6 +40,11 @@ def enrich(detail,ledger,display):
         node['annual_accrual']=total(r.get('annual_accrual') for r in rows if r['code'] in '1234')
         annual_rows=[r for r in rows if r['code']=='5']
         node['quarter_catchup']=[dict(label=code+' кв.',value=total((r['bonus_quarters'].get(code,ZERO) if r.get('bonus_quarters') is not None else None) for r in annual_rows) if annual_rows else ZERO) for code in '1234']
+        if ledger.get('hide_plan_targets'):
+            node['forecast_100']={'quarter':None,'annual':None}
+            node['quarter_forecast_quarter']=[]
+            node['quarter_forecast_annual']=[]
+            return
         node['forecast_100']={metric:total(r.get('forecast_100',{}).get(metric) for r in forecasts) for metric in ('quarter','annual')}
         # Period cells already contain the saved plan-only forecast, including
         # the annual basis rule (Year replaces quarter accruals when selected).
@@ -55,7 +60,7 @@ def enrich(detail,ledger,display):
                 lines.append(dict(label='Год' if code=='5' else code+' кв.',value=total(values)))
             node['quarter_forecast_'+metric]=lines
 
-    forecasts=display.get('registry_rows',[])
+    forecasts=[] if ledger.get('hide_plan_targets') else display.get('registry_rows',[])
     attach(summary['totals'],ledger['rows'],forecasts)
     for group in summary['groups']:
         group_rows=[r for r in ledger['rows'] if branch(r)==group['subdivision']]
