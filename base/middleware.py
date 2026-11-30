@@ -70,7 +70,7 @@ class PortalAccessMiddleware:
                     'motivation_global_template', 'motivation_subdivision_template', 'motivation_director_directory',
                     'motivation_employee_import', 'motivation_politicians', 'motivation_sales_employees',
                     'motivation_directors_global', 'motivation_directors_local', 'motivation_coefficient_comparison',
-                    'motivation_sales_plans', 'motivation_sales_plan', 'motivation_plan_summary', 'motivation_reports', 'motivation_report', 'motivation_reports_next', 'motivation_report_next', 'motivation_report_all_2026', 'motivation_report_integral_2026', 'motivation_report_director_scenarios'}
+                    'motivation_staff_plan', 'motivation_staff_plan_result', 'motivation_sales_plans', 'motivation_sales_plan', 'motivation_plan_summary', 'motivation_reports', 'motivation_report', 'motivation_reports_next', 'motivation_report_next', 'motivation_report_all_2026', 'motivation_report_integral_2026', 'motivation_report_director_scenarios'}
                 if not decisions and name not in allowed:
                     return render(request, 'base/forbidden.html', status=403)
             if role in (DIRECTOR, FINANCIER) and request.method not in ('GET', 'HEAD', 'OPTIONS') and not decisions and name not in {'motivation_report_integral_2026', 'motivation_report_director_scenarios'} and not (role == DIRECTOR and name in {'motivation_distributions','motivation_distribution_detail'}) and not (role == FINANCIER and name in {'motivation_fao_review','motivation_distribution_paid'}) and not motivation_viewer_read_request(request):
