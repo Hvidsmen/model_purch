@@ -350,7 +350,7 @@ def personal_details(ledger, query, *, period_codes=None):
         for group in groups:group['execution_rows']=execution_rows(ledger,data,kind,group['branch'])
         sections.append({'kind': kind, 'periods': [display_period(label) for label in data['periods']], 'groups': groups, 'global_scope': data.get('global_subdivision_mode', False),
                          'forecast_columns':2 if data.get('extended_forecast') else 0,
-                         'metric_columns': (-(len(data['periods'])+1) if ledger.get('hide_plan_targets') else 0) + len(data['periods']) * (6 if data.get('extended_forecast') else 4) + (8 if data.get('extended_forecast') else 6) - (0 if '5' in (period_codes if period_codes is not None else selected_periods(query)) else 1), 'division': matrix_metrics(data['division_execution']) if data.get('division_execution') else None})
+                         'metric_columns': len(data['periods']) * (6 if data.get('extended_forecast') else 4) + (8 if data.get('extended_forecast') else 6) - (0 if '5' in (period_codes if period_codes is not None else selected_periods(query)) else 1), 'division': matrix_metrics(data['division_execution']) if data.get('division_execution') else None})
     # Premium components are additive; cumulative sales targets are not.
     latest = {}
     for goal in goals:
