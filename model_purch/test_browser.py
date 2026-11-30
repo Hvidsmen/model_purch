@@ -29,7 +29,7 @@ class PurchaseBrowserTests(StaticLiveServerTestCase):
         goods_kind = KindPurch.objects.create(name='Purchased')
         self.good = PGGoods.objects.create(scenario_plan=self.source, planning_group='Group', planning_sales='Sales',
             group_goods='Goods', purch='Supplier', kind_purch=goods_kind, volume=1, exw_usd=10, ddp_usd=15, kddp=1.5,
-            stock_cnt_day=30, percent_stock_end=20)
+            stock_cnt_day=30, percent_stock_end=.2)
         Freight.objects.create(scenario=self.source, price_per_container='1234.56', volume_per_container='67.890')
 
         from playwright.sync_api import sync_playwright
@@ -478,7 +478,7 @@ class PurchaseBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(row.locator('[name="ddp_usd"]').input_value(), '174.70')
         self.assertEqual(row.locator('[name="kddp"]').input_value(), '1.75')
         self.assertTrue(row.locator('[name="ddp_usd"]').get_attribute('readonly') is not None)
-        self.assertTrue(row.locator('[name="percent_stock_end"]').get_attribute('readonly') is not None)
+        self.assertIsNone(row.locator('[name="percent_stock_end"]').get_attribute('readonly'))
         with self.page.expect_response(lambda response: '/pggoods/bulk-update/' in response.url):
             self.page.locator('#saveAllBtn').click()
         self.assertAlmostEqual(self.db(lambda: PGGoods.objects.get(pk=self.good.pk).ddp_usd), 174.7)
@@ -558,3 +558,22 @@ class PurchaseBrowserTests(StaticLiveServerTestCase):
         weight.fill('0')
         expect(weight).not_to_have_class(__import__('re').compile('.*goods-value-missing.*'))
         self.assertEqual(self.errors, [])
+
+    def test_target_stock_percentage_is_editable_and_survives_save_reload_and_cancel(self):
+        from playwright.sync_api import expect
+        self.visit('pggoods_list');self.select(self.source)
+        row=self.page.locator(f'tr[data-row-id="{self.good.pk}"]')
+        field=row.locator('[name="percent_stock_end"]')
+        expect(field).to_be_editable();expect(field).to_have_value('20.00')
+        field.fill('12.34')
+        if self.page.locator('[data-warning-review]').count():
+            with self.page.expect_navigation(wait_until='load'):
+                self.page.locator('#saveAllBtn').click()
+        else:
+            with self.page.expect_response(lambda response:'/pggoods/bulk-update/' in response.url):
+                self.page.locator('#saveAllBtn').click()
+        expect(field).to_have_value('12.34')
+        self.assertAlmostEqual(self.db(lambda:PGGoods.objects.get(pk=self.good.pk).percent_stock_end),.1234)
+        self.page.reload();expect(field).to_have_value('12.34')
+        field.fill('50');self.page.locator('#discard-goods-changes').click()
+        expect(field).to_have_value('12.34')
