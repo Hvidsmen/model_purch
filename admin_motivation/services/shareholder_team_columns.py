@@ -16,7 +16,7 @@ def known(values):
     return sum(values,ZERO) if values and all(v is not None for v in values) else None
 
 
-def enrich(display):
+def enrich(display,*,include_forecast=True):
     original=display['period_columns']
     codes=[c['code'] for c in original]
     quarters=[code for code in codes if code in ('1','2','3','4')]
@@ -26,7 +26,7 @@ def enrich(display):
         columns.extend([dict(code='annual',label='Годовая премия',metrics=('С учётом выполнения плана','Возможная годовая премия',FORECAST)),
                         dict(code='catchup',label='Доплаты за кварталы',metrics=('Доплаты с учётом выполнения плана','Возможные доплаты'))])
     columns.append(dict(code='total',label='Итого премия',metrics=(PAID,)))
-    display['shareholder_premium_columns']=columns
+    display['shareholder_premium_columns']=[{**column,'metrics':tuple(m for m in column['metrics'] if include_forecast or m not in (FORECAST,FORECAST_ANNUAL))} for column in columns]
 
     def forecasts(group):
         return {code:cell.get('forecast_100',{}) for code,cell in zip(codes,group['period_cells'])}
@@ -50,7 +50,7 @@ def enrich(display):
             elif code=='catchup':values=[known(r['bonus'] for r in annual),known(r.get('potential_bonus') for r in annual)]
             else:values=[grand]
             result.append(dict(code=code,metrics=[dict(label=label,value=value,primary=i==0,
-                url=(links or {}).get(code,'') if i==0 else '') for i,(label,value) in enumerate(zip(column['metrics'],values))]))
+                url=(links or {}).get(code,'') if i==0 else '') for i,(label,value) in enumerate(zip(column['metrics'],values)) if include_forecast or label not in (FORECAST,FORECAST_ANNUAL)]))
         return result
 
     for section in display['team_sections']:

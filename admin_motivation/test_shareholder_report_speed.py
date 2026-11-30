@@ -88,14 +88,14 @@ class ShareholderReportSpeedTests(TestCase):
         self.assertEqual(summary['rows'],expected['rows'])
         self.assertEqual(summary['total'],expected['total'])
 
-    def test_html_and_excel_request_different_forecast_audit_detail(self):
+    def test_html_and_excel_do_not_load_removed_plan_forecasts(self):
         from .services import plan_premium_forecast
         actual=plan_premium_forecast.load
-        for export,audit in [('',False),('xlsx',True)]:
+        for export in ['', 'xlsx']:
             with self.subTest(export=export),patch.object(plan_premium_forecast,'load',wraps=actual) as load:
                 response=self.client.get(self.url('team'),{'type':'Политики','export':export})
             self.assertEqual(response.status_code,200)
-            self.assertEqual(load.call_args.kwargs['audit'],audit)
+            load.assert_not_called()
             if export:response.close()
 
     def test_period_template_is_resolved_once_per_context_and_never_shared_between_requests(self):

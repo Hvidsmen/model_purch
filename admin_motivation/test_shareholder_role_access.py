@@ -128,7 +128,7 @@ class ShareholderRoleAccessTests(TestCase):
             self.assertNotIn(OTHER,text,query)
         self.assertEqual(self.client.get(self.url('deals'),{'_choices':'1','subdivision':'B'}).status_code,403)
 
-    def test_forecast_rows_and_full_kind_execution_use_separate_permission_paths(self):
+    def test_removed_forecasts_leave_full_kind_execution_and_author_scope_intact(self):
         from .services.plan_premium_forecast import VERSION
         self.run.metadata['plan_forecast_version']=VERSION
         self.run.save(update_fields=['metadata'])
@@ -145,7 +145,7 @@ class ShareholderRoleAccessTests(TestCase):
         response=self.client.get(self.url('mine'),{'period':'1'})
         self.assertEqual(response.status_code,200)
         ledger=response.context['ledger']
-        self.assertEqual({(r['Подразделение'],r['АвторСделки']) for r in ledger['plan_forecast_rows']},{('A',OWN)})
+        self.assertEqual(ledger['plan_forecast_rows'],[])
         self.assertEqual(ledger['sections'][0]['data']['coefficient_performance'][0]['ratio'],Decimal('.9'))
         self.assertNotContains(response,OTHER)
 

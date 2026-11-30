@@ -29,7 +29,6 @@ def metadata(run):
         ('Факт по дату включительно',str(run.as_of)),('Данные','Текущий подготовленный факт на момент запуска'),
         ('Подразделения','Москва + ТТ' if run.scenario=='combined' else 'I–III раздельно; IV и год Москва + ТТ'),
         ('Кварталы определения долей',', '.join(map(str,run.quarters))),('Порог авторов, %',str(run.threshold_percent)),
-        ('Плановый курс USD/RUB для прогноза',run.configuration.get('forecast_usd_rub') or 'Не задан'),
         ('План',run.configuration['plan_version']),('Квартальная доля, %',run.configuration['quarter_share']),
         ('Годовая доля, %',run.configuration['year_share']),('Порог выплаты',run.configuration['payout_threshold']),
         ('Подготовленный набор',run.metadata.get('prepared_run','')),('Расчёт завершён',str(run.completed_at))]
@@ -187,7 +186,7 @@ def report(request,pk,kind):
             return render(request,'admin_motivation/reports_next/shareholder_report.html',context)
 
         if not context['needs_author']:
-            data=reports.data_for(run,query,detailed=kind in ('mine','detail'),defer_detail=kind=='detail',forecast_audit=query.get('export')=='xlsx')
+            data=reports.data_for(run,query,detailed=kind in ('mine','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=False)
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             for section in display['team_sections']:section['page']=Paginator(section['rows'],50).get_page(query.get(section['page_parameter'],1))
@@ -202,8 +201,7 @@ def report(request,pk,kind):
                 detail=new_detail_labels(combine_reports(data['sections'],data['currency']))
                 from .services.detail_summary_breakdown import enrich as enrich_detail_summary
                 enrich_detail_summary(detail,data,display)
-                from .services.extended_premium_forecast import enrich as enrich_extended_forecast
-                enrich_extended_forecast(detail,data)
+                detail['hide_plan_targets']=True
                 from .services.detail_execution import enrich as enrich_execution
                 enrich_execution(detail,data)
                 detail['excel_urls']={name:'?'+dict_query(query,export='xlsx',table=name).urlencode() for name in ('all','summary','detail')}
@@ -212,9 +210,6 @@ def report(request,pk,kind):
                 from .services.subdivision_premium_cards import cards as subdivision_premium_cards
                 context['subdivision_premiums']=subdivision_premium_cards(data,display,periods)
             macro=reports.macro_rows(data,periods);context['macro_rows']=macro
-            if kind=='executive':
-                from .services.subdivision_premium_cards import enrich_kind_forecasts
-                enrich_kind_forecasts(macro,display)
             from .services.reports_next_presenter import performance_matrix
             global_bases=[r for r in data['plan_fact'] if r['formula']=='Подразделение(Глобально)']
             context['macro_bases']=performance_matrix(global_bases,display['period_columns'])
