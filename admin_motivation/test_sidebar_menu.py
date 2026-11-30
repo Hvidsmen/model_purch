@@ -18,8 +18,9 @@ class SidebarMenuTests(SimpleTestCase):
         self.assertEqual([g['label'] for g in groups],['Расчёт','Коэффициенты','Проверка и выплаты','Отчёты'])
         self.assertEqual([g['key'] for g in groups if g['active']],['payments'])
         labels=[i['label'] for g in groups for i in g['items']]
-        for label in ['На проверке','Задания расчёта','Планы продаж','Выгрузка в DWH','Кураторы']:self.assertIn(label,labels)
+        for label in ['Задания расчёта','Планы продаж','Выгрузка в DWH','Кураторы']:self.assertIn(label,labels)
         self.assertNotIn('На согласовании',labels)
+        self.assertNotIn('На проверке',labels)
 
     @patch('admin_motivation.services.shareholder_access.can_view',return_value=True)
     def test_politician_cannot_see_settings_or_payments(self,allowed):
@@ -44,4 +45,4 @@ class SidebarMenuTests(SimpleTestCase):
             html=render_to_string('admin_motivation/_sidebar_menu.html',context('motivation_fao_review'))
         self.assertIn('Найти подразделение',html)
         self.assertEqual(html.count('data-motivation-menu open'),1)
-        self.assertIn('На проверке',html)
+        self.assertNotIn('На проверке',html)
