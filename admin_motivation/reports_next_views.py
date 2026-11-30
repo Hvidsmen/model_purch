@@ -24,7 +24,8 @@ def index(request):
     can_all=can_view(request.user)
     from .services.shareholder_access import can_view as can_shareholder
     shareholder=can_shareholder(request.user)
-    has_additional=can_2025 or can_all or shareholder
+    from base.access import can_access
+    has_additional=can_2025 or can_all or shareholder or can_access(request.user,'motivation_editor')
     return render(request, 'admin_motivation/reports_next/index.html', {
         'catalog': reports.available(request.user), 'can_view_shareholders': shareholder, 'can_view_all_2026': can_all,
         'can_view_2025': can_2025, 'can_view_integral_2026': can_2025,
@@ -395,6 +396,3 @@ def report(request, kind):
         'report_navigation': report_navigation(request.user, kind, query),
         'presentation': presentation, 'employee_page': employee_page, 'ledger_page': ledger_page, 'page_query': page_query.urlencode(), 'selected_parameters': [], 'calculation_steps': [{'period': label, 'possible': block[13], 'ratio': block[16], 'calculated': block[17], 'bonus': block[18], 'total': block[19]} for label, block in zip(detail['periods'], detail['detail_totals'])] if detail else [],
         'is_personal': role_for(request.user, 'motivation') in REPORT_ROLES})
-
-
-
