@@ -114,7 +114,10 @@ def director_directory(request):
         employees = employees.filter(Q(subdivisions=selected_branch) | Q(subdivisiondirectorcoeff__subdivision=selected_branch)).distinct() if show_archived else employees.filter(subdivisions=selected_branch).distinct()
     # SQLite does not implement case-insensitive matching for Cyrillic.
     employees = [item for item in employees if name_query.casefold() in item.full_name.casefold()]
+    from .services.director_directory_versions import enrich as directory_versions
+    version_info = directory_versions(employees, request.GET, selected_branch)
     return render(request, 'admin_motivation/director_directory.html', {
+        **version_info,
         'employee_form': form,
         'all_employees': employees, 'show_archived': show_archived,
         'subdivisions': branches,
