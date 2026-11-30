@@ -70,3 +70,14 @@ def format_integer(value):
         return f"{num:,}".replace(',', ' ')
     except (ValueError, TypeError):
         return "0"
+
+
+@register.filter
+def stock_percent_input(value):
+    """Stored stock fraction -> editable percentage, preserving hundredths."""
+    from decimal import Decimal, InvalidOperation
+    try:
+        number = Decimal(str(value)) * 100
+        return format(number, '.2f') if number.is_finite() else ''
+    except (InvalidOperation, ValueError, TypeError):
+        return ''

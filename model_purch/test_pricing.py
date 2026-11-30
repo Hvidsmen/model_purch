@@ -271,19 +271,19 @@ class ProductPricingTests(TestCase):
         self.assertAlmostEqual(self.good.ddp_usd, 64.2)
         self.assertEqual(self.good.kddp, 1.5)
 
-    def test_user_cannot_change_calculated_values_or_stock_percentage(self):
+    def test_user_can_set_stock_percentage_but_cannot_override_calculated_prices(self):
         data = {'id': self.good.pk, 'ddp_usd': 99999, 'kddp': 999, 'freight_usd': 999,
                 'cif_usd': 999, 'customs_payment_usd': 999, 'warehouse_delivery_usd': 999,
                 'percent_stock_end': 99, 'planning_group': 'Other', 'planning_sales': 'Changed sales',
                 'brand': 'Changed brand', 'exw_usd': 200}
         self.client.post(reverse('bulk_update_pggoods') + f'?scenario={self.scenario.pk}', {'updates': [data]}, content_type='application/json')
         self.good.refresh_from_db()
-        self.assertEqual((self.good.planning_group, self.good.percent_stock_end), ('Unit', 20))
+        self.assertEqual((self.good.planning_group, self.good.percent_stock_end), ('Unit', .99))
         self.assertEqual((self.good.planning_sales, self.good.brand), ('Changed sales', 'Changed brand'))
         self.assertAlmostEqual(self.good.ddp_usd, 285.2)
         self.assertAlmostEqual(self.good.kddp, 1.426)
         response = self.client.get(reverse('edit_pggoods', args=[self.good.pk]) + f'?scenario={self.scenario.pk}')
-        self.assertEqual(set(response.context['form'].fields), {'purch', 'planning_sales', 'group_goods', 'brand', 'kind_purch', 'volume', 'weight_kg', 'container_volume', 'duty_rate', 'exw_usd', 'stock_cnt_day'})
+        self.assertEqual(set(response.context['form'].fields), {'purch', 'planning_sales', 'group_goods', 'brand', 'kind_purch', 'volume', 'weight_kg', 'container_volume', 'duty_rate', 'exw_usd', 'stock_cnt_day', 'percent_stock_end'})
 
     def test_group_duty_default_and_explicit_override(self):
         group = GoodsGroup.objects.create(name='New group', duty_rate=.12)
@@ -445,3 +445,20 @@ class ProductPricingTests(TestCase):
         })
         self.good.refresh_from_db()
         self.assertEqual(self.good.container_volume, 50)
+
+    def test_stock_percentage_is_an_input_in_percent_and_stored_as_fraction(self):
+        url=reverse('bulk_update_pggoods')+f'?scenario={self.scenario.pk}'
+        response=self.client.post(url,{'updates':[{'id':self.good.pk,'percent_stock_end':'12.34'}]},content_type='application/json')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()['updated'],1)
+        self.good.refresh_from_db()
+        self.assertAlmostEqual(self.good.percent_stock_end,.1234)
+        self.assertAlmostEqual(response.json()['rows'][0]['values']['percent_stock_end'],.1234)
+        form=self.client.get(reverse('edit_pggoods',args=[self.good.pk])+f'?scenario={self.scenario.pk}').context['form']
+        self.assertEqual(form.initial['percent_stock_end'],Decimal('12.3400'))
+        for invalid in ('-1','100.01','NaN','Infinity'):
+            response=self.client.post(url,{'updates':[{'id':self.good.pk,'percent_stock_end':invalid}]},content_type='application/json')
+            self.assertEqual(response.json()['updated'],0)
+            self.assertTrue(response.json()['errors'])
+            self.good.refresh_from_db()
+            self.assertAlmostEqual(self.good.percent_stock_end,.1234)

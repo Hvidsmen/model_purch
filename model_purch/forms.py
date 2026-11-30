@@ -27,10 +27,22 @@ class PGGoodsCopyForm(forms.Form):
 
 
 class PGGoodsEditForm(forms.ModelForm):
+    percent_stock_end = forms.DecimalField(
+        label='Остаток на конец года, %', min_value=0, max_value=100,
+        max_digits=5, decimal_places=2,
+        help_text='Целевой остаток на конец года для расчёта закупок. Введите 25 для 25%.',
+        widget=forms.NumberInput(attrs={'min':'0','max':'100','step':'0.01','class':'form-control'}),
+    )
+
+    def clean_percent_stock_end(self):
+        if self.add_prefix('percent_stock_end') not in self.data:
+            return self.instance.percent_stock_end
+        return float(self.cleaned_data['percent_stock_end'] / 100)
+
     class Meta:
         model = PGGoods
         fields = ['purch', 'planning_sales', 'group_goods', 'brand', 'kind_purch',
-                  'volume', 'weight_kg', 'container_volume', 'duty_rate', 'exw_usd', 'stock_cnt_day']
+                  'volume', 'weight_kg', 'container_volume', 'duty_rate', 'exw_usd', 'stock_cnt_day', 'percent_stock_end']
         labels = {'purch': _('Закупка'), 'planning_sales': _('Группа планов продаж'),
                   'group_goods': _('Группа товаров'), 'brand': _('Бренд'), 'kind_purch': _('Вид закупки'),
                   'volume': _('Объём'), 'weight_kg': _('Вес за единицу, кг'), 'container_volume': _('Объём контейнера, м³'),
@@ -51,6 +63,8 @@ class PGGoodsEditForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        from decimal import Decimal
+        self.initial['percent_stock_end'] = Decimal(str(self.instance.percent_stock_end or 0)) * 100
         from .services.product_options import classification_options
         for name, options in classification_options().items():
             current = getattr(self.instance, name, None)

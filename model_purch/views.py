@@ -1174,7 +1174,7 @@ def export_to_excel(request):
     header_fill = PatternFill(start_color='4472C4', end_color='4472C4', fill_type='solid')
     editable_number_fill = PatternFill(start_color='D1FAE5', end_color='D1FAE5', fill_type='solid')
     editable_number_font = Font(name='Calibri', size=11, bold=True, color='065F46')
-    editable_number_headers = {'Объём', 'EXW USD', 'Запас (дни)', 'Объём контейнера, м³', 'Пошлина, %', 'Вес за единицу, кг'}
+    editable_number_headers = {'Объём', 'EXW USD', 'Запас (дни)', '% запаса', 'Объём контейнера, м³', 'Пошлина, %', 'Вес за единицу, кг'}
     header_alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
     thin_border = Border(
         left=Side(style='thin'), right=Side(style='thin'),
@@ -1232,7 +1232,7 @@ def export_to_excel(request):
         for col_num, value in enumerate(data, 1):
             cell = ws.cell(row=row_num, column=col_num, value=value)
             cell.border = thin_border
-            if col_num == 16:
+            if col_num in (14, 16):
                 cell.number_format = '0.00%'
             if headers[col_num - 1] == 'Ср. взв. DDP, USD':
                 cell.number_format = '0.00'
@@ -1242,6 +1242,7 @@ def export_to_excel(request):
                 cell.alignment = Alignment(horizontal='left')
 
     from openpyxl.comments import Comment
+    ws.cell(1, 14).comment = Comment('Целевой остаток на конец года для расчёта закупок. Введите 25% для остатка 25%. Пустая ячейка при импорте сохраняет текущее значение.', 'DA портал')
     ws.cell(1, 16).comment = Comment('Введите ставку со знаком процента: 10%. Excel хранит это как коэффициент 0,1. Не вводите число 10 без знака процента.', 'DA портал')
     ws.freeze_panes = 'A2'
 
@@ -1285,7 +1286,7 @@ def import_from_excel(request):
             from openpyxl import load_workbook
             wb = load_workbook(excel_file, read_only=True)
             ws = wb.active
-            rows = list(ws.iter_rows(min_row=2, values_only=True))
+            rows = [(tuple(cell.value for cell in row), row[13].number_format if len(row)>13 else 'General') for row in ws.iter_rows(min_row=2)]
             wb.close()
 
             created_count = 0
@@ -1294,7 +1295,7 @@ def import_from_excel(request):
             errors = []
 
             with transaction.atomic():
-                for row_num, row in enumerate(rows, 2):
+                for row_num, (row, stock_format) in enumerate(rows, 2):
                     try:
                         if len(row) < 14:
                             errors.append(f"Строка {row_num}: недостаточно колонок")
@@ -1347,6 +1348,9 @@ def import_from_excel(request):
                                 'stock_cnt_day': int(stock_cnt_day) if stock_cnt_day else 0,
                                 'percent_stock_end': goods.percent_stock_end if goods else 0.0,
                             }
+                            if percent_stock_end is not None and str(percent_stock_end).strip():
+                                from .services.stock_percentage import from_excel
+                                defaults['percent_stock_end'] = from_excel(percent_stock_end, stock_format)
                             if duty_rate is not None:
                                 from decimal import Decimal
                                 duty_value = float(str(duty_rate).replace(',', '.'))

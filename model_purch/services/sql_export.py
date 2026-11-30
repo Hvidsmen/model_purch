@@ -92,7 +92,7 @@ def export_scenario(request, scenario, connection_string):
                 ddp_usd DECIMAL(18,2) NULL,
                 kddp DECIMAL(18,4) NULL,
                 stock_cnt_day INT NULL,
-                percent_stock_end DECIMAL(5,2) NULL,
+                percent_stock_end DECIMAL(18,6) NULL,
                 scenario_name NVARCHAR(255) NULL,
                 kind_purch NVARCHAR(255) NULL,
                 planning_group_key CHAR(64) NOT NULL
@@ -132,6 +132,19 @@ def export_scenario(request, scenario, connection_string):
             ('KindLagPay', KindLagPay, set()),
         ]:
             ensure_model_columns(cursor, table, model, relations, {'name_key'} if model is Purch else ())
+        # Percent targets are stored as fractions: 12.34% = 0.1234.
+        # Widen old decimal columns without reducing their integer capacity.
+        cursor.execute("""
+            IF EXISTS (SELECT 1 FROM sys.columns
+                WHERE object_id=OBJECT_ID(N'portal.PGGoods') AND name=N'percent_stock_end'
+                  AND system_type_id IN (106,108) AND [scale]<6 AND [precision]-[scale]<=12)
+            BEGIN
+                IF COLUMNPROPERTY(OBJECT_ID(N'portal.PGGoods'),N'percent_stock_end','AllowsNull')=1
+                    ALTER TABLE portal.PGGoods ALTER COLUMN percent_stock_end decimal(18,6) NULL;
+                ELSE
+                    ALTER TABLE portal.PGGoods ALTER COLUMN percent_stock_end decimal(18,6) NOT NULL;
+            END
+        """)
         ensure_column(cursor, 'Purch', 'kind_purch_id', 'INT')
         ensure_column(cursor, 'Purch', 'kind_purch', 'NVARCHAR(255)')
         ensure_column(cursor, 'PurchPay', 'kind_lag_pay_id', 'INT')

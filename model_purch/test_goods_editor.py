@@ -157,6 +157,7 @@ class GoodsEditorTests(TestCase):
         from .models import Purch
         Purch.objects.create(name='Supplier', lag_income=90, lage_make=30)
         self.good.container_volume = 72.5
+        self.good.percent_stock_end = .1234
         from decimal import Decimal
         self.good.duty_rate = Decimal('7.25')
         self.good.save()
@@ -172,6 +173,9 @@ class GoodsEditorTests(TestCase):
         update = next(call for call in calls if call.args[0].startswith('UPDATE [portal].[PGGoods]'))
         self.assertIn('[container_volume] = ?', update.args[0])
         self.assertIn(72.5, update.args[1:])
+        merge = next(call for call in calls if 'MERGE INTO portal.PGGoods' in call.args[0])
+        self.assertIn(.1234, merge.args[1:])
+        self.assertTrue(any('ALTER COLUMN percent_stock_end decimal(18,6)' in call.args[0] for call in calls))
         self.assertIn('[duty_rate] = ?', update.args[0])
         self.assertIn(7.25, update.args[1:])
         self.assertTrue(any("COL_LENGTH(N'portal.PGGoods', N'duty_rate')" in call.args[0] for call in calls))
@@ -322,3 +326,21 @@ class GoodsEditorTests(TestCase):
         self.assertNotContains(page, 'Не заполнены EXW')
         self.scenario.check_weight_completeness = True
         self.assertIn('Вес', incomplete_goods(self.scenario)[0]['missing'])
+
+    def test_target_stock_percentage_can_be_imported_and_exported_as_excel_percent(self):
+        import io
+        from openpyxl import load_workbook
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        url=reverse('import_from_excel')+f'?scenario={self.scenario.pk}'
+        response=self.client.get(reverse('export_pggoods'),{'scenario':self.scenario.pk})
+        book=load_workbook(io.BytesIO(response.content));sheet=book.active
+        self.assertEqual(sheet.cell(2,14).number_format,'0.00%')
+        self.assertEqual(sheet.cell(1,14).fill.fgColor.rgb,'00D1FAE5')
+        for value,fmt,expected in [(.2534,'0.00%',.2534),('12,34%','General',.1234),(25,'General',.25),(.5,'General',.5),(0,'0.00%',0),(1,'0.00%',1),(None,'General',1),(2,'0.00%',1),(-1,'General',1),(101,'General',1)]:
+            with self.subTest(value=value,fmt=fmt):
+                sheet.cell(2,14).value=value;sheet.cell(2,14).number_format=fmt
+                stream=io.BytesIO();book.save(stream)
+                self.client.post(url,{'excel_file':SimpleUploadedFile('stock.xlsx',stream.getvalue())})
+                self.good.refresh_from_db()
+                self.assertAlmostEqual(self.good.percent_stock_end,expected)
+        book.close()

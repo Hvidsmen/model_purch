@@ -11,7 +11,7 @@ class GoodsImportIdentityTests(TestCase):
 
     def test_name_match_preserves_existing_parameters_without_id(self):
         target=PGGoods.objects.create(**self.fields(percent_stock_end=.25),container_volume=75,weight_kg=2.5,duty_rate=7)
-        row=self.excel_row(' daikin Sensira ')
+        row=self.excel_row(' daikin Sensira ');row[13]=None
         response=self.client.post(f'{reverse("import_from_excel")}?scenario={self.scenario.pk}',{'excel_file':self.workbook([row])})
         self.assertEqual(response.status_code,302)
         target.refresh_from_db()
@@ -27,7 +27,7 @@ class GoodsImportIdentityTests(TestCase):
         foreign=PGGoods.objects.create(**self.fields(scenario_plan=self.other,percent_stock_end=.7))
         self.client.post(f'{reverse("import_from_excel")}?scenario={self.scenario.pk}',{'excel_file':self.workbook([self.excel_row('Daikin SENSIRA',pk=foreign.pk)])})
         target.refresh_from_db();foreign.refresh_from_db()
-        self.assertEqual(target.percent_stock_end,.3)
+        self.assertEqual(target.percent_stock_end,.2)
         self.assertEqual(foreign.percent_stock_end,.7)
         self.assertEqual(foreign.planning_sales,'Sales')
 
@@ -52,4 +52,4 @@ class GoodsImportIdentityTests(TestCase):
         self.client.post(f'{reverse("import_from_excel")}?scenario={self.scenario.pk}',{'excel_file':self.workbook([self.excel_row(' DAIKIN SENSIRA ',pk='old-id')])})
         target.refresh_from_db()
         self.assertEqual(target.planning_sales,'Imported sales')
-        self.assertEqual(target.percent_stock_end,.4)
+        self.assertEqual(target.percent_stock_end,.2)
