@@ -174,3 +174,34 @@ class EmployeeNameImportTests(TestCase):
         response=self.client.post(reverse('motivation_sales_employees')+f'?employee={person.pk}',dict(full_name='Иванов',subdivision=self.a.pk,personnel_number='',started_on='',ended_on='',user=self.user.pk))
         self.assertEqual(response.status_code,302)
         person.refresh_from_db();self.assertEqual(person.subdivision,self.a);self.assertIsNone(person.user)
+
+    def test_active_employee_is_matched_even_if_archived_namesakes_exist(self):
+        for kind,(_,model,_) in service.KINDS.items():
+            values={'full_name':'Иванов','is_archived':True}
+            if kind=='sales':values['subdivision']=self.b
+            archived=model.objects.create(**values)
+            if kind=='sales':active=model.objects.create(full_name='Иванов',subdivision=self.a)
+            else:active=model.objects.create(full_name='Иванов')
+            records=[dict(name='Иванов',branch='A')]
+            row=service.preview(kind,records)[0]
+            self.assertFalse(row['error']);self.assertFalse(row['archived'])
+            self.assertEqual(row['person_id'],active.pk)
+            result=service.apply(self.batch(kind,records))
+            self.assertEqual(result['added'],0)
+            archived.refresh_from_db();self.assertTrue(archived.is_archived)
+            if kind!='sales':
+                self.assertEqual(active.subdivisions.get(),self.a)
+                self.assertFalse(archived.subdivisions.exists())
+
+    def test_two_active_namesakes_still_require_resolution(self):
+        DirectorEmployee.objects.bulk_create([DirectorEmployee(full_name='Иванов'),DirectorEmployee(full_name='Иванов'),DirectorEmployee(full_name='Иванов',is_archived=True)])
+        row=service.preview('directors',[dict(name='Иванов',branch='A')])[0]
+        self.assertIn('несколько действующих',row['error'])
+
+    def test_sales_reassignment_does_not_collide_with_archived_unique_key(self):
+        SalesEmployee.objects.create(full_name='Иванов',subdivision=self.a,is_archived=True)
+        active=SalesEmployee.objects.create(full_name='Иванов')
+        row=service.preview('sales',[dict(name='Иванов',branch='A')])[0]
+        self.assertIn('архивная запись',row['error'])
+        with self.assertRaises(ValidationError):service.apply(self.batch('sales',[dict(name='Иванов',branch='A')]))
+        active.refresh_from_db();self.assertIsNone(active.subdivision_id)
