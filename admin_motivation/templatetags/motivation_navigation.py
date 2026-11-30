@@ -34,3 +34,9 @@ def motivation_workflow(context):
     result['sub']=context.get('sub')
     result['employee']=context.get('employee')
     return result
+
+
+@register.simple_tag(takes_context=True)
+def motivation_menu(context):
+    from ..services.sidebar_menu import menu
+    return menu(context)
