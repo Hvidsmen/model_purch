@@ -2,6 +2,8 @@
 {% block content %}
 <section class="content">
 <h1>Справочник подразделений</h1>
+{% for message in messages %}<p class="alert alert-success" role="status">{{ message }}</p>{% endfor %}
+{% if can_create %}<details {% if form.is_bound %}open{% endif %} class="mb-3"><summary class="btn btn-outline-primary">Добавить подразделение</summary><form method="post" class="p-3 border rounded mt-2">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary" type="submit">Создать подразделение</button></form></details>{% endif %}
 <p>Подразделения портала. Исходный ключ — SubdivisionKey; единица расчёта мотивации — SubdivisionName.</p>
 <form method="get" class="mb-3"><label for="subdivision-search">Поиск по ключу, названию или каналу</label><div class="d-flex gap-2"><input class="form-control" id="subdivision-search" name="q" value="{{ search }}"><button class="btn btn-primary">Найти</button><a class="btn btn-outline-primary" href="{% url 'motivation_subdivision_directory' %}">Сбросить</a></div></form>
 <p>Найдено: {{ subdivisions|length }}. <a href="{% url 'motivation_exclusion_directory' %}">Справочник исключений</a></p>
