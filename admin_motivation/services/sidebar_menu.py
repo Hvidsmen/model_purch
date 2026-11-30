@@ -30,7 +30,6 @@ def menu(context):
         coefficients.insert(-1 if coefficients and coefficients[-1]['label']=='Сегменты скидок' else len(coefficients),curators)
     group('coefficients','Коэффициенты',coefficients,any(i['active'] for i in coefficients) or route.startswith(('motivation_coefficient_','motivation_directors_','motivation_bulk_','motivation_copy_')))
     payments=[]
-    if context.get('portal_can_review_motivation'):payments.append(link('На проверке','motivation_reviews',route in ('motivation_reviews','motivation_review')))
     if role in ('Администратор','Финансист'):payments.append(link('Проверка ОЗС ФАО','motivation_fao_review',route=='motivation_fao_review'))
     if role in ('Администратор','Генеральный директор','Директор','Финансист'):payments.append(link('Распределение премий','motivation_distributions',route in ('motivation_distributions','motivation_distribution_detail')))
     group('payments','Проверка и выплаты',payments,any(i['active'] for i in payments))
