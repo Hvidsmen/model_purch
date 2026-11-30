@@ -3,6 +3,7 @@
 {% for message in messages %}<p class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-success{% endif %}" role="status">{{ message }}</p>{% endfor %}
 <p>Все ФИО из файла загружаются только в справочник <strong>«{{ title }}»</strong>. Категории, должности и другие колонки не определяют вид мотивации. Подготовьте отдельный список для каждого справочника.</p>
 <p>Колонки: <strong>ФИО</strong> (или «Фамилия») и <strong>Подразделение</strong> (или «Филиал»). Для нескольких подразделений повторите ФИО в разных строках. Код или название филиала должны совпадать с действующим справочником подразделений. Пустое подразделение оставляет нового сотрудника без привязки; её можно назначить позже.</p>
+<p>Сопоставление ФИО выполняется среди действующих сотрудников. Архивные записи не создают ошибку дублей и не восстанавливаются автоматически.</p>
 <p>Существующие филиалы, учётные записи, коэффициенты и выплаты не удаляются и не перезаписываются. Импорт не выдаёт права доступа.</p>
 <form method="post" enctype="multipart/form-data" class="my-3">{% csrf_token %}<input type="hidden" name="action" value="preview"><label>Excel .xlsx <input type="file" name="file" accept=".xlsx" required></label> <button class="btn btn-primary">Предварительный просмотр</button> <a class="btn btn-outline-primary" href="?template=1">Скачать шаблон</a></form>
 {% if batch %}<h2>Файл: {{ batch.file_name }}</h2>

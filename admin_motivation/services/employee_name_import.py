@@ -89,10 +89,14 @@ def read_rows(upload):
 def _build(kind, records, *, write=False):
     model=KINDS[kind][1]
     people={}
+    archived={}
     queryset=model.objects.all().order_by('pk')
     if kind!='sales':queryset=queryset.prefetch_related('subdivisions')
     assigned={}
     for person in queryset:
+        if person.is_archived:
+            archived.setdefault(name_key(person.full_name),[]).append(person)
+            continue
         people.setdefault(name_key(person.full_name),[]).append(person)
         if kind!='sales':assigned[id(person)]={b.pk for b in person.subdivisions.all()}
     branches={}
@@ -121,11 +125,20 @@ def _build(kind, records, *, write=False):
             person=exact[0] if exact else unassigned[0] if branch and unassigned else None
         else:
             if len(matches)>1 and branch:
-                row['error']='Найдено несколько сотрудников с этим ФИО. Уточните справочник перед привязкой филиала.'
+                row['error']='Найдено несколько действующих сотрудников с этим ФИО. Уточните справочник перед привязкой филиала.'
                 result.append(row);continue
             person=matches[0] if matches else None
-        if person is not None and person.is_archived:
-            row['archived']=True;result.append(row);continue
+        if kind=='sales' and branch and person is not None and person.subdivision_id!=branch.pk and any(p.subdivision_id==branch.pk for p in archived.get(key,[])):
+            row['error']='В этом филиале уже есть архивная запись продаж с этим ФИО. Уточните её перед переносом действующего сотрудника.'
+            result.append(row);continue
+        if person is None:
+            # Archive is not a matching candidate. Preserve an archive-only
+            # record rather than reactivate it or collide with a sales key.
+            archived_matches=archived.get(key,[])
+            if kind=='sales' and branch:
+                archived_matches=[p for p in archived_matches if p.subdivision_id==branch.pk]
+            if archived_matches:
+                row['archived']=True;result.append(row);continue
         if person is None:
             values=dict(full_name=record['name'])
             if kind=='sales':values['subdivision']=branch
