@@ -66,3 +66,19 @@ class SharedPoolBrowserTests(TestCase):
             self.assertEqual(page.locator('[name=catchup_sales]').input_value(),'100.00')
             self.assertEqual(page.locator('[data-pool-payment=catchup] [data-remaining]').inner_text(),'0,00')
             browser.close()
+
+    def test_employee_search_preserves_hidden_values_and_form_submission(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+            page=browser.new_page()
+            page.set_content('<form><div data-employee-filter><input type="search" data-employee-search><button type="button" data-employee-clear>Сбросить</button><span data-employee-count></span></div><p data-employee-empty hidden>Нет совпадений</p><table><tr data-distribution-employee="Семёнов Иван"><td><input name="one" value="100"></td></tr><tr data-distribution-employee="Петров Андрей"><td><input name="two" value="200"></td></tr></table><button>Сохранить</button></form>')
+            page.add_script_tag(path=str(Path(__file__).parent/'static/admin_motivation/distribution_employee_filter.js'))
+            page.locator('[name=two]').fill('203')
+            search=page.locator('[data-employee-search]');search.fill('ИВАН семенов')
+            self.assertEqual(page.locator('[data-distribution-employee]:visible').count(),1)
+            self.assertEqual(page.locator('form').evaluate('(f)=>new FormData(f).get("two")'),'203')
+            search.fill('не найден');self.assertTrue(page.locator('[data-employee-empty]').is_visible())
+            page.get_by_role('button',name='Сбросить',exact=True).click()
+            self.assertEqual(page.locator('[data-distribution-employee]:visible').count(),2)
+            self.assertEqual(page.locator('[name=two]').input_value(),'203')
+            browser.close()
