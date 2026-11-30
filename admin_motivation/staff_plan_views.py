@@ -15,6 +15,8 @@ class RunForm(forms.Form):
     version = forms.ModelChoiceField(label='Версия коэффициентов',queryset=GlobalCoeffVersion.objects.none())
     quarter_share = forms.DecimalField(label='Квартальная доля, %',initial=80,min_value=0,max_value=100,decimal_places=6)
 
+    usd_rub = forms.DecimalField(label='Курс USD/RUB',min_value=Decimal('0.000001'),max_value=1000000,decimal_places=6,help_text='Курс для перевода премии в рубли; сохраняется в расчёте.')
+
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self.fields['plan'].queryset=SalesPlanScenario.objects.filter(is_deleted=False,lines__plan_date__year=2027).distinct()
@@ -29,7 +31,7 @@ def page(request,pk=None):
     form=RunForm(request.POST if request.method=='POST' else None)
     if request.method=='POST' and form.is_valid():
         try:
-            run=calculate(form.cleaned_data['plan'].pk,form.cleaned_data['version'].pk,request.user,form.cleaned_data['quarter_share'])
+            run=calculate(form.cleaned_data['plan'].pk,form.cleaned_data['version'].pk,request.user,form.cleaned_data['quarter_share'],usd_rub=form.cleaned_data['usd_rub'])
         except ValidationError as error:
             form.add_error(None,error)
         else:
@@ -44,18 +46,21 @@ def excel(run):
     from openpyxl import Workbook
     book=Workbook();sheet=book.active;sheet.title='Мотивация 2027'
     sheet.append(['План',run.inputs['plan_title'],'Коэффициенты',run.inputs['version_title']])
-    sheet.append(['При выполнении плана на 100%, USD','Квартальная доля, %',run.inputs['quarter_share']])
-    sheet.append(['Вид мотивации','Подразделение','Сотрудник','План, USD','I квартал','II квартал','III квартал','IV квартал','Годовая часть','Всего','Статус'])
+    sheet.append(['При выполнении плана на 100%, USD и RUB','Квартальная доля, %',run.inputs['quarter_share'],'Курс USD/RUB',run.inputs.get('usd_rub','Не задан в старом расчёте')])
+    sheet.append(['Вид мотивации','Подразделение','Сотрудник','План, USD','I квартал, USD','II квартал, USD','III квартал, USD','IV квартал, USD','Годовая часть, USD','Всего, USD','I квартал, RUB','II квартал, RUB','III квартал, RUB','IV квартал, RUB','Годовая часть, RUB','Всего, RUB','Статус'])
     for row in run.result['rows']:
         sheet.append([row['kind'],row['subdivision'],row['name'],Decimal(row['plan']),
-            *map(Decimal,row['quarters']),Decimal(row['annual']),Decimal(row['total']),row['status']])
-    sheet.freeze_panes='D4';sheet.auto_filter.ref=f'A3:K{sheet.max_row}'
+            *map(Decimal,row['quarters']),Decimal(row['annual']),Decimal(row['total']),
+            *([Decimal(v) for v in row['quarters_rub']] if 'quarters_rub' in row else [None]*4),
+            Decimal(row['annual_rub']) if 'annual_rub' in row else None,
+            Decimal(row['total_rub']) if 'total_rub' in row else None,row['status']])
+    sheet.freeze_panes='D4';sheet.auto_filter.ref=f'A3:Q{sheet.max_row}'
     warnings=book.create_sheet('Проверки');warnings.append(['Замечания'])
     for warning in run.result['warnings']:warnings.append([warning])
     details=book.create_sheet('Расшифровка')
-    details.append(['Строка плана','Дата','Вид','Подразделение','Сотрудник','План, USD','Мотивация, USD','K0–K4','База O0–O4','Нет коэффициентов'])
+    details.append(['Строка плана','Дата','Вид','Подразделение','Сотрудник','План, USD','Мотивация, USD','Мотивация, RUB','K0–K4','База O0–O4','Нет коэффициентов'])
     for row in run.result['details']:
-        details.append([row['line_id'],row['date'],row['kind'],row['subdivision'],row['name'],Decimal(row['plan']),Decimal(row['motivation']),
+        details.append([row['line_id'],row['date'],row['kind'],row['subdivision'],row['name'],Decimal(row['plan']),Decimal(row['motivation']),Decimal(row['motivation_rub']) if 'motivation_rub' in row else None,
             ', '.join(v if v is not None else 'нет' for v in row['coefficients']),', '.join(row['bases']),row['missing']])
     # Names and plan titles are untrusted text, never workbook formulas.
     for page in book:
