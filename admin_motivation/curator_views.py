@@ -21,6 +21,8 @@ class CuratorForm(forms.ModelForm):
 
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
+        self.fields['subdivisions'].required=False
+        self.fields['subdivisions'].help_text='Можно оставить без подразделений — премия не рассчитывается.'
         self.fields['subdivisions'].queryset=Subdivision.all_objects.order_by('subdivision_key')
         if self.instance.pk:self.initial['subdivisions']=list(self.instance.assigned_subdivisions().values_list('pk',flat=True))
 
