@@ -8,6 +8,9 @@
     <link rel="stylesheet" href="{% static 'css/main.css' %}">
 
     <style>
+.portal-sidebar .motivation-menu .nav-link:hover,.portal-sidebar .motivation-menu .nav-link:focus-visible{color:#5b43a8!important;background:#f2edff!important;transform:none;box-shadow:none}.motivation-menu-group>summary{cursor:pointer;list-style:none;display:flex!important;justify-content:space-between;align-items:center}.motivation-menu-group>summary::-webkit-details-marker{display:none}.motivation-menu-group>summary:after{content:"›";font-size:18px}.motivation-menu-group[open]>summary:after{transform:rotate(90deg)}.motivation-menu-links{margin:3px 0 10px 10px;padding-left:8px;border-left:2px solid #e8e1f8}.motivation-menu-links>.nav-link{display:block}.motivation-menu-current{color:#654db7!important;font-weight:650!important}.motivation-menu-help{display:block!important;margin-top:14px;padding-top:12px!important;border-top:1px solid #ece8f3;font-size:12px!important}.motivation-menu .subdivision-menu{position:static;max-width:100%;min-width:0;box-shadow:none}.motivation-menu .subdivision-menu input{width:100%}
+
+
 /* Keep directory links visually subordinate to the section heading. */
 .motivation-directory-nav{margin-top:12px}
 .motivation-directory-nav>summary.nav-link{padding:10px 12px;background:#f5f2ff;border-radius:8px;color:#6551ae;font-weight:700}
@@ -216,44 +219,10 @@
     <script src="{% static 'admin_motivation/editor_ux.js' %}?v=inline-product-20261024" defer></script>
 
 {% endblock %}
-{% block module_navigation %}
-<ul class="portal-section-nav">
-<li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'index_admin_motivation' %}active{% endif %}" href="{% url 'index_admin_motivation' %}">Обзор</a></li>
-{% if portal_can_review_motivation %}<li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'motivation_reviews' or request.resolver_match.url_name == 'motivation_review' %}active{% endif %}" href="{% url 'motivation_reviews' %}">На проверке</a></li>{% endif %}
-{% if not portal_reports_only %}
-    {% if not portal_financier %}<li class="nav-item"><a class="nav-link {% if 'motivation_sales_plan' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'motivation_sales_plans' %}">Планы продаж</a></li>{% endif %}
-    {% if portal_can_view_motivation_settings %}<li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'motivation_discount_segments' %}active{% endif %}" href="{% url 'motivation_discount_segments' %}{% if selected_version %}?version={{ selected_version.pk }}{% endif %}">Сегменты скидок</a></li>{% endif %}
-    {% if not portal_financier %}<li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'global_coeff_admin_motivation' or request.resolver_match.url_name == 'gb_act' %}active{% endif %}" href="{% url 'global_coeff_admin_motivation' %}">Глобальные коэффициенты</a></li>{% endif %}
-    <li class="nav-item">
-        <details class="subdivision-nav" id="subdivision-nav">
-            <summary class="nav-link {% if sub %}active{% endif %}">Подразделения{% if sub %} · {{ sub }}{% endif %}</summary>
-            <div class="subdivision-menu">
-                <label for="subdivision-search">Найти подразделение</label>
-                <input type="search" id="subdivision-search" class="form-control" placeholder="Название подразделения" autocomplete="off">
-                <ul id="subdivision-links">
-                {% motivation_subdivisions as navigation_subdivisions %}
-                {% for subdivision in navigation_subdivisions %}
-                    <li><a {% if subdivision.pk == sub.pk %}aria-current="page"{% endif %} href="{% url 'coeff_subdivisions_admin_motivation' subdivision.pk %}">{{ subdivision.subdivision_name }}</a></li>
-                {% empty %}<li>Подразделения не найдены</li>{% endfor %}
-                </ul>
-                <p id="subdivision-search-empty" hidden>Совпадений нет</p>
-            </div>
-        </details>
-    </li>
-{% endif %}
-    {% if portal_role_label == 'Администратор' or portal_role_label == 'Моделятор' or portal_role_label == 'Генеральный директор' or portal_role_label == 'Финансист' or portal_role_label == 'Смотрящий' %}<li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'motivation_curator_coefficients' or request.resolver_match.url_name == 'motivation_curator_rates' %}active{% endif %}" href="{% url 'motivation_curator_coefficients' %}">Коэффициенты кураторов</a></li>{% endif %}
-    {% if portal_role_label == 'Администратор' or portal_role_label == 'Финансист' %}<li class="nav-item"><a class="nav-link" href="{% url 'motivation_fao_review' %}">Проверка ОЗС ФАО</a></li>{% endif %}
-    {% if portal_role_label == 'Администратор' or portal_role_label == 'Генеральный директор' or portal_role_label == 'Директор' or portal_role_label == 'Финансист' %}<li class="nav-item"><a class="nav-link" href="{% url 'motivation_distributions' %}">Распределение премий</a></li>{% endif %}
-    <li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'motivation_plan_summary' or request.resolver_match.url_name == 'motivation_reports_next' or request.resolver_match.url_name == 'motivation_report_next' or request.resolver_match.url_name == 'motivation_report_director_scenarios' or request.resolver_match.url_name == 'motivation_report_integral_2026' or request.resolver_match.url_name == 'motivation_report_2025' or request.resolver_match.url_name == 'motivation_report_all_2026' or request.resolver_match.url_name == 'motivation_reports' or request.resolver_match.url_name == 'motivation_report' %}active{% endif %}" href="{% url 'motivation_reports' %}">Отчёты</a></li>
-{% if portal_can_administer_motivation %}
-    <li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'loader_motive' %}active{% endif %}" href="{% url 'loader_motive' %}">Выгрузка в DWH</a></li>
-{% endif %}
-<li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'motivation_calculation_guide' %}active{% endif %}" href="{% url 'motivation_calculation_guide' %}">Как считается премия</a></li>
-</ul>
-{% endblock %}
+{% block module_navigation %}{% include 'admin_motivation/_sidebar_menu.html' %}{% endblock %}
 {% block module_administration %}
 {% if not portal_reports_only and not portal_motivation_readonly %}
-<details class="portal-section-nav motivation-directory-nav" {% if request.resolver_match.url_name == 'motivation_curators' or request.resolver_match.url_name == 'motivation_curator_rates' or request.resolver_match.url_name == 'motivation_director_directory' or request.resolver_match.url_name == 'motivation_exclusion_directory' or request.resolver_match.url_name == 'motivation_groups_exclusion_directory' or request.resolver_match.url_name == 'motivation_channels_exclusion_directory' or request.resolver_match.url_name == 'motivation_subdivision_directory' %}open{% endif %}>
+<details class="portal-section-nav motivation-directory-nav" name="motivation-sidebar" data-motivation-menu {% if request.resolver_match.url_name == 'motivation_curators' or request.resolver_match.url_name == 'motivation_director_directory' or request.resolver_match.url_name == 'motivation_exclusion_directory' or request.resolver_match.url_name == 'motivation_groups_exclusion_directory' or request.resolver_match.url_name == 'motivation_channels_exclusion_directory' or request.resolver_match.url_name == 'motivation_subdivision_directory' %}open{% endif %}>
 <summary class="nav-link">Справочники</summary>
 <div class="motivation-directory-links">
 <a class="nav-link {% if request.resolver_match.url_name == 'motivation_subdivision_directory' %}active{% endif %}" href="{% url 'motivation_subdivision_directory' %}">Справочник подразделений</a>
@@ -265,6 +234,7 @@
 </div>
 </details>
 {% endif %}
+<a class="nav-link motivation-menu-help{% if request.resolver_match.url_name == 'motivation_calculation_guide' %} active{% endif %}" href="{% url 'motivation_calculation_guide' %}">ⓘ Как считается премия</a>
 {% endblock %}
 {% block portal_content %}
 <div class="content-wrapper{% if portal_motivation_readonly %} motivation-viewer{% endif %}">
@@ -278,6 +248,7 @@
 
 {% endblock %}
 {% block module_js %}
+<script src="{% static 'admin_motivation/sidebar_menu.js' %}" defer></script>
 <script src="{% static 'jquery/jquery-3.7.1.min.js' %}"></script>
 <script src="{% static 'jquery/popper.min.js' %}"></script>
 <script src="{% static 'bootstrap-5.0.2-dist/js/bootstrap.min.js' %}"></script>
@@ -285,5 +256,6 @@
 
 
 {% endblock %}
+
 
 

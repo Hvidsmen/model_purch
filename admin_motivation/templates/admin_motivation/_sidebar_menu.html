@@ -1,0 +1,10 @@
+{% load motivation_navigation %}{% motivation_menu as menu_groups %}
+<nav class="portal-section-nav motivation-menu" aria-label="Мотивация">
+<a class="nav-link {% if request.resolver_match.url_name == 'index_admin_motivation' %}active{% endif %}" href="{% url 'index_admin_motivation' %}">Обзор</a>
+{% for group in menu_groups %}<details class="motivation-menu-group" name="motivation-sidebar" data-motivation-menu {% if group.active %}open{% endif %}><summary class="nav-link{% if group.active %} motivation-menu-current{% endif %}">{{ group.label }}</summary><div class="motivation-menu-links">
+{% for item in group.items %}{% if item.branches %}
+<details class="subdivision-nav" id="subdivision-nav" {% if item.active %}open{% endif %}><summary class="nav-link{% if item.active %} active{% endif %}">{{ item.label }}</summary>
+<div class="subdivision-menu"><label for="subdivision-search">Найти подразделение</label><input type="search" id="subdivision-search" class="form-control" placeholder="Название подразделения" autocomplete="off"><ul id="subdivision-links">{% motivation_subdivisions as navigation_subdivisions %}{% for subdivision in navigation_subdivisions %}<li><a {% if subdivision.pk == sub.pk %}aria-current="page"{% endif %} href="{% url 'coeff_subdivisions_admin_motivation' subdivision.pk %}">{{ subdivision.subdivision_name }}</a></li>{% empty %}<li>Подразделения не найдены</li>{% endfor %}</ul><p id="subdivision-search-empty" hidden>Совпадений нет</p></div></details>
+{% else %}<a class="nav-link{% if item.active %} active{% endif %}" href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}>{{ item.label }}</a>{% endif %}{% endfor %}
+</div></details>{% endfor %}
+</nav>
