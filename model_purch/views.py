@@ -1174,7 +1174,7 @@ def export_to_excel(request):
     header_fill = PatternFill(start_color='4472C4', end_color='4472C4', fill_type='solid')
     editable_number_fill = PatternFill(start_color='D1FAE5', end_color='D1FAE5', fill_type='solid')
     editable_number_font = Font(name='Calibri', size=11, bold=True, color='065F46')
-    editable_number_headers = {'Объём', 'EXW USD', 'Запас (дни)', '% запаса', 'Объём контейнера, м³', 'Пошлина, %', 'Вес за единицу, кг'}
+    editable_number_headers = {'Объём', 'EXW USD', 'Запас (дни)', 'Остаток на конец года, %', 'Объём контейнера, м³', 'Пошлина, %', 'Вес за единицу, кг'}
     header_alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
     thin_border = Border(
         left=Side(style='thin'), right=Side(style='thin'),
@@ -1184,7 +1184,7 @@ def export_to_excel(request):
     headers = [
         'ID', 'Сценарий', 'План. группа', 'План. продажи', 'Группа товаров',
         'Бренд', 'Закупка', 'Вид закупки', 'Объём',
-        'EXW USD', 'DDP USD', 'KDDP', 'Запас (дни)', '% запаса', 'Объём контейнера, м³', 'Пошлина, %', 'Фрахт за товар, USD', 'CIF, USD', 'Таможенный платёж, USD', 'Доставка за товар, USD', 'Загран доставка без DDP за товар, USD', 'НР_Таможенный НДС за товар, USD', 'Ср. взв. DDP, USD', 'Вес за единицу, кг'
+        'EXW USD', 'DDP USD', 'KDDP', 'Запас (дни)', 'Остаток на конец года, %', 'Объём контейнера, м³', 'Пошлина, %', 'Фрахт за товар, USD', 'CIF, USD', 'Таможенный платёж, USD', 'Доставка за товар, USD', 'Загран доставка без DDP за товар, USD', 'НР_Таможенный НДС за товар, USD', 'Ср. взв. DDP, USD', 'Вес за единицу, кг'
     ]
 
     for col_num, header in enumerate(headers, 1):
@@ -1197,6 +1197,7 @@ def export_to_excel(request):
         cell.border = thin_border
 
     column_widths = [8, 25, 20, 20, 30, 20, 20, 20, 12, 12, 12, 12, 12, 12, 24, 14, 22, 18, 24, 24, 32, 30, 20, 22]
+    column_widths[13] = 28
     for col_num, width in enumerate(column_widths, 1):
         ws.column_dimensions[get_column_letter(col_num)].width = width
 
