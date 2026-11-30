@@ -36,3 +36,13 @@
 
 .sh-explanation-trigger{display:block;margin:8px 0 12px;border:0;background:none;padding:0;color:#6650bf;font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.sh-explanation-trigger:focus-visible{outline:2px solid #7255d8;outline-offset:4px}
 .sh-explanation-popover{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(380px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:16px;border:1px solid #d5cbf6;border-radius:12px;background:#fff;color:#35445e;box-shadow:0 10px 32px #26325226;font-size:12px;line-height:1.55}.sh-explanation-popover .sh-explanation-heading{display:flex;align-items:start;justify-content:space-between;gap:12px;margin-bottom:12px}.sh-explanation-heading>button{border:0;background:#f2eefe;border-radius:6px;color:#6650bf;font-size:20px;line-height:1;min-width:30px;min-height:30px;cursor:pointer}.sh-explanation-popover p{margin:8px 0;font-size:12px}.sh-explanation-popover .nr-period-line{display:flex;justify-content:space-between;gap:12px;align-items:start}.sh-explanation-popover .nr-card-explanation{margin-top:12px}.sh-explanation-popover .sh-explanation-context{font-weight:600}
+
+/* Employee tables share the page's vertical scroll and one horizontal scrollbar. */
+.content-wrapper .sh-page .sh-employee-scroll{max-height:none;height:auto;overflow-x:auto;overflow-y:hidden}
+.content-wrapper .sh-page .sh-premium-total>th,.content-wrapper .sh-page .sh-premium-total>td{background:#f3f0fb;border-bottom:2px solid #d9d0ec;font-weight:600}
+.content-wrapper .sh-page .sh-premium-total>th:first-child{position:sticky;left:0;z-index:2;border-right:1px solid #e4e8f1}
+.sh-premium-total small{display:block;font-size:11px;font-weight:400;color:#526176;margin-top:4px}
+.sh-employee-floating{position:fixed;z-index:40;overflow:hidden;pointer-events:none;background:#f7f9fc;box-shadow:0 3px 8px #25375526}
+.sh-employee-floating[hidden]{display:none!important}
+.content-wrapper .sh-page .sh-employee-floating table{table-layout:fixed!important;min-width:0!important;margin-bottom:0}
+.content-wrapper .sh-page .sh-employee-floating th{position:relative;top:auto}
