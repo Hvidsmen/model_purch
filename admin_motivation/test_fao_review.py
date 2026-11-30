@@ -50,7 +50,9 @@ class ProportionTests(SimpleTestCase):
         self.assertLess(patched.index('INTO #fact'),patched.index(fao_sql.MARKER))
         self.assertLess(patched.index(fao_sql.MARKER),patched.index("IF OBJECT_ID('DataWH.motivation.Fact')"))
         self.assertEqual(fao_sql.patch(patched),patched)
-        self.assertIn('CROSS APPLY OPENJSON',patched)
+        self.assertNotIn('OPENJSON',patched)
+        self.assertNotIn('JSON_VALUE',patched)
+        self.assertIn("PayloadXml.nodes('/row/field')",patched)
         self.assertNotIn('UPDATE DataWH.dbo.Sales',fao_sql.OVERLAY)
         with self.assertRaises(ValidationError):fao_sql.patch('SELECT 1;')
         for variant,table in [('all_2026','FactAll2026'),('separate_2026','FactSeparate2026')]:
@@ -197,3 +199,30 @@ class FaoWorkflowTests(TestCase):
         self.assertContains(response,'Проверка ОЗС ФАО')
         self.client.force_login(self.ceo)
         self.assertEqual(self.client.get(reverse('motivation_fao_review')).status_code,403)
+
+
+class FaoXmlCompatibilityTests(SimpleTestCase):
+    def test_scalar_values_roundtrip_without_null_zero_or_unicode_loss(self):
+        from xml.etree.ElementTree import fromstring
+        payload={'Подразделение':'Д-Питер','Строка \" & <':'O\'Brien <text> & Юникод\r\nстрока',
+                 'Пустая':'','NULL':None,'Ноль':0,'Сумма':Decimal('-0.000000000123456789'),
+                 'Дата':date(2026,11,30)}
+        before=deepcopy(payload)
+        fields={f.attrib['name']:None if f.attrib.get('null')=='1' else f.text or '' for f in fromstring(fao_sql.xml_payload(payload))}
+        self.assertEqual(fields,{key:None if value is None else str(value) for key,value in payload.items()})
+        self.assertEqual(payload,before)
+        for value in ['bad\x00text',{'nested':1}]:
+            with self.assertRaises(ValidationError):fao_sql.xml_payload({'Поле':value})
+
+    def test_previous_json_hook_is_replaced_and_xml_hook_is_idempotent(self):
+        from pathlib import Path
+        sql=Path(__file__).parent.joinpath('sql/review/sp_CalcBySub.refactored.sql').read_text()
+        anchor="IF OBJECT_ID('DataWH.motivation.Fact')"
+        legacy=sql.replace(anchor,fao_sql.LEGACY_MARKER+'\nBEGIN SELECT * FROM OPENJSON(N\'{}\'); END;\n'+anchor)
+        patched=fao_sql.patch(legacy)
+        self.assertNotIn('OPENJSON',patched)
+        self.assertNotIn(fao_sql.LEGACY_MARKER,patched)
+        self.assertEqual(patched.count(fao_sql.MARKER),1)
+        self.assertEqual(fao_sql.patch(patched),patched)
+        for check in ['THROW 50022','THROW 50023','THROW 50024','THROW 50025','CONVERT(','QUOTENAME(c.name,CHAR(39))']:
+            self.assertIn(check,patched)
