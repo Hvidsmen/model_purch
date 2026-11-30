@@ -69,3 +69,24 @@ class DirectorDirectoryVersionsTests(TestCase):
         with self.assertNumQueries(3):
             info=enrich([self.first,self.second],QueryDict(f'versions_set=1&version={self.v1.pk}&version={self.v2.pk}'))
         self.assertEqual(len(info['selected_director_versions']),2)
+
+    def test_presence_filter_for_each_version_and_combined_conditions(self):
+        params={'versions_set':'1','version':[self.v1.pk,self.v2.pk],f'presence_{self.v1.pk}':'yes'}
+        response=self.client.get(self.url,params)
+        self.assertEqual([e.pk for e in response.context['all_employees']],[self.first.pk])
+        self.assertContains(response,'Есть коэффициенты')
+        params[f'presence_{self.v2.pk}']='no'
+        response=self.client.get(self.url,params)
+        self.assertEqual(response.context['all_employees'],[])
+        self.assertContains(response,'Директоры не найдены')
+        params[f'presence_{self.v1.pk}']='no'
+        response=self.client.get(self.url,params)
+        self.assertEqual([e.pk for e in response.context['all_employees']],[self.second.pk])
+
+    def test_presence_filter_respects_branch_and_ignores_hidden_versions(self):
+        self.first.subdivisions.add(self.other_sub)
+        response=self.client.get(self.url,{'versions_set':'1','version':self.v2.pk,
+            'branch':self.other_sub.pk,f'presence_{self.v2.pk}':'no',f'presence_{self.v1.pk}':'yes'})
+        self.assertEqual([e.pk for e in response.context['all_employees']],[self.first.pk])
+        response=self.client.get(self.url,{'versions_set':'1',f'presence_{self.v2.pk}':'no'})
+        self.assertEqual(len(response.context['all_employees']),2)

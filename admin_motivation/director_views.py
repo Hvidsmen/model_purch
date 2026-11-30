@@ -116,6 +116,7 @@ def director_directory(request):
     employees = [item for item in employees if name_query.casefold() in item.full_name.casefold()]
     from .services.director_directory_versions import enrich as directory_versions
     version_info = directory_versions(employees, request.GET, selected_branch)
+    employees = version_info.pop('director_filtered_employees')
     return render(request, 'admin_motivation/director_directory.html', {
         **version_info,
         'employee_form': form,
@@ -123,7 +124,7 @@ def director_directory(request):
         'subdivisions': branches,
         'name_query': name_query,
         'selected_branch': selected_branch,
-        'directory_filtered': bool(name_query or selected_branch),
+        'directory_filtered': bool(name_query or selected_branch or version_info['director_presence_filtered']),
     })
 
 
