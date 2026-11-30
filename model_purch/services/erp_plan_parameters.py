@@ -1,4 +1,5 @@
 from pathlib import Path
+from datetime import date
 import math
 from decimal import Decimal
 from django.core.exceptions import ValidationError
@@ -15,26 +16,44 @@ def attached_sources(scenario):
     return list(dict.fromkeys(name.strip() for name in ScenarioPlanSales.objects.filter(scenario_model=scenario).order_by('pk').values_list('name', flat=True) if name.strip()))
 
 
+def parameter_sources(scenario):
+    """The end-stock plan is the unit-cost/volume reference, not the bridge year."""
+    return list(dict.fromkeys(name.strip() for name in ScenarioPlanSales.objects.filter(
+        scenario_model=scenario, flag_order_in_purch=True).order_by('pk').values_list('name',flat=True) if name.strip()))
+
+
+def parameter_period(scenario):
+    return max(scenario.date_start_plan,date(scenario.date_end_plan.year,1,1)), scenario.date_end_plan
+
+
 def update_parameters(scenario, sources=None, connector=None):
     use_attached = sources is None
     if use_attached:
-        sources = attached_sources(scenario)
+        sources = parameter_sources(scenario)
     sources = list(dict.fromkeys(str(value).strip() for value in sources if str(value).strip()))
     if not sources or len(sources) > 100 or any(len(value) > 255 for value in sources):
-        raise ValidationError('В сценарии закупок должны быть указаны от 1 до 100 непустых планов продаж. Добавьте планы в настройках сценария.')
+        raise ValidationError('В сценарии закупок должны быть указаны от 1 до 100 непустых планов продаж. Отметьте план для расчёта стока на конец года в настройках сценария.')
+    quantity_sources = attached_sources(scenario) if use_attached else sources
+    if len(quantity_sources)>100 or any(len(value)>255 for value in quantity_sources):
+        raise ValidationError('В сценарии закупок допускается не более 100 планов с названием до 255 символов.')
+    plan_start, plan_end = parameter_period(scenario)
     connection, cursor = (connector or connect_database)('vm-dwh', 'DataWH')
     try:
         connection.timeout = 120
-        cursor.execute(SQL.replace('/*SCENARIOS*/', ','.join('?' for _ in sources)), str(scenario.date_start_plan), str(scenario.date_end_plan), *sources)
+        statement = SQL.replace('/*SCENARIOS*/', ','.join('?' for _ in sources)).replace('/*QUANTITY_SCENARIOS*/', ','.join('?' for _ in quantity_sources))
+        cursor.execute(statement, str(scenario.date_start_plan), str(scenario.date_end_plan), str(plan_start), str(plan_end), *sources, *quantity_sources)
         totals = {}
         fields = ['plan_ddp_usd', 'plan_volume', 'plan_quantity',
                   'stock_ddp_usd', 'stock_volume', 'stock_quantity',
                   'fact_ddp_usd', 'fact_volume', 'fact_quantity']
         for group, *raw in cursor.fetchall():
-            if len(raw) != 9:
+            if len(raw) not in (9,10):
                 raise ValidationError('Запрос должен вернуть план, сток и факт с количествами.')
             key = planning_group_key(group or '')
-            numbers = [Decimal(str(value)) if value is not None else None for value in raw]
+            numbers = [Decimal(str(value)) if value is not None else None for value in raw[:9]]
+            parameter_quantity = Decimal(str(raw[9])) if len(raw)==10 and raw[9] is not None else None
+            if parameter_quantity is not None and (not parameter_quantity.is_finite() or parameter_quantity <= 0):
+                raise ValidationError('Количество эталонного плана должно быть положительным.')
             if any(value is not None and not value.is_finite() for value in numbers):
                 raise ValidationError('В плане, стоке или факте есть некорректные значения.')
             if any(numbers[index] is not None and numbers[index] <= 0 for index in (2, 5, 8)):
@@ -49,6 +68,8 @@ def update_parameters(scenario, sources=None, connector=None):
                 else:
                     quantity_index = (index // 3) * 3 + 2
                     quantity = numbers[quantity_index]
+                    if index < 2 and len(raw)==10:
+                        quantity = parameter_quantity
                     if index < 2 and quantity is None:
                         quantity = numbers[5]  # Plan parameters fall back to stock.
                     if quantity is None:
@@ -69,7 +90,7 @@ def update_parameters(scenario, sources=None, connector=None):
         locked = ScenarioModel.objects.select_for_update().get(pk=scenario.pk)
         if (locked.date_start_plan, locked.date_end_plan) != (scenario.date_start_plan, scenario.date_end_plan):
             raise ValidationError('Период сценария изменился во время загрузки. Повторите обновление.')
-        if use_attached and attached_sources(locked) != sources:
+        if use_attached and (parameter_sources(locked) != sources or attached_sources(locked) != quantity_sources):
             raise ValidationError('Планы продаж сценария изменились во время загрузки. Повторите обновление.')
         goods = list(PGGoods.objects.filter(scenario_plan=locked))
         matched = 0
