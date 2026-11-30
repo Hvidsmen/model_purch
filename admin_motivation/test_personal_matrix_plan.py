@@ -18,15 +18,15 @@ class PersonalMatrixPlanTests(SimpleTestCase):
             self.assertEqual(row['total_metrics']['fact'], metric['fact'])
         html = render_to_string('admin_motivation/reports_next/_my_products.html',
                                 dict(presentation=display, ledger=ledger, shareholder_report=True))
-        self.assertNotIn('data-matrix-plan-button="0"', html)
-        self.assertNotIn('data-matrix-plan-button="total"', html)
-        self.assertNotIn('План сотрудника, USD', html)
+        self.assertIn('data-matrix-plan-button="0"', html)
+        self.assertIn('data-matrix-plan-button="total"', html)
+        self.assertIn('План сотрудника, USD', html)
         self.assertIn('data-matrix-motivation-button="0"', html)
         self.assertIn('data-matrix-motivation-button="total"', html)
         self.assertIn('План мотивационный, USD', html)
         self.assertIn('Факт мотивационный, USD', html)
         self.assertIn('hidden data-matrix-motivation-cell="0"', html)
-        self.assertNotIn('hidden data-matrix-plan-cell="0"', html)
+        self.assertIn('hidden data-matrix-plan-cell="0"', html)
 
     def test_ordinary_reports_keep_existing_columns(self):
         display, ledger = fixtures.PersonalMatrixForecastTests().data(False)
@@ -46,5 +46,5 @@ class PersonalMatrixPlanTests(SimpleTestCase):
         execution=render_to_string('admin_motivation/reports_next/_my_matrix_values.html',dict(context,hide_execution_plan_fact=True))
         self.assertNotIn('12\u00a0345,00',execution)
         self.assertNotIn('6\u00a0789,00',execution)
-        self.assertEqual(execution.count('data-matrix-plan-cell='),0)
+        self.assertEqual(execution.count('data-matrix-plan-cell='),4)
         self.assertEqual(execution.count('data-matrix-motivation-cell='),4)

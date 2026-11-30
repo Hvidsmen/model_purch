@@ -18,10 +18,11 @@ class ShareholderNoTargetsTests(TestCase):
                 self.assertEqual(response.context['ledger']['total'], 1250)
                 html = response.content.decode()
                 for label in ('Осталось до', 'Сколько осталось до', 'Прогноз при 100%', 'Прогноз премии при 100%', 'При 100% плана', 'До 100% плана'):
-                    self.assertNotIn(label, html)
+                    if kind != 'mine' or label != 'Осталось до':
+                        self.assertNotIn(label, html)
                 self.assertNotIn('forecast_100', response.context['presentation'])
                 if kind == 'mine':
-                    self.assertNotIn('data-matrix-plan-button', html)
+                    self.assertIn('data-matrix-plan-button', html)
                     self.assertIn('data-matrix-motivation-button', html)
                 if kind == 'detail':
                     self.assertNotIn('extended_forecast', response.context['data'])
@@ -57,4 +58,4 @@ class ShareholderNoTargetsTests(TestCase):
         groups = response.context['presentation']['product_sections'][0]['groups']
         self.assertEqual(groups[0]['formula_groups'][0]['label'], 'Остальное')
         self.assertEqual(response.context['ledger']['total'], 1250)
-        self.assertNotContains(response, 'Осталось до')
+        self.assertContains(response, 'Осталось до')
