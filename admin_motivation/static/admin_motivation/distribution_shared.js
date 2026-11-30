@@ -26,8 +26,28 @@
    });
    for(const m of members){m.range.value=String(Math.max(m.minimum,m.value));m.range.setAttribute('aria-valuetext',money(m.value));m.input.setCustomValidity(m.value<m.minimum?'Ниже допустимого минимума.':rest<0?'Превышен общий остаток выплаты.':'');const reduction=m.original>0?(1-m.value/m.original)*100:0;const label=m.input.closest('tr')?.querySelector('[data-reduction-label]');if(label)label.textContent=m.original>0?'Уменьшение: '+reduction.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':'';m.hint.textContent=`Минимум ${money(m.minimum)} · уменьшение ${reduction.toLocaleString('ru-RU',{maximumFractionDigits:2})}% · доступно добавить ${money(Math.max(0,rest))}`;}
   };
+  const signed=value=>/^[+-]/.test(value.replace(/\s/g,''));
+  const commitRelative=m=>{
+   const text=m.input.value.replace(/\s/g,'');
+   if(!signed(text))return true;
+   if(!/^[+-]\d+(?:[.,]\d{1,2})?$/.test(text)){m.input.setCustomValidity('Введите изменение, например +3 или -3,50.');return false;}
+   const delta=cents(text),value=m.value+delta;
+   if(!Number.isSafeInteger(delta)||!Number.isSafeInteger(value)){m.input.setCustomValidity('Сумма слишком велика.');return false;}
+   if(value<m.minimum){m.input.setCustomValidity('Изменение уменьшает премию ниже допустимого минимума.');return false;}
+   if(delta>Math.max(0,remaining())){m.input.setCustomValidity('Недостаточно общего остатка для увеличения премии.');return false;}
+   m.value=value;m.input.value=(value/100).toFixed(2);refresh();return true;
+  };
   for(const m of members){m.range.addEventListener('input',()=>{const ceiling=m.value+Math.max(0,remaining());m.value=Math.max(m.minimum,Math.min(Number(m.range.value),ceiling));m.input.value=(m.value/100).toFixed(2);refresh();});
-   m.input.addEventListener('input',()=>{const value=cents(m.input.value);if(!/^\d+(?:[.,]\d{1,2})?$/.test(m.input.value.replace(/\s/g,''))||!Number.isSafeInteger(value)){m.input.setCustomValidity('Введите сумму с точностью до копеек.');return;}m.value=value;refresh();});}
+   m.input.addEventListener('input',()=>{
+    const text=m.input.value.replace(/\s/g,'');
+    if(signed(text)){m.input.setCustomValidity(/^[+-]\d+(?:[.,]\d{1,2})?$/.test(text)?'':'Введите изменение, например +3 или -3,50.');return;}
+    const value=cents(text);if(!/^\d+(?:[.,]\d{1,2})?$/.test(text)||!Number.isSafeInteger(value)){m.input.setCustomValidity('Введите сумму с точностью до копеек.');return;}m.value=value;refresh();
+   });
+   m.input.addEventListener('change',()=>commitRelative(m));
+   m.input.addEventListener('blur',()=>commitRelative(m));
+   m.input.addEventListener('keydown',event=>{if(event.key==='Enter'&&signed(m.input.value)){event.preventDefault();if(!commitRelative(m))m.input.reportValidity();}});
+  }
+  inputs[0].form?.addEventListener('submit',event=>{const valid=members.map(commitRelative).every(Boolean);if(!valid){event.preventDefault();members.find(m=>!m.input.validity.valid)?.input.reportValidity();}},true);
   refresh();
  }
 })();
