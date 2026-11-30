@@ -1,4 +1,4 @@
-"""Shareholder reports retain actual premiums without target/projection UI."""
+"""Shareholder reports retain actual premiums with remaining-to-plan indicators and without projections."""
 from io import BytesIO
 from unittest.mock import patch
 from django.test import TestCase
@@ -10,18 +10,22 @@ class ShareholderNoTargetsTests(TestCase):
     setUp = Fixtures.setUp
     url = Fixtures.url
 
-    def test_all_premium_views_keep_paid_amounts_without_targets_or_forecasts(self):
+    def test_all_premium_views_keep_paid_amounts_and_remaining_without_forecasts(self):
         for kind in ('team', 'mine', 'registry', 'detail', 'executive'):
             with self.subTest(kind=kind), patch('admin_motivation.services.plan_premium_forecast.load', side_effect=AssertionError('Unused forecast scan')):
                 response = self.client.get(self.url(kind), {'author': 'Иванов', 'type': 'Политики'})
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.context['ledger']['total'], 1250)
                 html = response.content.decode()
-                for label in ('Осталось до', 'Сколько осталось до', 'Прогноз при 100%', 'Прогноз премии при 100%', 'При 100% плана', 'До 100% плана'):
-                    if kind != 'mine' or label != 'Осталось до':
-                        self.assertNotIn(label, html)
+                for label in ('Прогноз при 100%', 'Прогноз премии при 100%', 'При 100% плана', 'До 100% плана'):
+                    self.assertNotIn(label, html)
                 self.assertNotIn('forecast_100', response.context['presentation'])
+                if kind in ('team', 'detail'):
+                    self.assertContains(response, 'Осталось до 100%')
+                    self.assertContains(response, 'nr-target-card')
                 if kind == 'mine':
+                    self.assertContains(response, 'Сколько осталось до 100%')
+                    self.assertContains(response, 'nr-goal-facts')
                     self.assertIn('data-matrix-plan-button', html)
                     self.assertIn('data-matrix-motivation-button', html)
                 if kind == 'detail':

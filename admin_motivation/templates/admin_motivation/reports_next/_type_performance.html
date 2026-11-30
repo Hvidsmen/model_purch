@@ -1,5 +1,5 @@
 {% if section.performance_matrix.rows %}
-{% if kind == 'team' and not shareholder_report %}{% include 'admin_motivation/reports_next/_my_remaining.html' with targets=section.remaining_targets %}{% endif %}
+{% if kind == 'team' %}{% include 'admin_motivation/reports_next/_my_remaining.html' with targets=section.remaining_targets %}{% endif %}
 <div class="nr-all-year-page" data-performance-kind="{{ section.kind }}">
 <div class="nr-section-title"><h3>План-факт мотивации · {{ section.kind }}</h3><span>План и факт — USD</span></div>
 <p class="nr-muted">Показана база выбранного вида мотивации. {% if section.kind == 'Директора' or section.kind == 'Продажи' %}Канал ДПП и HEAT включены.{% else %}Применены исключения мотивации; HEAT исключён за 2026 год.{% endif %} {% if ledger.coefficient_plan_fact %}План и факт суммируются по выбранным сотрудникам и товарам без разделения по формулам. Повторяющиеся базы формул не прибавляются к этому итогу.{% else %}При глобальной формуле выполнение проверяется по всему подразделению в пределах этих правил, при личной — по базе сотрудника. В этой сводке базы сотрудников объединены по подразделению и формуле.{% endif %} За I квартал план мотивации равен факту.</p>
