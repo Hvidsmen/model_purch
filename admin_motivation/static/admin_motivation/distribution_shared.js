@@ -16,6 +16,14 @@
   });
   const remaining=()=>budget-fixed-members.reduce((sum,m)=>sum+m.value,0);
   const refresh=()=>{const rest=remaining();card.querySelector('[data-allocated]').textContent=money(budget-rest);card.querySelector('[data-remaining]').textContent=money(rest);card.dataset.unallocated=String(rest!==0);
+   document.querySelectorAll('[data-kind-fund]').forEach(kindCard=>{
+    if(kindCard.dataset.fundPayment!==card.dataset.poolPayment)return;
+    const ownBudget=cents(kindCard.dataset.fundAmount),ownFixed=cents(kindCard.dataset.fixedAllocated);
+    const assigned=ownFixed+members.filter(m=>m.input.dataset.rebalanceKind===kindCard.dataset.fundKind).reduce((sum,m)=>sum+m.value,0);
+    if(!Number.isSafeInteger(ownBudget)||!Number.isSafeInteger(assigned))return;
+    kindCard.querySelector('[data-kind-allocated]').textContent=money(assigned);
+    kindCard.querySelector('[data-kind-remaining]').textContent=money(ownBudget-assigned);
+   });
    for(const m of members){m.range.value=String(Math.max(m.minimum,m.value));m.range.setAttribute('aria-valuetext',money(m.value));m.input.setCustomValidity(m.value<m.minimum?'Ниже допустимого минимума.':rest<0?'Превышен общий остаток выплаты.':'');const reduction=m.original>0?(1-m.value/m.original)*100:0;const label=m.input.closest('tr')?.querySelector('[data-reduction-label]');if(label)label.textContent=m.original>0?'Уменьшение: '+reduction.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':'';m.hint.textContent=`Минимум ${money(m.minimum)} · уменьшение ${reduction.toLocaleString('ru-RU',{maximumFractionDigits:2})}% · доступно добавить ${money(Math.max(0,rest))}`;}
   };
   for(const m of members){m.range.addEventListener('input',()=>{const ceiling=m.value+Math.max(0,remaining());m.value=Math.max(m.minimum,Math.min(Number(m.range.value),ceiling));m.input.value=(m.value/100).toFixed(2);refresh();});

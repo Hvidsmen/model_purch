@@ -258,6 +258,8 @@ def detail(request,pk):
             if row['kind']=='Продажи' and row.get('employee_id'):existing.setdefault(row['employee_id'],set()).add(row['payment'])
         employees=[employee for employee in employees if not payments.issubset(existing.get(employee.pk,set()))]
     display_rows=[{**r,'edit_amount':editable and ((r['kind']=='Политики' and stage=='policies') or (r['kind']=='Продажи' and stage=='sales') or stage=='legacy'),'edit_weight':editable and r['kind']=='Продажи' and stage=='sales'} for r in visible_rows]
+    try:kind_funds=service.balances(snapshot['funds'],snapshot['rows']) if shared else []
+    except ValidationError:kind_funds=[]
     if shared:
         from decimal import Decimal
         for row in display_rows:
@@ -268,8 +270,10 @@ def detail(request,pk):
         editable_ids={r['id'] for r in display_rows if r['edit_amount']}
         for fund in funds:
             fund['fixed_allocated']=sum((service.cash(r['amount']) for r in snapshot['rows'] if r['payment']==fund['payment'] and r['id'] not in editable_ids),Decimal(0))
+        for fund in kind_funds:
+            fund['fixed_allocated']=sum((service.cash(r['amount']) for r in snapshot['rows'] if r['kind']==fund['kind'] and r['payment']==fund['payment'] and r['id'] not in editable_ids),Decimal(0))
     previous_distribution=snapshot.get('source',{}).get('previous_distribution')
-    return render(request,'admin_motivation/distribution/detail.html',{'previous_distribution':previous_distribution,'skip_motivation_workflow':True,'shared_pool':shared,'can_upgrade_shared':editable and bool(workflow) and not shared,'directors':batch.subdivision.directors.filter(is_archived=False),'can_begin_stages':editable and stage=='legacy' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),'workflow':workflow,'stage':stage,'person_input':{'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','employee':request.POST.get('new_employee',''),'payment':request.POST.get('new_payment','')},'display_rows':display_rows,'batch':batch,'snapshot':snapshot,'revision':revision,'funds':funds,'editable':editable,
+    return render(request,'admin_motivation/distribution/detail.html',{'previous_distribution':previous_distribution,'skip_motivation_workflow':True,'shared_pool':shared,'can_upgrade_shared':editable and bool(workflow) and not shared,'directors':batch.subdivision.directors.filter(is_archived=False),'can_begin_stages':editable and stage=='legacy' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),'workflow':workflow,'stage':stage,'person_input':{'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','employee':request.POST.get('new_employee',''),'payment':request.POST.get('new_payment','')},'kind_funds':kind_funds,'display_rows':display_rows,'batch':batch,'snapshot':snapshot,'revision':revision,'funds':funds,'editable':editable,
         'payment_closure':payment_closure,'can_mark_paid':(not version or version==batch.revision) and not payment_closure and batch.state=='completed' and role_for(request.user,'motivation') in (ADMIN,FINANCIER),
         'can_reopen':not version and not payment_closure and batch.state=='completed' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),
         'report_url':url,'mail_url':'mailto:?'+urlencode({'subject':f'Премии: {batch.subdivision} · {batch.year} · {batch.get_period_display()}', 'body':'Распределение премий завершено. Отчёт и Excel: '+url}),

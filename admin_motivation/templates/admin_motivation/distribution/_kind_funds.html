@@ -1,0 +1,7 @@
+{% load report_format %}
+{% if kind_funds %}<section aria-label="Фонды по видам мотивации"><h2 style="font-size:16px">Фонды по видам мотивации</h2>
+<div class="pd-funds">{% for f in kind_funds %}<article class="pd-fund" data-kind-fund data-fund-kind="{{ f.kind }}" data-fund-payment="{{ f.payment }}" data-fund-amount="{{ f.amount|stringformat:'s' }}" data-fixed-allocated="{{ f.fixed_allocated|stringformat:'s' }}">
+<span>{{ f.kind }} · {{ f.label }}</span><strong>{{ f.amount|report_cash }} {{ snapshot.currency }}</strong>
+<div>Распределено: <span data-kind-allocated>{{ f.allocated|report_cash }}</span></div>
+<div>Остаток своего фонда: <b data-kind-remaining aria-live="polite">{{ f.remaining|report_cash }}</b></div>
+</article>{% endfor %}</div><p class="pd-source">Остаток вида — его исходный фонд минус распределённая сумма. Отрицательный остаток означает использование средств других видов. Доступная сумма для дальнейшего распределения показана в общем фонде соответствующей выплаты.</p></section>{% endif %}
