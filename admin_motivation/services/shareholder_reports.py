@@ -122,13 +122,27 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         search=query.get('search','').strip().casefold()
         # Annual catch-up needs all periods for the selected identity/products.
         # Department performance still needs all authors/products in the branch.
-        raw=[row for row in records(run,'report_'+tag)
-             if not query.getlist('subdivision') or row.get('Подразделение') in query.getlist('subdivision')]
+        from .shareholder_scope import execution_basis,current
+        scope=current.get()
+        branches=set(query.getlist('subdivision'))
+        if scope is not None:
+            # Decode each snapshot once. Only aggregated execution uses the full
+            # branch basis; reapply author rights before building any premiums.
+            with execution_basis():
+                basis=[row for row in records(run,'report_'+tag)
+                       if not branches or row.get('Подразделение') in branches]
+            raw=[row for row in basis if scope.permits(row,'report_'+tag,run=run)]
+        else:
+            raw=[row for row in records(run,'report_'+tag)
+                 if not branches or row.get('Подразделение') in branches]
+            basis=raw
         # Summary screens never consume detailed execution rows.
         source=multipliers.apply([row for row in raw if period_code(row['КварталМотивации']) in periods]) if detailed or defer_detail else None
         selected=[row for row in raw if matches(row,query) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
         from .coefficient_totals import performance as coefficient_totals
-        coefficient_performance.extend(coefficient_totals(selected,kind,periods,original_rules=original_rules))
+        selected_performance=coefficient_totals(selected,kind,periods,original_rules=original_rules)
+        coefficient_performance.extend(selected_performance)
+        same_basis=len(selected)==len(basis)  # selected is a subset of the permitted branch basis.
         if original_rules:
             identities={(r.get('Подразделение'),r.get('АвторСделки'),r.get('Год')) for r in selected}
             eligibility=(r for r in records(run,'eligibility_'+tag)
@@ -152,11 +166,8 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         perf=filtered_performance(filtered,records(run,'perf_'+tag))
         contexts={(r['Подразделение'],str(r['Год']),r['КварталМотивации']) for r in filtered}
         dept=[row for row in records(run,'dept_'+tag) if (row['Подразделение'],str(row['Год']),row['КварталМотивации']) in contexts]
-        from .shareholder_scope import execution_basis,current
-        if current.get() is not None:
-            with execution_basis():basis=[r for r in records(run,'report_'+tag) if not query.getlist('subdivision') or r.get('Подразделение') in query.getlist('subdivision')]
-        else:basis=raw
-        data['coefficient_performance']=coefficient_totals(basis,kind,periods,original_rules=original_rules)
+        data['coefficient_performance']=([dict(row) for row in selected_performance] if same_basis
+                                         else coefficient_totals(basis,kind,periods,original_rules=original_rules))
         data['motivation_performance']=perf;data['department_performance']=dept
         performance.extend(presentation_rows(perf,kind));department.extend(presentation_rows(dept,DEPARTMENT))
         sections.append({'kind':kind,'data':data})

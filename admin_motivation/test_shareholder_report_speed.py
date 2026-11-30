@@ -119,3 +119,33 @@ class ShareholderReportSpeedTests(TestCase):
         fresh=ReportMultipliers(mode='period-unified-v1');fresh.values={}
         fresh.templates=[(date(2026,1,1),'a',2,Decimal('1.1'))]
         self.assertEqual(fresh.template('a',2026,2),Decimal('1.1'))
+
+    def test_only_executive_builds_macro_presentation(self):
+        for kind in ('team','mine','registry','detail','executive'):
+            with self.subTest(kind=kind),patch.object(reports,'macro_rows',wraps=reports.macro_rows) as macro:
+                response=self.client.get(self.url(kind),{'type':'Политики','author':'Иванов'})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(macro.call_count,1 if kind=='executive' else 0)
+            self.assertEqual(response.context['ledger']['total'],1250)
+
+    def test_removed_forecasts_do_not_walk_registry_matrix(self):
+        from .services.detail_summary_breakdown import enrich
+        from .services.subdivision_premium_cards import cards
+        response=self.client.get(self.url('detail'),{'type':'Политики','author':'Иванов'})
+        ledger=response.context['ledger'];display=response.context['presentation']
+        expected=cards(ledger,display,list('12345'))
+        class UnusedForecastRows(list):
+            def __iter__(self):raise AssertionError('Unused forecast matrix must not be traversed')
+        display=dict(display,registry_rows=UnusedForecastRows())
+        detail=deepcopy(response.context['data'])
+        enrich(detail,ledger,display)
+        self.assertEqual(cards(ledger,display,list('12345')),expected)
+        self.assertEqual(detail['period_summary'],response.context['data']['period_summary'])
+
+    def test_identical_selected_and_department_bases_are_aggregated_once(self):
+        from .services import coefficient_totals
+        with patch.object(coefficient_totals,'performance',wraps=coefficient_totals.performance) as aggregate:
+            ledger=reports.data_for(self.run,QueryDict('type=Политики'),detailed=False,include_forecast=False)
+        self.assertEqual(aggregate.call_count,1)
+        self.assertEqual(ledger['coefficient_plan_fact'],ledger['sections'][0]['data']['coefficient_performance'])
+        self.assertEqual(ledger['total'],1250)
