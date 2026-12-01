@@ -292,13 +292,16 @@ def calculate_plan(scenario_id, progress=None):
             table_minimums[table_scope] = (coefficient, key)
     from .plan_directors import PlanDirectors
     director_calculation = PlanDirectors(versions)
+    from .plan_curators import PlanCurators
+    curator_calculation = PlanCurators(scenario,versions)
+    total_lines=scenario.lines.count()
     version_cache, coefficient_cache = {}, {}
     pending, processed = [], 0
     from .motivation_exclusions import channel_bases,merge_channels,serial_channels,amounts_for,channels_known
     global_channels={};global_complete={}
     from itertools import chain
     # Local lines populate global director snapshots; global amounts count each director.
-    lines = chain(scenario.lines.exclude(subdivision='').exclude(subdivision__in=excluded).order_by('pk').iterator(chunk_size=1000),
+    lines = chain(scenario.lines.exclude(subdivision='').order_by('pk').iterator(chunk_size=1000),
                   scenario.lines.filter(subdivision='').order_by('pk').iterator(chunk_size=1000))
     from .subdivision_aliases import mapping, canonical
     branch_names = mapping()
@@ -312,10 +315,10 @@ def calculate_plan(scenario_id, progress=None):
         identity=(line.plan_date,line.planning_group_sales,line.group,line.brand)
         channels=channel_bases(line.segment_amounts,line.source_subdivisions)
         complete=channels_known(line.segment_amounts,line.source_subdivisions)
-        if line.subdivision:
+        if line.subdivision and line.subdivision not in excluded:
             merge_channels(global_channels.setdefault(identity,{}),channels)
             global_complete[identity]=global_complete.get(identity,True) and complete
-        else:
+        elif not line.subdivision:
             channels=global_channels.pop(identity,channels)
             complete=global_complete.pop(identity,complete)
         line.segment_amounts['channels_complete']=complete
@@ -328,9 +331,10 @@ def calculate_plan(scenario_id, progress=None):
         cache_key = (version.pk if version else None, line.subdivision, line.planning_group_sales, line.group, line.brand)
         version_id = version.pk if version else None
         result, totals = {}, []
+        curator_only=bool(line.subdivision and line.subdivision in excluded)
         for kind in KINDS:
             basis=amounts_for(kind,line.segment_amounts,line.planning_group_sales)
-            if not any(basis):
+            if curator_only or not any(basis):
                 result[kind]={s:{'coefficient':'0','usd':'0','motivation':'0','source':'participation_scope'} for s in SEGMENTS}
                 totals.append(Decimal(0))
                 continue
@@ -370,12 +374,13 @@ def calculate_plan(scenario_id, progress=None):
                 total += contribution
             result[kind] = details
             totals.append(total)
-        line.directors_usd, result['Директора'] = director_calculation.calculate(line, version_id)
+        line.directors_usd, result['Директора'] = (Decimal(0),{'employees':[],'motivation':'0'}) if curator_only else director_calculation.calculate(line, version_id)
+        line.curators_usd,result['Кураторы']=curator_calculation.calculate(line)
         line.coefficient_version = version
         line.calculation = result
         line.policies_usd, line.sales_usd = totals
-        line.total_usd = sum(totals) + line.directors_usd
-        for amount in [*totals, line.directors_usd, line.total_usd]:
+        line.total_usd = sum(totals) + line.directors_usd + line.curators_usd
+        for amount in [*totals, line.directors_usd, line.curators_usd, line.total_usd]:
             number(amount)
         pending.append(line)
         processed += 1
@@ -400,7 +405,7 @@ def report(callback, stage, percent=None, processed=None, total=None):
 
 def save_calculations(lines):
     """Avoid constructing thousands of ORM CASE expression trees for large JSON rows."""
-    names = ['segment_amounts', 'coefficient_version', 'calculation', 'policies_usd', 'sales_usd', 'directors_usd', 'total_usd']
+    names = ['segment_amounts', 'coefficient_version', 'calculation', 'policies_usd', 'sales_usd', 'directors_usd', 'curators_usd', 'total_usd']
     fields = [SalesPlanLine._meta.get_field(name) for name in names]
     quote = connection.ops.quote_name
     table = quote(SalesPlanLine._meta.db_table)

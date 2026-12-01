@@ -31,6 +31,9 @@ def global_lines_without_excluded(scenario, *, input_only=False, excluded=None, 
             data['usd'][index] += value
             if branch is not None:
                 branch[index] += director_amounts[index]
+    if not input_only:
+        for day,pg,group,brand in scenario.lines.filter(subdivision__in=excluded,curators_usd__isnull=False).values_list('plan_date','planning_group_sales','group','brand').distinct():
+            grouped.setdefault((day,pg,group,brand),{'plan':Decimal(0),'ddp':Decimal(0),'usd':[Decimal(0)]*5,'policy':[Decimal(0)]*5,'branches':{},'channels':{},'channels_complete':True})
     original_lines=scenario.lines.filter(subdivision='')
     if summary_only:
         original_lines=original_lines.only('scenario_id','plan_date','planning_group_sales','group','brand','calculation','total_usd').order_by()
@@ -61,6 +64,7 @@ def global_lines_without_excluded(scenario, *, input_only=False, excluded=None, 
         line.segment_amounts.update({f'P{i}':str(value) for i,value in enumerate(data['policy'])})
         line.calculation = deepcopy(original.calculation) if original and not summary_only else {}
         records=original.calculation if original and summary_only else line.calculation
+        line.curators_usd=Decimal(records.get('Кураторы',{}).get('motivation','0')) if original and original.curators_usd is not None else None
         line.policies_usd = line.sales_usd = line.directors_usd = line.total_usd = None
         if original and original.total_usd is not None:
             totals = []
@@ -89,7 +93,7 @@ def global_lines_without_excluded(scenario, *, input_only=False, excluded=None, 
                         employees.append(record)
                 if not summary_only:line.calculation['Директора'] = {'employees': employees, 'motivation': str(directors)}
                 line.policies_usd, line.sales_usd = totals
-                line.directors_usd, line.total_usd = directors, sum(totals) + directors
+                line.directors_usd, line.total_usd = directors, sum(totals) + directors + (line.curators_usd or Decimal(0))
             except (KeyError, TypeError):
                 # Old snapshots without rates cannot be reconstructed reliably.
                 line.calculation = {}
@@ -113,11 +117,13 @@ def compact_originals(queryset):
     from django.db.models import F,Func,Value,TextField
     paths=[f'$."{kind}"."O{i}"."coefficient"' for kind in ('Политики','Продажи') for i in range(5)]
     paths.append('$."Директора"."employees"')
-    columns=('scenario_id','plan_date','planning_group_sales','group','brand','total_usd')
+    paths.append('$."Кураторы"')
+    columns=('scenario_id','plan_date','planning_group_sales','group','brand','total_usd','curators_usd')
     projected=queryset.annotate(_rates=Func(F('calculation'),*[Value(path) for path in paths],function='json_extract',output_field=TextField()))
     for values in projected.values_list(*columns,'_rates').iterator(chunk_size=128):
-        rates=json.loads(values[-1]) if values[-1] else [None]*11
+        rates=json.loads(values[-1]) if values[-1] else [None]*12
         records={kind:{f'O{i}':{'coefficient':rates[offset+i]} for i in range(5) if rates[offset+i] is not None}
                  for kind,offset in (('Политики',0),('Продажи',5))}
         if rates[10] is not None:records['Директора']={'employees':rates[10]}
+        if len(rates)>11 and rates[11] is not None:records['Кураторы']=rates[11]
         yield SimpleNamespace(**dict(zip(columns,values[:-1])),calculation=records)
