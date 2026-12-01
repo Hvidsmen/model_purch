@@ -7,3 +7,5 @@
 .gc-page .gc-table thead{position:sticky!important;top:0!important;z-index:6;background:#f5f4fa}
 .gc-page .gc-table tbody td:first-child,.gc-page .gc-table thead tr:last-child th:first-child{position:sticky!important;left:0!important;box-shadow:3px 0 0 #dfd9ef;background:#fff}
 .gc-page .gc-table thead tr:last-child th:first-child{background:#f5f4fa;z-index:7}
+
+.gc-checks>summary{white-space:nowrap;display:block;max-width:none;line-height:1.4}.gc-checks:not([open]){min-width:180px}.gc-checks>summary::-webkit-details-marker{display:none}.gc-checks[open] .gc-check{min-width:260px}
