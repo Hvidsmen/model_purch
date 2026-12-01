@@ -73,6 +73,31 @@ class StaffPlanTests(TestCase):
         run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         rows=[r for r in run.result['rows'] if r['kind']=='Кураторы']
         self.assertEqual({r['subdivision']:D(r['total']) for r in rows},{self.a.subdivision_key:D(30),self.b.subdivision_key:D(40)})
+        for kind,total in [('Политики',100),('Продажи',100),('Директора',200)]:
+            staff=[r for r in run.result['rows'] if r['kind']==kind]
+            self.assertEqual({r['subdivision'] for r in staff},{self.a.subdivision_key})
+            self.assertEqual(sum((D(r['plan']) for r in staff),D(0)),D(1000))
+            self.assertEqual(sum((D(r['total']) for r in staff),D(0)),D(total))
+        self.assertFalse(any('ТЕРМОТРЕЙД: нет действующих' in w for w in run.result['warnings']))
+
+    def test_merged_employee_assignments_are_deduplicated_and_source_rate_policy_is_honored(self):
+        self.p1.subdivisions.add(self.b)
+        self.director.subdivisions.add(self.b)
+        self.b.merge_policy='source';self.b.save()
+        for kind in ('Политики','Продажи'):
+            rate=SubdivisionCoeff.objects.get(version=self.version,subdivision=self.a,type_coeff__type_coeff_name=kind)
+            rate.pk=None;rate.subdivision=self.b;rate.motivation_coeff=.3;rate.save()
+        self.line.source_subdivisions={self.b.subdivision_key:{'amount':'1000','segments':{'O0':'1000'},'channel':'Дилерский'}}
+        self.line.save()
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
+        for kind,count in [('Политики',2),('Продажи',1),('Директора',1)]:
+            rows=[r for r in run.result['rows'] if r['kind']==kind]
+            self.assertEqual(len(rows),count)
+            self.assertEqual({r['subdivision'] for r in rows},{self.a.subdivision_key})
+            self.assertEqual(sum((D(r['plan']) for r in rows),D(0)),D(1000))
+            expected=200 if kind=='Директора' else 300
+            self.assertEqual(sum((D(r['total']) for r in rows),D(0)),D(expected))
+
 
     def test_view_save_excel_and_permissions(self):
         url=reverse('motivation_staff_plan')
