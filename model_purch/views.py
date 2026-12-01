@@ -819,6 +819,9 @@ def pggoods_list(request, freight_form=None, freight_scenario=None):
     if freight_scenario is not None:
         current_scenario = freight_scenario
         queryset = PGGoods.objects.filter(scenario_plan=current_scenario).select_related('kind_purch')
+    focus_good = request.GET.get('good', '')
+    if focus_good:
+        queryset = queryset.filter(pk=int(focus_good)) if focus_good.isascii() and focus_good.isdigit() and len(focus_good)<19 else queryset.none()
     missing_purchase = request.GET.get('missing_purchase') == '1'
     if missing_purchase:
         queryset = queryset.filter(pk__in=[good.pk for good in queryset if not (good.purch or '').strip()])

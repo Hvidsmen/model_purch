@@ -5,6 +5,7 @@
 
 {% block extra_css %}
 <style>
+.product-table .pricing-row:target{outline:2px solid #6551ae;background:#f4f0ff;scroll-margin-top:100px}
 .product-table .goods-value-missing{background:#fff4df!important;border:1px solid #d49b3b!important}
 
 .pricing-row input.text-end { min-width: 110px; font-variant-numeric: tabular-nums; }
@@ -89,6 +90,8 @@ body .product-table .product-ddp .product-classification-field>span{flex-basis:8
 {% endblock %}
 
 {% block content %}
+{% if current_scenario %}<p><a class="btn btn-outline-primary" href="{% url 'goods_comparison' %}?scenario={{ current_scenario.pk }}{% if request.GET.comparison_query %}&{{ request.GET.comparison_query }}{% endif %}">Сравнение: план, факт и модель</a></p>{% endif %}
+{% if request.GET.good %}<p class="alert alert-info">Открыт выбранный товар. <a href="{% url 'pggoods_list' %}?scenario={{ current_scenario.pk }}">Показать всю товарную матрицу</a></p>{% endif %}
 {% if show_scenario_setup and not portal_purchases_readonly %}{% include 'model_purch/_scenario_setup.html' %}{% endif %}
 {% if current_scenario %}{% include 'model_purch/_freight_settings.html' %}{% endif %}
 {% include "model_purch/_pricing_options.html" %}
@@ -354,7 +357,7 @@ body .product-table .product-ddp .product-classification-field>span{flex-basis:8
             </thead>
             <tbody>
                 {% for item in page_obj %}
-                    <tr class="pricing-row" data-row-id="{{ item.id }}" data-plan-quantity="{{ item.plan_quantity|unlocalize|default_if_none:'' }}" data-stock-quantity="{{ item.stock_quantity|unlocalize|default_if_none:'' }}" data-stock-ddp="{{ item.stock_ddp_usd|unlocalize|default_if_none:'' }}">
+                    <tr id="goods-{{ item.id }}" class="pricing-row" data-row-id="{{ item.id }}" data-plan-quantity="{{ item.plan_quantity|unlocalize|default_if_none:'' }}" data-stock-quantity="{{ item.stock_quantity|unlocalize|default_if_none:'' }}" data-stock-ddp="{{ item.stock_ddp_usd|unlocalize|default_if_none:'' }}">
                         <form data-purchases-write method="post" action="{% url 'pggoods_list' %}" class="inline-form m-0 d-none">
                             {% csrf_token %}
                                 <input {% if portal_purchases_readonly %}disabled{% endif %} type="hidden" name="record_id" value="{{ item.id }}">
