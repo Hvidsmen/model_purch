@@ -42,6 +42,21 @@ class GoodsComparisonBrowserTests(TestCase):
                     popup.get_by_role('button',name='Снять всё',exact=True).click()
                     expect(popup.get_by_role('checkbox',checked=True)).to_have_count(0)
                     popup.get_by_role('button',name='Готово',exact=True).click()
+                    # Make the viewport scroll in both directions, then measure sticky positions.
+                    page.locator('.gc-table tbody').evaluate('body=>{for(let i=0;i<30;i++)body.append(body.firstElementChild.cloneNode(true));}')
+                    scroller=page.locator('.gc-scroll')
+                    product=page.locator('.gc-table tbody tr').nth(10).locator('td').first
+                    header=page.locator('.gc-table thead')
+                    start_left=product.bounding_box()['x']
+                    start_top=header.bounding_box()['y']
+                    scroller.evaluate('el=>{el.scrollLeft=700;el.scrollTop=250;}')
+                    page.wait_for_timeout(50)
+                    self.assertAlmostEqual(product.bounding_box()['x'],start_left,delta=2)
+                    self.assertAlmostEqual(header.bounding_box()['y'],start_top,delta=2)
+                    corner=page.locator('.gc-table thead tr').last.locator('th').first
+                    self.assertAlmostEqual(corner.bounding_box()['x'],start_left,delta=2)
+                    scroller.evaluate('el=>{el.scrollLeft=0;el.scrollTop=0;}')
+                    page.locator('.gc-table tbody tr').evaluate_all('rows=>rows.slice(2).forEach(row=>row.remove())')
                     params=page.locator('form').evaluate('el=>Array.from(new FormData(el).entries())')
                     link=page.get_by_role('link',name='Товар А ↗',exact=True).get_attribute('href')
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
