@@ -22,12 +22,12 @@ class GlobalFromBranchesTests(TestCase):
         self.branches=[Subdivision.objects.create(subdivision_key=n,subdivision_name=n,subdivision_global=n,chanel=ch) for n in ('WA','WB')]
         self.good=Goods.objects.create(goods_key='WEIGHTED',planning_group_sales='RAC',group='Split',brand='X')
         self.plan=SalesPlanScenario.objects.create(title='Weighted plan',source_version='Test')
+        for segment in self.segments:
+            GlobalCoeff.objects.create(version=self.version,goods=self.good,type_coeff=self.kind,segment=segment,motivation_coeff=.04,manager_coeff=.9,variation_calculate=self.formula)
         for branch,value,amount in zip(self.branches,(.01,.03),(100,300)):
             for segment in self.segments:
                 SubdivisionCoeff.objects.create(version=self.version,subdivision=branch,goods=self.good,type_coeff=self.kind,segment=segment,motivation_coeff=value,manager_coeff=1,variation_calculate=self.formula)
             SalesPlanLine.objects.create(scenario=self.plan,plan_date=date(2026,1,1),subdivision=branch.subdivision_key,planning_group_sales='RAC',group='Split',brand='X',amount_usd=amount*5,segment_amounts={f'O{i}':str(amount) for i in range(5)})
-        for segment in self.segments:
-            GlobalCoeff.objects.create(version=self.version,goods=self.good,type_coeff=self.kind,segment=segment,motivation_coeff=.04,manager_coeff=.9,variation_calculate=self.formula)
         self.version.refresh_from_db()
 
     def preview(self,groups=None):
@@ -144,6 +144,8 @@ class GlobalFromBranchesTests(TestCase):
     def test_partial_director_matrix_uses_available_recipient_only(self):
         other_good=Goods.objects.create(goods_key='OTHER',planning_group_sales='Other',group='Other',brand='Other')
         GlobalDirectorCoeff.objects.create(version=self.version,goods=self.good,**{f'k{i}':'.04' for i in range(5)})
+        for segment in self.segments:
+            GlobalCoeff.objects.create(version=self.version,goods=other_good,type_coeff=self.kind,segment=segment,motivation_coeff=.04,manager_coeff=1,variation_calculate=self.formula)
         for index,good in enumerate((self.good,other_good)):
             person=DirectorEmployee.objects.create(full_name=f'Partial {index}')
             person.subdivisions.add(self.branches[0])
@@ -152,3 +154,61 @@ class GlobalFromBranchesTests(TestCase):
         self.assertEqual({r['after'] for r in result['rows']},{'0.010000'})
         self.assertEqual({r['weight'] for r in result['rows']},{'100'})
         self.apply(result,['directors'])
+
+    def test_curator_button_prefills_only_curators_and_plan(self):
+        page=self.client.get(reverse('motivation_global_from_subdivisions'),{'version':self.version.pk,'group':'curators','plan':self.plan.pk})
+        self.assertEqual(page.context['selection'].initial['groups'],['curators'])
+        self.assertEqual(str(page.context['selection'].initial['plan']),str(self.plan.pk))
+        self.assertContains(self.client.get(reverse('global_coeff_admin_motivation'),{'version':self.version.pk}),'Собрать коэффициенты кураторов')
+
+    def test_collect_curators_creates_global_matrix_and_changes_comparison(self):
+        people=[]
+        for i,branch in enumerate(self.branches):
+            person=CuratorEmployee.objects.create(full_name=f'New curator {i}')
+            person.assigned_subdivisions().add(branch);people.append(person)
+            CuratorCoefficient.objects.create(version=self.version,goods=self.good,employee=person,subdivision=branch,
+                variation_calculate=self.formula,**{f'k{n}':Decimal('.01')*(i+1) for n in range(5)})
+        self.version.refresh_from_db()
+        before=list(CuratorCoefficient.objects.values_list('pk','k0','k1'))
+        result=service.preview(self.version,self.plan,['curators'])
+        self.assertTrue(result['ready']);self.assertEqual(len(result['rows']),5)
+        self.assertEqual({row['after'] for row in result['rows']},{'0.017500'})
+        service.apply(self.user,self.version.pk,self.plan.pk,['curators'],self.version.revision,result['digest'])
+        global_rows=GlobalCoeff.objects.filter(version=self.version,type_coeff__type_coeff_name='Кураторы')
+        self.assertEqual(global_rows.count(),5)
+        self.assertTrue(all(Decimal(str(r.motivation_coeff))==Decimal('.0175') for r in global_rows))
+        self.assertEqual(list(CuratorCoefficient.objects.values_list('pk','k0','k1')),before)
+        from .services.comparison import compare_plan
+        self.version.refresh_from_db()
+        SalesPlanLine.objects.create(scenario=self.plan,plan_date=date(2026,1,1),subdivision='',planning_group_sales='RAC',group='Split',brand='X',amount_usd=2000,segment_amounts={f'O{i}':'400' for i in range(5)})
+        compared=compare_plan(self.plan,self.version,selected_kinds=['curators'])
+        self.assertGreater(Decimal(compared['variants']['current']['curators']),0)
+
+    def test_curator_combined_sources_have_physical_weights_and_unused_steps_zero(self):
+        for i,branch in enumerate(self.branches):
+            person=CuratorEmployee.objects.create(full_name=f'Physical {i}');person.assigned_subdivisions().add(branch)
+            CuratorCoefficient.objects.create(version=self.version,goods=self.good,employee=person,subdivision=branch,
+                variation_calculate=self.formula,k0=Decimal('.01')*(i+1))
+        self.plan.lines.exclude(subdivision='').delete()
+        SalesPlanLine.objects.create(scenario=self.plan,plan_date=date(2027,1,1),subdivision='WA',planning_group_sales='RAC',group='Split',brand='X',amount_usd=400,
+            segment_amounts={'O0':'400'},source_subdivisions={'WA':{'amount':'100','segments':{'O0':'100'},'channel':'Dealer'},'WB':{'amount':'300','segments':{'O0':'300'},'channel':'Dealer'}})
+        self.version.refresh_from_db()
+        result=service.preview(self.version,self.plan,['curators'])
+        self.assertEqual(next(r['after'] for r in result['rows'] if r['segment']==0),'0.017500')
+        self.assertEqual({r['after'] for r in result['rows'] if r['segment']>0},{'0'})
+        self.assertEqual({part['branch'] for r in result['rows'] for part in r['parts']},{'WA','WB'})
+
+    def test_curator_preview_apply_creates_missing_cells_through_portal(self):
+        person=CuratorEmployee.objects.create(full_name='Portal curator');person.assigned_subdivisions().add(self.branches[0])
+        CuratorCoefficient.objects.create(version=self.version,goods=self.good,employee=person,subdivision=self.branches[0],k0=Decimal('.02'))
+        url=reverse('motivation_global_from_subdivisions')
+        data={'version':self.version.pk,'plan':self.plan.pk,'groups':['curators'],'curator_formula':self.formula.pk,'action':'preview'}
+        response=self.client.post(url,data)
+        self.assertTrue(response.context['ready'])
+        self.assertEqual(GlobalCoeff.objects.filter(type_coeff__type_coeff_name='Кураторы').count(),0)
+        token=response.context['preview_token']
+        response=self.client.post(url,{**data,'action':'apply','confirm':'yes','preview_token':token})
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(GlobalCoeff.objects.filter(version=self.version,type_coeff__type_coeff_name='Кураторы').count(),5)
+        self.assertEqual(GlobalCoeff.objects.get(version=self.version,type_coeff__type_coeff_name='Кураторы',segment=self.segments[0]).variation_calculate,self.formula)
+        self.assertEqual(CoefficientGroupCopyLog.objects.count(),1)
