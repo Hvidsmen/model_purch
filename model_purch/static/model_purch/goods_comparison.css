@@ -9,3 +9,15 @@
 .gc-page .gc-table thead tr:last-child th:first-child{background:#f5f4fa;z-index:7}
 
 .gc-checks>summary{white-space:nowrap;display:block;max-width:none;line-height:1.4}.gc-checks:not([open]){min-width:180px}.gc-checks>summary::-webkit-details-marker{display:none}.gc-checks[open] .gc-check{min-width:260px}
+
+/* Page owns vertical scrolling; table and top bars own horizontal scrolling. */
+.gc-page .gc-scroll{max-height:none;overflow-x:auto;overflow-y:hidden}
+.gc-page .gc-table thead{position:static!important}
+.gc-top-scroll{overflow-x:auto;overflow-y:hidden;height:20px;margin-bottom:4px;background:#f4f1fb;border-radius:6px;scrollbar-color:#a69bc3 #f4f1fb}
+.gc-top-scroll>div{height:1px}
+.gc-floating{position:fixed;z-index:900;background:#fff;overflow:hidden;box-shadow:0 4px 10px #30234b12}
+.gc-floating[hidden]{display:none}
+.gc-floating .gc-top-scroll{margin:0;border-radius:0}
+.gc-floating-clip{overflow:hidden}
+.gc-floating .gc-table{table-layout:fixed;margin:0}
+.gc-floating .gc-table thead{position:static!important}

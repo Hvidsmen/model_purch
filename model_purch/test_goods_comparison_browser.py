@@ -24,6 +24,7 @@ class GoodsComparisonBrowserTests(TestCase):
                     page.set_content('<style>*{box-sizing:border-box}body{margin:0;padding:16px;background:#f5f6fa;font:14px system-ui}a{color:#6551b8}button{cursor:pointer}.btn{display:inline-block;padding:9px 12px;border:1px solid #d4cee7;border-radius:7px;background:white;text-decoration:none}.btn-primary{background:#7056bb;color:white}</style>'+section)
                     page.add_style_tag(content=(root/'goods_comparison.css').read_text())
                     page.add_script_tag(content=(root/'comparison_filters.js').read_text())
+                    page.add_script_tag(content=(root/'comparison_scroll.js').read_text())
                     self.assertEqual(page.locator('select[multiple]').count(),19)
                     trigger=page.get_by_role('button',name='Бренд',exact=True)
                     trigger.click()
@@ -42,21 +43,34 @@ class GoodsComparisonBrowserTests(TestCase):
                     popup.get_by_role('button',name='Снять всё',exact=True).click()
                     expect(popup.get_by_role('checkbox',checked=True)).to_have_count(0)
                     popup.get_by_role('button',name='Готово',exact=True).click()
-                    # Make the viewport scroll in both directions, then measure sticky positions.
-                    page.locator('.gc-table tbody').evaluate('body=>{for(let i=0;i<30;i++)body.append(body.firstElementChild.cloneNode(true));}')
+                    # Vertical scrolling belongs to the page; both horizontal bars sync.
+                    page.locator('.gc-scroll .gc-table tbody').evaluate('body=>{for(let i=0;i<30;i++)body.append(body.firstElementChild.cloneNode(true));}')
                     scroller=page.locator('.gc-scroll')
-                    product=page.locator('.gc-table tbody tr').nth(10).locator('td').first
-                    header=page.locator('.gc-table thead')
+                    product=page.locator('.gc-scroll .gc-table tbody tr').nth(10).locator('td').first
                     start_left=product.bounding_box()['x']
-                    start_top=header.bounding_box()['y']
-                    scroller.evaluate('el=>{el.scrollLeft=700;el.scrollTop=250;}')
+                    page.locator('.gc-top-scroll').first.evaluate('el=>el.scrollLeft=700')
                     page.wait_for_timeout(50)
+                    self.assertAlmostEqual(scroller.evaluate('el=>el.scrollLeft'),700,delta=2)
                     self.assertAlmostEqual(product.bounding_box()['x'],start_left,delta=2)
-                    self.assertAlmostEqual(header.bounding_box()['y'],start_top,delta=2)
-                    corner=page.locator('.gc-table thead tr').last.locator('th').first
+                    page.evaluate('window.scrollTo(0,document.querySelector(".gc-scroll").getBoundingClientRect().top+scrollY+120)')
+                    page.wait_for_timeout(100)
+                    expect(page.locator('.gc-floating')).to_be_visible()
+                    self.assertLessEqual(scroller.evaluate('el=>el.scrollHeight-el.clientHeight'),1)
+                    header=page.locator('.gc-floating thead')
+                    self.assertAlmostEqual(header.bounding_box()['y'],20,delta=2)
+                    corner=header.locator('tr').last.locator('th').first
                     self.assertAlmostEqual(corner.bounding_box()['x'],start_left,delta=2)
-                    scroller.evaluate('el=>{el.scrollLeft=0;el.scrollTop=0;}')
-                    page.locator('.gc-table tbody tr').evaluate_all('rows=>rows.slice(2).forEach(row=>row.remove())')
+                    page.locator('.gc-floating .gc-top-scroll').evaluate('el=>el.scrollLeft=400')
+                    page.wait_for_timeout(50)
+                    self.assertAlmostEqual(scroller.evaluate('el=>el.scrollLeft'),400,delta=2)
+                    # The real header controls still submit from their fixed position.
+                    params=page.locator('form').evaluate('el=>Array.from(new FormData(el).entries())')
+                    self.assertIn(['brand_in','DAICHI'],params)
+                    scroller.evaluate('el=>el.scrollLeft=0')
+                    page.evaluate('window.scrollTo(0,0)')
+                    page.wait_for_timeout(100)
+                    expect(page.locator('.gc-floating')).to_be_hidden()
+                    page.locator('.gc-scroll .gc-table tbody tr').evaluate_all('rows=>rows.slice(2).forEach(row=>row.remove())')
                     params=page.locator('form').evaluate('el=>Array.from(new FormData(el).entries())')
                     link=page.get_by_role('link',name='Товар А ↗',exact=True).get_attribute('href')
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth'))

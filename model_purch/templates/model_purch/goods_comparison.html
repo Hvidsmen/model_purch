@@ -1,7 +1,7 @@
 {% extends 'model_purch/base.html' %}{% load static l10n %}
 {% block title %}Сравнение товаров · план, факт и модель{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'model_purch/goods_comparison.css' %}?v=compact-check-status-20261201">
+<link rel="stylesheet" href="{% static 'model_purch/goods_comparison.css' %}?v=page-scroll-20261201">
 <section class="gc-page">
 <header class="gc-heading"><div><span class="gc-eyebrow">Модель закупок / Контроль параметров</span><h1>План, факт и модель</h1><p class="gc-subtitle">Сравнение объёма и DDP за единицу товара</p></div>{% if current_scenario %}<a class="btn btn-outline-primary" href="{% url 'pggoods_list' %}?scenario={{ current_scenario.pk }}">Открыть товарную матрицу ↗</a>{% endif %}</header>
 {% for error in errors %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
@@ -21,5 +21,5 @@
 <nav class="gc-pagination" aria-label="Страницы сравнения">{% if page_obj.has_previous %}<a href="?{{ query_string }}&page={{ page_obj.previous_page_number }}">← Назад</a>{% endif %}<span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{{ query_string }}&page={{ page_obj.next_page_number }}">Далее →</a>{% endif %}</nav>
 <p class="gc-subtitle" style="margin-top:18px">В одной колонке значения объединяются по «или», между колонками — по «и». Пустой выбор означает все значения. Сценарий и порог выбираются по одному. Данные сохранённые; изменение параметров выполняется в матрице.</p>
 <details class="gc-subtitle" style="margin-top:12px"><summary>Как читать сравнение</summary><p>Объём — м³/шт., DDP — USD/шт. Отклонение = (модель − эталон) / |эталон| × 100%. При нулевом или отсутствующем эталоне процент не определяется, но проверки нулевой базы сохраняются.</p>{% if current_scenario %}<a href="{% url 'goods_plan_parameters' current_scenario.pk %}">Источники плановых и фактических показателей →</a>{% endif %}</details>
-</section></form></section><script src="{% static 'model_purch/comparison_filters.js' %}?v=20261201" defer></script>
+</section></form></section><script src="{% static 'model_purch/comparison_filters.js' %}?v=20261201" defer></script><script src="{% static 'model_purch/comparison_scroll.js' %}?v=20261201" defer></script>
 {% endblock %}
