@@ -71,6 +71,17 @@ def politicians(request):
     if not can_access(request.user,'motivation') or role_for(request.user,'motivation') in REPORT_ROLES:raise PermissionDenied
     can_edit=can_access(request.user,'motivation_editor')
     if request.method=='POST' and not can_edit:raise PermissionDenied
+    if request.method=='POST' and request.POST.get('action') in ('delete','restore'):
+        pk=request.POST.get('employee','')
+        if not pk.isascii() or not pk.isdigit():raise Http404
+        target=get_object_or_404(PoliticianEmployee,pk=pk)
+        if request.POST.get('confirm')!='yes':
+            messages.error(request,'Подтвердите действие с сотрудником.')
+        else:
+            target.is_archived=request.POST['action']=='delete'
+            target.save(update_fields=['is_archived'])
+            messages.success(request,'Сотрудник удалён из действующих и перенесён в архив. История расчётов сохранена.' if target.is_archived else 'Сотрудник восстановлен в действующих.')
+        return redirect('motivation_politicians')
     person=get_object_or_404(PoliticianEmployee,pk=request.GET['employee']) if request.GET.get('employee') else None
     form=PoliticianForm(request.POST or None,instance=person) if can_edit else None
     if form is not None and role_for(request.user,'motivation')!=ADMIN:form.fields.pop('user')
@@ -78,5 +89,6 @@ def politicians(request):
         form.save();messages.success(request,'Сотрудник сохранён. Права доступа и расчётные данные не изменены.')
         return redirect('motivation_politicians')
     query=request.GET.get('name','').strip().casefold()
-    people=[p for p in PoliticianEmployee.objects.prefetch_related('subdivisions').all() if query in p.full_name.casefold()]
-    return render(request,'admin_motivation/politicians.html',dict(form=form,people=people,can_edit=can_edit,name_query=request.GET.get('name','')))
+    archived=request.GET.get('archived')=='1'
+    people=[p for p in PoliticianEmployee.objects.filter(is_archived=archived).prefetch_related('subdivisions') if query in p.full_name.casefold()]
+    return render(request,'admin_motivation/politicians.html',dict(form=form,people=people,can_edit=can_edit,archived=archived,name_query=request.GET.get('name','')))
