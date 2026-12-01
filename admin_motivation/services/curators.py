@@ -12,6 +12,7 @@ KEYS=tuple(f'k{i}' for i in range(5))
 
 def snapshot():
     return {
+        'activation_policy':'approved-personal-start-v1',
         'employees':list(CuratorEmployee.objects.order_by('pk').values('id','full_name','employee_code','user_id','is_archived')),
         'assignments':list(CuratorEmployee.subdivisions.through.objects.order_by('pk').values()),
         'coefficients':[{key:str(value) if isinstance(value,Decimal) else value for key,value in row.items()} for row in CuratorCoefficient.objects.order_by('pk').values()],

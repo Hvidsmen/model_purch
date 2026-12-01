@@ -17,14 +17,25 @@ def strip(definition):
 
 
 def export_assignments(cursor):
-    from ..models import CuratorEmployee
+    from django.db.models import Min
+    from ..models import CuratorEmployee,CuratorCoefficient
     cursor.execute(f'''IF OBJECT_ID(N'{TABLE}',N'U') IS NULL CREATE TABLE {TABLE}(
  EmployeeCode nvarchar(64) NOT NULL,Subdivision nvarchar(255) NOT NULL,FullName nvarchar(255) NOT NULL,
+ EffectiveFrom date NULL,
  CONSTRAINT PK_PortalCuratorAssignments PRIMARY KEY(EmployeeCode,Subdivision));
+ IF COL_LENGTH(N'{TABLE}',N'EffectiveFrom') IS NULL ALTER TABLE {TABLE} ADD EffectiveFrom date NULL;
  DELETE FROM {TABLE};''')
-    rows=CuratorEmployee.subdivisions.through.objects.filter(curatoremployee__is_archived=False).values_list('curatoremployee__employee_code','subdivision__subdivision_key','curatoremployee__full_name')
-    values=list(rows)
-    if values:cursor.executemany(f'INSERT INTO {TABLE} VALUES(?,?,?)',values)
+    starts={(row['employee_id'],row['subdivision_id']):row['start'] for row in
+        CuratorCoefficient.objects.filter(version__status='approved').values('employee_id','subdivision_id').annotate(start=Min('version__effective_from'))}
+    rows=CuratorEmployee.subdivisions.through.objects.filter(curatoremployee__is_archived=False).values_list('curatoremployee_id','subdivision_id','curatoremployee__employee_code','subdivision__subdivision_key','curatoremployee__full_name')
+    values=[(code,branch,name,starts.get((employee,subdivision))) for employee,subdivision,code,branch,name in rows]
+    if values:cursor.executemany(f'INSERT INTO {TABLE}(EmployeeCode,Subdivision,FullName,EffectiveFrom) VALUES(?,?,?,?)',values)
+
+
+def started_before(alias,cutoff):
+    # NULL means no approved personal rates yet. Never activate future rates
+    # for an earlier year or shareholder cutoff.
+    return f'{alias}.EffectiveFrom IS NOT NULL AND {alias}.EffectiveFrom < {cutoff}'
 
 
 def pair_batch(definition,variant='all_2026',*,original_rules=False,group_table='motivation.PortalPlanningGroupRules',main_scope=False):
@@ -53,13 +64,16 @@ def pair_batch(definition,variant='all_2026',*,original_rules=False,group_table=
 IF OBJECT_ID('tempdb..#curator_raw_coeff') IS NOT NULL DROP TABLE #curator_raw_coeff;
 SELECT sc.* INTO #curator_raw_coeff FROM DataWH.motivation.SubdivisionMotiveCoeff sc
 WHERE LTRIM(RTRIM(sc.TypeCoeff)) NOT IN(N'Директора',N'Кураторы') OR
- (LTRIM(RTRIM(sc.TypeCoeff))=N'Кураторы' AND EXISTS(SELECT 1 FROM #curator_request r WHERE r.EmployeeCode=sc.EmployeeCode AND r.Subdivision=sc.Subdivision));
+ (LTRIM(RTRIM(sc.TypeCoeff))=N'Кураторы' AND EXISTS(SELECT 1 FROM #curator_request r WHERE r.EmployeeCode=sc.EmployeeCode AND r.Subdivision=sc.Subdivision)
+ AND sc.Date_ < (SELECT Cutoff FROM #share_parameters));
 UPDATE #curator_raw_coeff SET TypeCoeff=N'Директора' WHERE LTRIM(RTRIM(TypeCoeff))=N'Кураторы';
 IF OBJECT_ID('tempdb..#curator_coeff') IS NOT NULL DROP TABLE #curator_coeff;
 SELECT sc.* INTO #curator_coeff FROM DataWH.motivation.vSubdivisionMotiveCoeffTo sc
 WHERE LTRIM(RTRIM(sc.TypeCoeff)) NOT IN(N'Директора',N'Кураторы') OR
  (LTRIM(RTRIM(sc.TypeCoeff))=N'Кураторы' AND EXISTS(SELECT 1 FROM #curator_request r
- WHERE r.EmployeeCode=sc.EmployeeCode AND r.Subdivision=sc.Subdivision));
+ WHERE r.EmployeeCode=sc.EmployeeCode AND r.Subdivision=sc.Subdivision)
+ AND sc.DateFrom < (SELECT Cutoff FROM #share_parameters)
+ AND (sc.DateTo IS NULL OR sc.DateTo >= (SELECT DATEFROMPARTS(FactYear,1,1) FROM #share_parameters)));
 IF EXISTS(SELECT 1 FROM #curator_request r WHERE NOT EXISTS(SELECT 1 FROM #curator_coeff sc WHERE LTRIM(RTRIM(sc.TypeCoeff))=N'Кураторы' AND sc.EmployeeCode=r.EmployeeCode AND sc.Subdivision=r.Subdivision))
  THROW 50081,N'Для куратора и подразделения нет выгруженных ставок. Проверьте версию и выгрузку коэффициентов.',1;
 UPDATE #curator_coeff SET TypeCoeff=N'Директора' WHERE LTRIM(RTRIM(TypeCoeff))=N'Кураторы';
@@ -108,7 +122,7 @@ BEGIN
  INSERT INTO #share_parameters VALUES(@FactYear,@PlanVersion,@QuarterShare,@YearShare,@PayoutThreshold,DATEFROMPARTS(@FactYear+1,1,1));
  CREATE TABLE #curator_request(EmployeeCode nvarchar(64) COLLATE DATABASE_DEFAULT,Subdivision nvarchar(255) COLLATE DATABASE_DEFAULT,FullName nvarchar(255) COLLATE DATABASE_DEFAULT);
  DECLARE @CuratorBranch nvarchar(255),@CuratorBatch nvarchar(max)=N'{batch.replace("'","''")}';
- DECLARE CuratorPairs CURSOR LOCAL FAST_FORWARD FOR SELECT DISTINCT Subdivision FROM {TABLE};
+ DECLARE CuratorPairs CURSOR LOCAL FAST_FORWARD FOR SELECT DISTINCT Subdivision FROM {TABLE} a WHERE {started_before('a','DATEFROMPARTS(@FactYear+1,1,1)')};
  OPEN CuratorPairs;
  BEGIN TRY
  BEGIN TRANSACTION;
@@ -116,7 +130,7 @@ BEGIN
  WHILE @@FETCH_STATUS=0
  BEGIN
   DELETE FROM #curator_request;
-  INSERT INTO #curator_request SELECT EmployeeCode,Subdivision,FullName FROM {TABLE} WHERE Subdivision=@CuratorBranch;
+  INSERT INTO #curator_request SELECT a.EmployeeCode,a.Subdivision,a.FullName FROM {TABLE} a WHERE a.Subdivision=@CuratorBranch AND {started_before('a','DATEFROMPARTS(@FactYear+1,1,1)')};
   EXEC sys.sp_executesql @CuratorBatch;
   FETCH NEXT FROM CuratorPairs INTO @CuratorBranch;
  END;
@@ -150,9 +164,12 @@ def shareholder_snapshots(run,cursor,definition,save_query):
     if not enabled():return 0
     from .shareholder_regions import enabled as regional_enabled,BRANCH_SQL
     scope=BRANCH_SQL if regional_enabled(run) else "N'Д-Москва',N'ТЕРМОТРЕЙД'"
+    from datetime import date,timedelta
+    # Shareholder calculations currently use fact year 2026.
+    cutoff=min(run.as_of+timedelta(days=1),date(2027,1,1))
     cursor.execute(f'''IF OBJECT_ID(N'{TABLE}',N'U') IS NOT NULL
- SELECT EmployeeCode,Subdivision,FullName FROM {TABLE} WHERE Subdivision IN({scope})
- ELSE SELECT CAST(NULL AS nvarchar(64)),CAST(NULL AS nvarchar(255)),CAST(NULL AS nvarchar(255)) WHERE 1=0;''')
+ SELECT a.EmployeeCode,a.Subdivision,a.FullName FROM {TABLE} a WHERE a.Subdivision IN({scope}) AND {started_before('a','?')}
+ ELSE SELECT CAST(NULL AS nvarchar(64)),CAST(NULL AS nvarchar(255)),CAST(NULL AS nvarchar(255)) WHERE 1=0;''',cutoff)
     pairs=cursor.fetchall()
     if not pairs:return 0
     from .shareholder_original_rules import enabled,performance_sql as original_performance_sql
