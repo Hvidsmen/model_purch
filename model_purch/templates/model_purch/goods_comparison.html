@@ -1,7 +1,7 @@
 {% extends 'model_purch/base.html' %}{% load static l10n %}
 {% block title %}Сравнение товаров · план, факт и модель{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'model_purch/goods_comparison.css' %}?v=multiselect-20261201">
+<link rel="stylesheet" href="{% static 'model_purch/goods_comparison.css' %}?v=sticky-product-header-20261201">
 <section class="gc-page">
 <header class="gc-heading"><div><span class="gc-eyebrow">Модель закупок / Контроль параметров</span><h1>План, факт и модель</h1><p class="gc-subtitle">Сравнение объёма и DDP за единицу товара</p></div>{% if current_scenario %}<a class="btn btn-outline-primary" href="{% url 'pggoods_list' %}?scenario={{ current_scenario.pk }}">Открыть товарную матрицу ↗</a>{% endif %}</header>
 {% for error in errors %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
