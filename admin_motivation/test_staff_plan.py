@@ -167,3 +167,23 @@ class StaffPlanTests(TestCase):
         url=reverse('motivation_staff_plan_result',args=[run.pk])
         self.assertContains(self.client.get(url),'курс не задан')
         self.assertEqual(self.client.get(url+'?excel=1').status_code,200)
+
+    def test_unknown_dwh_keys_use_the_parent_calculation_name(self):
+        self.line.source_subdivisions={
+            'Д-Байкал-ДПП':{'amount':'300','segments':{'O0':'300'},'channel':'ДПП'},
+            'another-raw-key':{'amount':'700','segments':{'O0':'700'},'channel':'Дилерский'}}
+        self.line.save()
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
+        policies=[r for r in run.result['rows'] if r['kind']=='Политики']
+        self.assertEqual(sum((D(r['plan']) for r in policies),D(0)),D(1000))
+        self.assertEqual(sum((D(r['total']) for r in policies),D(0)),D(70))
+        sales=next(r for r in run.result['rows'] if r['kind']=='Продажи')
+        self.assertEqual(D(sales['plan']),D(1000))
+        self.assertEqual(D(sales['total']),D(100))
+        self.assertFalse(any('Д-Байкал-ДПП' in r['subdivision'] for r in run.result['rows']))
+
+    def test_source_name_metadata_takes_precedence_over_source_key(self):
+        self.line.source_subdivisions={'unknown-key':{'amount':'1000','segments':{'O0':'1000'},'channel':'Дилерский','subdivision_name':self.a.subdivision_name}}
+        self.line.save()
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
+        self.assertEqual(D(run.result['total']),D(450))

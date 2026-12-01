@@ -159,7 +159,7 @@ def load_plan(scenario_id, connector=None, progress=None, *, curator_2027=False)
             source_parts={}
             if 'subdivisionkey' in values:
                 source_key=classification(values['subdivisionkey'],'subdivisionkey',row_number)
-                source_parts[source_key]={'amount':str(amount),'segments':dict(amounts)}
+                source_parts[source_key]={'amount':str(amount),'segments':dict(amounts),'subdivision_name':sub}
                 if 'chanel' in values:source_parts[source_key]['channel']=str(values.get('chanel') or '')
             amounts['channels']={str(values.get('chanel') or ''):[amounts[f'O{i}'] for i in range(5)]}
             amounts['channels_complete']='chanel' in values
@@ -219,6 +219,7 @@ def aggregate_lines(lines, global_plan=False):
             for source_key,part in line.source_subdivisions.items():
                 target=total.source_subdivisions.setdefault(source_key,{'amount':'0','segments':{s:'0' for s in SEGMENTS}})
                 target['channel']=part.get('channel','')
+                if part.get('subdivision_name'):target['subdivision_name']=part['subdivision_name']
                 target['amount']=str(Decimal(target['amount'])+number(part['amount']))
                 for segment in SEGMENTS:target['segments'][segment]=str(Decimal(target['segments'][segment])+number(part['segments'][segment]))
         from .motivation_exclusions import channel_bases,merge_channels,serial_channels,channels_known
