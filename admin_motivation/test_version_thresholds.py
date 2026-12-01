@@ -138,3 +138,24 @@ class VersionThresholdSQLTests(SimpleTestCase):
         for source,expected in examples:
             with self.subTest(source=source):self.assertEqual(thresholds.projection_period(source),expected)
         self.assertIsNone(thresholds.projection_period('SELECT IIF(Квартал=2,Amount,0),IIF(Квартал=3,Amount,0)'))
+
+    def test_nested_union_does_not_hide_outer_period_label(self):
+        source="""SELECT [Год],
+ (SELECT SUM(v) FROM (SELECT 1 v UNION ALL SELECT 2 v) q) Extra,
+ IIF(SUM(Fact_) OVER(PARTITION BY [Год])/SUM(Plan_) OVER(PARTITION BY [Год])<@PayoutThreshold,0,Amount_) Pay,
+ N'Год' AS [КварталМотивации] FROM #pf_base
+ UNION ALL
+ SELECT [Год],0,0,N'2 Квартал' AS [КварталМотивации] FROM #pf_base;"""
+        result=thresholds.patch(source,required=True)
+        self.assertIn(thresholds.date_expression(5),result)
+        self.assertNotIn(thresholds.date_expression(2),result)
+        self.assertEqual(thresholds.unpatch(result),source)
+
+    def test_projection_stops_at_next_statement_without_semicolon(self):
+        source="""SELECT [Год],
+ IIF(SUM(Fact_) OVER(PARTITION BY [Год])/SUM(Plan_) OVER(PARTITION BY [Год])<@PayoutThreshold,0,IIF(Квартал=2,Amount_,0)) Pay,
+ N'2 Квартал' AS [КварталМотивации] FROM #pf_base
+ SELECT [Год], N'Год' AS [КварталМотивации] FROM #pf_base;"""
+        result=thresholds.patch(source,required=True)
+        self.assertIn(thresholds.date_expression(2),result)
+        self.assertNotIn(thresholds.date_expression(5),result)

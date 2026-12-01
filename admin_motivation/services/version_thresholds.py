@@ -68,6 +68,21 @@ def projection_period(tail):
     return next(iter(quarters)) if len(quarters)==1 else None
 
 
+def projection_tail(source,mask,start):
+    # Only boundaries at this SELECT's own nesting level terminate its period.
+    # A UNION inside a scalar subquery must not cut off the outer period alias.
+    depth=0
+    for event in re.finditer(r'\bSELECT\b|\bUNION\b|[();]',mask[start:],re.I):
+        token=event.group().upper()
+        if token=='(':depth+=1
+        elif token==')':
+            if depth==0:return source[start:start+event.start()]
+            depth-=1
+        elif depth==0 and (token in ('UNION',';') or (token=='SELECT' and event.start()>0)):
+            return source[start:start+event.start()]
+    return source[start:]
+
+
 def patch(source,table=TABLE,required=False):
     """Only replace parameterized payout comparisons; leave monetary 80/20 shares intact."""
     mask=mask_sql(source)
@@ -85,13 +100,11 @@ def patch(source,table=TABLE,required=False):
             else:active[depth]=event.start()
             event=next(events,None)
         if not active:raise ValidationError('Не найдена проекция периода для порога выплаты.')
-        scope_start=active[max(active)]
-        # Period labels belong to this UNION projection, not a later period.
-        tail=source[scope_start:]
-        end_match=re.search(r'\bUNION\b|;',mask[scope_start:],re.I)
-        if end_match:tail=tail[:end_match.start()]
+        tail=projection_tail(source,mask,active[max(active)])
         period=projection_period(tail)
-        if period is None:raise ValidationError('Не распознан период порога выплаты. Исходный расчёт не изменён.')
+        if period is None:
+            line=source.count('\n',0,match.start())+1
+            raise ValidationError(f'Не распознан период порога выплаты (THR-PERIOD-02, строка SQL {line}). Исходный расчёт не изменён.')
         start,end=match.span(1);edits.append((start,end,lookup(table,period)))
     for start,end,value in reversed(edits):source=source[:start]+value+source[end:]
     return source
