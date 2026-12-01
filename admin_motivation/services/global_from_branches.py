@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied,ValidationError
 from django.db import models,transaction
 from base.access import can_access
 from ..models import (GlobalCoeff,GlobalDirectorCoeff,SubdivisionDirectorCoeff,CuratorCoefficient,
-    DirectorEmployee,CuratorEmployee,Goods,SalesPlanScenario,CoefficientGroupCopyLog,touch_version)
+    DirectorEmployee,CuratorEmployee,Goods,SalesPlanScenario,CoefficientGroupCopyLog,touch_version,TypeCoeff,SegmentCoeff,VariationCalculate)
 from .subdivision_scope import with_exclusions,included,policy_signature
 from .subdivision_aliases import mapping,canonical
 from .comparison import coefficient_rows,coefficient_input
@@ -22,7 +22,7 @@ def segment_index(label):
 
 
 @with_exclusions
-def preview(version,scenario,groups):
+def preview(version,scenario,groups,curator_formula_id=None):
     groups=list(dict.fromkeys(groups))
     if not groups or set(groups)-GROUPS.keys():raise ValidationError('Выберите виды коэффициентов.')
     if scenario.is_deleted:raise ValidationError('План удалён из рабочих списков.')
@@ -55,6 +55,13 @@ def preview(version,scenario,groups):
             for index,value in enumerate(values):rates[(sub,good)][index]+=coefficient_input(value)
         staff[key]=rates
         staff_missing[key]=(set((sub,person) for sub,person,good,*values in raw),set((sub,person,good) for sub,person,good,*values in raw))
+    curator_formula=None
+    if curator_formula_id:
+        curator_formula=VariationCalculate.objects.filter(pk=curator_formula_id).first()
+        if not curator_formula:raise ValidationError('Выберите формулу новых глобальных коэффициентов кураторов.')
+    if curator_formula is None:
+        ids=set(CuratorCoefficient.objects.filter(version=version,variation_calculate__isnull=False).values_list('variation_calculate_id',flat=True))
+        if len(ids)==1:curator_formula=VariationCalculate.objects.get(pk=next(iter(ids)))
     targets={}
     for cell in GlobalCoeff.objects.filter(version=version).select_related('type_coeff','segment'):
         key=next((key for key in ('policies','sales','curators') if GROUPS[key]==cell.type_coeff.type_coeff_name),None)
@@ -73,13 +80,13 @@ def preview(version,scenario,groups):
             continue
         line_count+=1
         for key in groups:
-            # Curators retain physical branches; a combined snapshot cannot invent their split.
-            if key=='curators' and sources and len(sources)>1:
-                raise ValidationError('Для сборки кураторов нужен план с отдельными физическими подразделениями, без объединённой строки нескольких источников.')
-            branch=sub if key=='curators' else canonical(sub,names)
-            for index,value in enumerate(amounts_for(GROUPS[key],segments,pg,sources)):
-                if not value.is_finite() or value<0:negative.add((sub,pg,group,brand))
-                weights[(key,good,index,branch)]+=value
+            parts=[(canonical(sub,names),segments,sources)]
+            if key=='curators':
+                parts=[(source,part['segments'],{source:part}) for source,part in sources.items()] if sources else [(sub,segments,sources)]
+            for branch,part_segments,part_sources in parts:
+                for index,value in enumerate(amounts_for(GROUPS[key],part_segments,pg,part_sources)):
+                    if not value.is_finite() or value<0:negative.add((sub,pg,group,brand))
+                    weights[(key,good,index,branch)]+=value
     totals=defaultdict(lambda:[ZERO,ZERO,[]]);missing=set()
     for (key,good,index,branch),weight in sorted(weights.items()):
         if not weight:continue
@@ -100,32 +107,43 @@ def preview(version,scenario,groups):
         target[2].append({'branch':branch,'weight':str(weight),'rate':str(rate),'rate_percent':rate*100})
     rows=[];missing_targets=[]
     keys=set(targets)|set(totals)
+    new_curator_goods={good for (key,good,index),value in totals.items() if key=='curators' and value[1]>0}
+    keys.update(('curators',good,index) for good in new_curator_goods for index in range(5))
+    if any(key=='curators' and (key,good,index) not in targets for key,good,index in keys) and curator_formula is None:
+        raise ValidationError('Для создания глобальных K0–K4 кураторов выберите формулу. Персональные ставки и их формулы сохранятся.')
     for key,good,index in sorted(keys):
         numerator,denominator,parts=totals[(key,good,index)]
         target=targets.get((key,good,index));before=Decimal(str(getattr(target,f'k{index}') if key=='directors' and target else target.motivation_coeff if target else 0)) if target else None
         after=(numerator/denominator).quantize(Decimal('.000001'),rounding=ROUND_HALF_UP) if denominator else None
         if after is not None and not -1<=after<=1:raise ValidationError('Суммарная ставка получателей превышает диапазон −100…100%. Сборка отменена.')
-        if denominator and target is None:
+        if key=='curators' and target is None and good in new_curator_goods:
+            after=after if after is not None else ZERO
+        elif denominator and target is None:
             missing_targets.append(f'{GROUPS[key]} · {goods[good]} · K{index}');after=None
-        rows.append({'kind':GROUPS[key],'group':key,'goods':good,'label':str(goods[good]),'segment':index,'target':target.pk if target else None,'before':str(before) if before is not None else None,'after':str(after) if after is not None else None,'before_percent':before*100 if before is not None else None,'after_percent':after*100 if after is not None else None,'weight':str(denominator),'parts':parts})
+        rows.append({'kind':GROUPS[key],'group':key,'goods':good,'label':str(goods[good]),'segment':index,'target':target.pk if target else None,'formula_id':target.variation_calculate_id if target else (curator_formula.pk if key=='curators' and curator_formula else None),'before':str(before) if before is not None else None,'after':str(after) if after is not None else None,'before_percent':before*100 if before is not None else None,'after_percent':after*100 if after is not None else None,'weight':str(denominator),'parts':parts})
     ready=any(value[1]>0 for value in totals.values()) and not negative and any(r['after'] is not None for r in rows)
     digest=hashlib.sha256(json.dumps({'rows':rows,'policy':policy_signature(),'version':version.pk,'revision':version.revision,'scenario':scenario.pk,'groups':groups},sort_keys=True,default=str).encode()).hexdigest()
     return {'rows':rows,'missing':sorted(missing),'unknown':sorted(unknown),'negative':sorted(negative),'missing_targets':missing_targets,'ready':ready,'digest':digest,'line_count':line_count,'changed':sum(r['after'] is not None and (r['before'] is None or Decimal(r['after'])!=Decimal(r['before'])) for r in rows)}
 
 
 @transaction.atomic
-def apply(user,version_id,scenario_id,groups,revision,digest):
+def apply(user,version_id,scenario_id,groups,revision,digest,curator_formula_id=None):
     if not can_access(user,'motivation_editor'):raise PermissionDenied
     version=lock_editable(version_id)
     if str(version.revision)!=str(revision):raise ValidationError('Версия изменилась. Повторите предварительный просмотр.')
     scenario=SalesPlanScenario.objects.select_for_update().get(pk=scenario_id)
-    result=preview(version,scenario,groups)
+    result=preview(version,scenario,groups,curator_formula_id)
     if not result['ready'] or result['digest']!=digest:raise ValidationError('План, ставки или справочники изменились. Повторите предварительный просмотр.')
     changes=[]
     for row in result['rows']:
         if row['after'] is None:continue
         if row['group']=='directors':
             target=GlobalDirectorCoeff.objects.get(pk=row['target']);setattr(target,f"k{row['segment']}",Decimal(row['after']))
+        elif row['target'] is None and row['group']=='curators':
+            kind=TypeCoeff.objects.get_or_create(type_coeff_name='Кураторы')[0]
+            segment=SegmentCoeff.objects.get_or_create(segment_name=f"K{row['segment']}")[0]
+            target=GlobalCoeff(version=version,goods_id=row['goods'],type_coeff=kind,segment=segment,
+                motivation_coeff=float(row['after']),manager_coeff=1,variation_calculate_id=row['formula_id'])
         else:
             target=GlobalCoeff.objects.get(pk=row['target']);target.motivation_coeff=float(row['after'])
         target.full_clean();models.Model.save(target)
