@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
@@ -159,3 +160,33 @@ class VersionThresholdSQLTests(SimpleTestCase):
         result=thresholds.patch(source,required=True)
         self.assertIn(thresholds.date_expression(2),result)
         self.assertNotIn(thresholds.date_expression(5),result)
+
+    def test_derived_payout_guards_use_outer_payout_period(self):
+        # Artificial SQL: reproduce the nesting contract without publishing
+        # the supplied procedure, its schema or business expressions.
+        blocks=[]
+        for period in (2,3,4,5,5):
+            label=f'{period} Квартал' if period<5 else 'Год'
+            guard='SUM(actual) OVER() / SUM(target) OVER() < @PayoutThreshold'
+            blocks.append(f"""SELECT [Год], [Квартал], '{label}' КварталМотивации,
+                IIF(payout_scope.BelowThreshold=1,0,amount) paid
+                FROM (SELECT *, IIF({guard} OR {guard} OR {guard},1,0) AS BelowThreshold
+                      FROM sample_data WHERE [Квартал] IN (1,2,3,4)) AS payout_scope""")
+        source='\nUNION ALL\n'.join(blocks)
+        result=thresholds.patch(source,required=True)
+        before=source.split('UNION ALL')
+        after=result.split('UNION ALL')
+        self.assertEqual(len(after),5)
+        for original,patched,period in zip(before,after,(2,3,4,5,5)):
+            count=len(re.findall(r'<\s*@PayoutThreshold',original))
+            self.assertEqual(count,3)
+            self.assertEqual(patched.count(thresholds.lookup(period=period)),count)
+        self.assertEqual(thresholds.unpatch(result),source)
+        self.assertEqual(thresholds.patch(result),result)
+        frozen=thresholds.patch(source,table='#share_payout_thresholds',required=True)
+        self.assertNotIn(thresholds.TABLE,frozen)
+        self.assertEqual(frozen.count('#share_payout_thresholds'),15)
+
+    def test_unrelated_inner_threshold_cannot_inherit_outer_period(self):
+        source="SELECT '2 Квартал' КварталМотивации FROM (SELECT IIF(x < @PayoutThreshold,0,1) value FROM t) unrelated"
+        with self.assertRaises(ValidationError):thresholds.patch(source,required=True)
