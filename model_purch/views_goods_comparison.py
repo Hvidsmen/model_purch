@@ -105,7 +105,7 @@ def comparison(request):
         if checks and not (('none' in checks and not details) or ('any' in checks and selected) or any(d['kind'] in checks for d in selected)):continue
         url=reverse('pggoods_list')+'?'+urlencode(dict(scenario=scenario.pk,good=good.pk,
             ddp_threshold=str(threshold),comparison_query=comparison_query))+'#goods-'+str(good.pk)
-        rows.append(dict(values=values,good=good,url=url,checks=details,cells=[dict(key=c['key'],value=values[c['key']],numeric=c['numeric']) for c in columns]))
+        rows.append(dict(values=values,good=good,url=url,checks=details,checks_reviewed=bool(details) and all(d['reviewed'] for d in details),cells=[dict(key=c['key'],value=values[c['key']],numeric=c['numeric']) for c in columns]))
     sort=request.GET.get('sort','planning_group')
     if sort not in {c['key'] for c in columns}:sort='planning_group'
     reverse_sort=request.GET.get('dir')=='desc'
