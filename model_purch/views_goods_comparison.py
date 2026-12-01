@@ -64,27 +64,45 @@ def comparison(request):
     query=request.GET.copy();query.pop('page',None)
     query['ddp_threshold']=str(threshold)
     comparison_query=query.urlencode()
+    options={c['key']:{} for c in columns}
+    unfiltered=[]
     for good in goods:
         values={key:str(getattr(good,key) or '') for key,_ in TEXT}
         values.update({key:numeric(getattr(good,key,None)) for key,_ in NUMBERS})
         values.update(volume_plan_delta=delta(good.volume,good.plan_volume),volume_fact_delta=delta(good.volume,good.fact_volume),
             ddp_plan_delta=delta(good.ddp_usd,good.plan_ddp_usd),ddp_fact_delta=delta(good.ddp_usd,good.fact_ddp_usd))
         details=warning_details(good,float(threshold),duties,reviews.get(good.pk))
+        for column in columns:
+            value=values[column['key']]
+            token='__empty__' if value is None or value=='' else str(value)
+            label='Нет значения' if token=='__empty__' else (format(value,'f').rstrip('0').rstrip('.') if isinstance(value,Decimal) and '.' in format(value,'f') else str(value))
+            options[column['key']][token]=label
+        unfiltered.append(dict(good=good,values=values,checks=details))
+    for column in columns:
+        chosen=set(request.GET.getlist(column['key']+'_in'))
+        column['options']=[dict(value=value,label=label,selected=value in chosen) for value,label in sorted(options[column['key']].items(),key=lambda item:item[1].casefold())]
+    warning_choices=[dict(value=k,label=v,selected=k in request.GET.getlist('plan_warning')) for k,v in CHECKS]
+    status_choices=[dict(value=k,label=v,selected=k in request.GET.getlist('review_status')) for k,v in [('pending','Не проверено'),('reviewed','Проверено')]]
+    for item in unfiltered:
+        good=item['good'];values=item['values'];details=item['checks']
         if any(column['value'].strip().casefold() not in values[column['key']].casefold() for column in columns if not column['numeric']):continue
         matches=True
+        for column in columns:
+            selected_values=request.GET.getlist(column['key']+'_in')
+            raw=values[column['key']]
+            token='__empty__' if raw is None or raw=='' else str(raw)
+            if selected_values and token not in selected_values:matches=False
         for key,(low,high,missing) in bounds.items():
             value=values[key]
             if missing and value is not None:matches=False
             if low is not None and (value is None or value<low):matches=False
             if high is not None and (value is None or value>high):matches=False
         if not matches:continue
-        review_status=request.GET.get('review_status','')
-        selected=[d for d in details if not review_status or (review_status=='reviewed' and d['reviewed']) or (review_status=='pending' and not d['reviewed'])]
-        check=request.GET.get('plan_warning','')
-        if review_status in ('pending','reviewed') and not selected:continue
-        if check=='none' and details:continue
-        if check=='any' and not selected:continue
-        if check in dict(CHECKS) and check not in ('any','none') and not any(d['kind']==check for d in selected):continue
+        statuses=set(request.GET.getlist('review_status')) & {'pending','reviewed'}
+        selected=[d for d in details if not statuses or ('reviewed' if d['reviewed'] else 'pending') in statuses]
+        if statuses and not selected:continue
+        checks=set(request.GET.getlist('plan_warning')) & dict(CHECKS).keys()
+        if checks and not (('none' in checks and not details) or ('any' in checks and selected) or any(d['kind'] in checks for d in selected)):continue
         url=reverse('pggoods_list')+'?'+urlencode(dict(scenario=scenario.pk,good=good.pk,
             ddp_threshold=str(threshold),comparison_query=comparison_query))+'#goods-'+str(good.pk)
         rows.append(dict(values=values,good=good,url=url,checks=details,cells=[dict(key=c['key'],value=values[c['key']],numeric=c['numeric']) for c in columns]))
@@ -101,4 +119,6 @@ def comparison(request):
         column['sort_url']='?'+sort_query.urlencode()
     return render(request,'model_purch/goods_comparison.html',dict(current_scenario=scenario,all_scenarios=scenarios,
         columns=columns,page_obj=page,query_string=query.urlencode(),errors=errors,threshold=threshold,
-        check_choices=CHECKS,selected_check=request.GET.get('plan_warning',''),review_status=request.GET.get('review_status','')))
+        check_choices=warning_choices,status_choices=status_choices,
+        total_goods=len(goods),issue_goods=sum(bool(r['checks']) for r in unfiltered),
+        thresholds=sorted(set([Decimal(v) for v in (0,5,10,15,20,25,50)]+[threshold]))))

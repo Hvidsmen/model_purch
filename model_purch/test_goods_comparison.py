@@ -94,3 +94,24 @@ class GoodsComparisonTests(TestCase):
         UserProjectAccess.objects.create(user=user,project='purchases',role=ANALYST)
         self.client.force_login(user)
         self.assertEqual(self.get().status_code,200)
+
+    def test_multi_value_filters_are_or_within_and_between_columns(self):
+        response=self.get(planning_group_in=['Товар А','Товар Б'])
+        self.assertEqual(response.context['page_obj'].paginator.count,2)
+        response=self.get(planning_group_in=['Товар А','Товар Б'],brand_in=['DAICHI'])
+        self.assertEqual([r['good'].pk for r in response.context['page_obj']],[self.good.pk])
+        response=self.get(fact_volume_in=['__empty__'])
+        self.assertEqual([r['good'].pk for r in response.context['page_obj']],[self.zero.pk])
+        response=self.get(plan_ddp_usd_in=['0.0','100.0'])
+        self.assertEqual(response.context['page_obj'].paginator.count,2)
+        # Other choices remain available after filtering.
+        column=next(c for c in self.get(brand_in=['DAICHI']).context['columns'] if c['key']=='planning_group')
+        self.assertEqual({o['value'] for o in column['options']},{'Товар А','Товар Б'})
+
+    def test_multiple_checks_and_statuses_can_be_selected(self):
+        response=self.get(plan_warning=['ddp','none'])
+        self.assertEqual(response.context['page_obj'].paginator.count,2)
+        detail=next(d for d in warning_details(self.good,10,{}) if d['kind']=='ddp')
+        GoodsWarningReview.objects.create(good=self.good,kind='ddp',fingerprint=detail['token'],reviewed_by=self.admin)
+        response=self.get(plan_warning=['ddp','volume'],review_status=['reviewed','pending'])
+        self.assertEqual([r['good'].pk for r in response.context['page_obj']],[self.good.pk])
