@@ -2,7 +2,7 @@
 READ_ROUTES=frozenset({
     'model_ddp_index','model_ddp_detail','model_ddp_export',
     'scenario_list_base','scenario_list','scenario_archive','scenario_edit',
-    'pggoods_list','goods_presence','edit_pggoods','export_pggoods','goods_groups','goods_plan_parameters',
+    'goods_comparison','pggoods_list','goods_presence','edit_pggoods','export_pggoods','goods_groups','goods_plan_parameters',
     'purch_list','purch_edit','export_purchases','freight','results_page',
     'stock_chart_page','stock_chart_data_api','get_algorithm_statuэ',
 })
