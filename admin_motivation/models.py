@@ -1107,6 +1107,8 @@ class CuratorEmployee(models.Model):
     is_archived = models.BooleanField('Архив', default=False)
     subdivisions = models.ManyToManyField(Subdivision, related_name='curators', verbose_name='Подразделения')
 
+    included_excluded_2027 = models.ManyToManyField(Subdivision, blank=True, related_name='curator_exceptions_2027', verbose_name='Учитывать исключённые подразделения · 2027')
+
     def assigned_subdivisions(self):
         # Curators retain physical branches even when the ordinary portal
         # directory hides a branch merged into Moscow.

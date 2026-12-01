@@ -1,6 +1,7 @@
 from io import BytesIO
 from decimal import Decimal
 from django import forms
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -31,6 +32,11 @@ def page(request,pk=None):
     form=RunForm(request.POST if request.method=='POST' else None)
     if request.method=='POST' and form.is_valid():
         try:
+            if request.POST.get('action')=='reload_plan':
+                from .services.sales_plans import load_plan
+                load_plan(form.cleaned_data['plan'].pk,curator_2027=True)
+                messages.success(request,'План обновлён с персональными исключениями 2027. Выберите параметры и запустите расчёт.')
+                return redirect('motivation_staff_plan')
             run=calculate(form.cleaned_data['plan'].pk,form.cleaned_data['version'].pk,request.user,form.cleaned_data['quarter_share'],usd_rub=form.cleaned_data['usd_rub'])
         except ValidationError as error:
             form.add_error(None,error)

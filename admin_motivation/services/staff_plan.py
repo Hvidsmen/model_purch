@@ -5,7 +5,7 @@ from calendar import monthrange
 from decimal import Decimal, ROUND_HALF_UP
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, F
 from ..models import (SalesPlanScenario, GlobalCoeffVersion, Subdivision, SubdivisionCoeff,
     DirectorEmployee, PoliticianEmployee, SalesEmployee, CuratorEmployee,
     SubdivisionDirectorCoeff, CuratorCoefficient, StaffPlanCalculation)
@@ -56,6 +56,9 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
         if len(candidates) != 1:
             raise ValidationError(f'Неоднозначное или неизвестное подразделение плана: {value}.')
         return candidates[0]
+    exception_pairs=set(CuratorEmployee.included_excluded_2027.through.objects.filter(
+        curatoremployee__is_archived=False,subdivision__curators=F('curatoremployee_id')).values_list('curatoremployee_id','subdivision_id'))
+    exception_branches={branch for employee,branch in exception_pairs}
     staff = defaultdict(list)
     warnings = set()
     definitions = [('Политики', PoliticianEmployee), ('Продажи', SalesEmployee),
@@ -70,7 +73,7 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
             if not assigned:
                 warnings.add(f'{kind} · {person.full_name}: подразделения не назначены, без расчёта.')
             for branch in assigned:
-                if not included(branch.subdivision_name):
+                if not included(branch.subdivision_name) and not (kind == 'Кураторы' and (person.pk,branch.pk) in exception_pairs):
                     continue
                 staff[kind, branch.pk].append(person)
                 output[kind, branch.pk, person.pk] = dict(kind=kind, subdivision=branch.subdivision_key,
@@ -100,23 +103,23 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
                for kind,model in [('Директора',SubdivisionDirectorCoeff),('Кураторы',CuratorCoefficient)]}
     details = []
     for line in lines:
-        branch = resolve(line.subdivision)
-        if not included(branch.subdivision_name):
-            continue
         validate_plan_segments(line.amount_usd,[number(line.segment_amounts.get(s,0)) for s in SEGMENTS])
         # Preserve physical branches for curators; do not repeat a merged total.
-        parts = line.source_subdivisions or {branch.subdivision_key: {
+        parts = line.source_subdivisions or {resolve(line.subdivision).subdivision_key: {
             'amount':str(line.amount_usd),'segments':line.segment_amounts}}
         if abs(sum((number(p['amount']) for p in parts.values()),ZERO)-line.amount_usd) > Decimal('.0001'):
             raise ValidationError('Исходные подразделения не сходятся с суммой строки плана.')
         for source, part in parts.items():
             physical = resolve(source)
-            if not included(physical.subdivision_name):
+            is_excluded=not included(physical.subdivision_name)
+            if is_excluded and physical.pk not in exception_branches:
                 continue
             segments = part['segments']; amount = number(part['amount'])
             validate_plan_segments(amount,[number(segments.get(s,0)) for s in SEGMENTS])
             source_parts = {source:part}
             for kind,_ in definitions:
+                if is_excluded and kind != 'Кураторы':
+                    continue
                 people = [p for p in staff[kind,physical.pk] if active(p,line.plan_date)]
                 if not people:
                     if amount:
@@ -159,6 +162,9 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
                         bases=list(map(str,bases)),missing=bool(missing)))
     rows = sorted(output.values(),key=lambda r:(r['kind'],r['subdivision'],r['name'],r['employee_id']))
     for row in rows:
+        if row['kind']=='Кураторы' and row['status']=='Нет плана' and any(
+                row['employee_id']==person and by_key[row['subdivision']].pk==branch for person,branch in exception_pairs):
+            warnings.add(f"Кураторы · {row['subdivision']} · {row['name']}: нет плана 2027, обновите план с персональными исключениями.")
         for field in ('plan','annual','total'):
             row[field] = str(row[field])
         row['quarters_rub'] = [str(v*usd_rub) for v in row['quarters']]
@@ -173,4 +179,5 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
         inputs=dict(usd_rub=str(usd_rub),year=2027,basis='plan_at_100',plan_title=plan.title,source_version=plan.source_version,
             version_title=str(version),version_status=version.status,version_revision=version.revision,
             quarter_share=str(quarter_share),year_share=str(100-quarter_share),
+            curator_exceptions_2027=[list(pair) for pair in sorted(exception_pairs)],
             excluded_subdivisions=list(excluded_names()),participation_rules=list(rules())),result=result)
