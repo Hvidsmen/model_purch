@@ -73,6 +73,27 @@ class VersionThresholdTests(TestCase):
         self.assertNotIn(thresholds.date_expression(2),year)
         self.assertNotIn(thresholds.date_expression(3),year)
 
+    def test_prepare_with_enabled_curators_and_commented_period_aliases(self):
+        from unittest.mock import MagicMock,patch
+        from .services import calculation_jobs
+        from .services.shareholder_sql import private_sql
+        source=(Path(settings.BASE_DIR)/'admin_motivation/sql/review/sp_CalcBySub.refactored.sql').read_text()
+        source=source[source.index('CREATE OR ALTER PROCEDURE'):].replace('@Year','@FactYear')
+        source=source.replace("@PlanVersion nvarchar(255) = N'План продаж [Q1_2024] v4'","@PlanVersion nvarchar(255),@QuarterShare decimal(9,8),@YearShare decimal(9,8),@PayoutThreshold decimal(9,8)")
+        # The older review fixture has no personal employee column yet.
+        source+='\n-- EmployeeCode: enable the curator adapter for this parser regression.\n'
+        def adapted(*args,**kwargs):
+            value=private_sql(*args,**kwargs)
+            import re
+            return re.sub(r"('(?:[1-4] Квартал[^']*|Год)')\s+КварталМотивации",r"\1 /* native period alias */ AS [КварталМотивации]",value)
+        for variant in ('main','all_2026','separate_2026'):
+            cursor=MagicMock();cursor.fetchone.return_value=(source,None);cursor.fetchall.return_value=[('SubdivisionKey',),('SubdivisionName',)]
+            with patch.object(calculation_jobs,'rules',return_value=[]),patch('admin_motivation.services.curators.enabled',return_value=True),patch('admin_motivation.services.curator_sql.private_sql',side_effect=adapted):
+                calculation_jobs.prepare(cursor,variant)
+            compiled=cursor.execute.call_args.args[0]
+            self.assertIn('-- Portal curator calculations begin.',compiled)
+            self.assertIn('PortalPayoutThresholds',compiled)
+
 
 class VersionThresholdSQLTests(SimpleTestCase):
     def test_native_payout_guards_get_dated_lookup_but_monetary_shares_stay(self):
@@ -108,3 +129,12 @@ class VersionThresholdSQLTests(SimpleTestCase):
         self.assertEqual(values('thresholds'),[(.75,1),(.9,0)])
         self.assertEqual(values('frozen'),[(.75,1),(.75,1)])
         db.close()
+
+    def test_period_alias_variants_and_structural_quarter_are_supported(self):
+        examples=[("SELECT ' 2 Квартал' /* note */ AS [КварталМотивации]",2),
+            ("SELECT [КварталМотивации]=N'Год'",5),
+            ("SELECT IIF(p.[Квартал]=3,Amount,0) Amount",3),
+            ("SELECT IIF([Квартал]=4,Amount,0) Amount",4)]
+        for source,expected in examples:
+            with self.subTest(source=source):self.assertEqual(thresholds.projection_period(source),expected)
+        self.assertIsNone(thresholds.projection_period('SELECT IIF(Квартал=2,Amount,0),IIF(Квартал=3,Amount,0)'))
