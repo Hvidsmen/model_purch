@@ -131,7 +131,7 @@ def classification(value, column, row_number):
 
 
 @with_exclusions
-def load_plan(scenario_id, connector=None, progress=None, *, curator_2027=False):
+def load_plan(scenario_id, connector=None, progress=None, *, curator_2027=True):
     report(progress, 'Запрос плана и распределения сегментов в MS SQL', None)
     scenario = SalesPlanScenario.objects.get(pk=scenario_id, is_deleted=False)
     exception_keys=curator_exception_keys_2027() if curator_2027 else set()
