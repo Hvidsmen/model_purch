@@ -113,7 +113,7 @@ def apply_many(source_ids, target_id, version_id, policy, expected_fingerprint=N
             names += [name for _, name, _ in info['existing_policies']]
             affected = SalesPlanScenario.objects.filter(lines__subdivision__in=names).distinct()
             mutable = [row.pk for row in affected if not row.motivationapproval_set.exists()]
-            SalesPlanLine.objects.filter(scenario_id__in=mutable).update(policies_usd=None, sales_usd=None, directors_usd=None, total_usd=None, calculation={})
+            SalesPlanLine.objects.filter(scenario_id__in=mutable).update(policies_usd=None, sales_usd=None, directors_usd=None, curators_usd=None, total_usd=None, calculation={})
             SalesPlanScenario.objects.filter(pk__in=mutable).update(calculated_at=None, summary_signature='')
             # Existing mappings must also be re-exported when the group priority changes.
             for old_log in SubdivisionMergeLog.objects.filter(target=target):
