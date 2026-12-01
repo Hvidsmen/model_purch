@@ -84,9 +84,14 @@ class CuratorExceptionTests(TestCase):
             ('Прочее','Катюша','Дилерский','1. RAC','Split','AX',date(2026,1,1),900,450,900,0,0,0,0),
             (self.a.subdivision_name,self.a.subdivision_key,'Дилерский','1. RAC','Split','AX',date(2027,1,1),2000,500,2000,0,0,0,0)],[]]
         with patch('admin_motivation.services.plan_summary_groups.ensure_summary_groups'):
-            load_plan(self.plan.pk,connector=lambda *args:(connection,cursor),curator_2027=True)
+            load_plan(self.plan.pk,connector=lambda *args:(connection,cursor))
         self.assertEqual(self.plan.lines.filter(subdivision='Прочее').count(),1)
         self.assertEqual(self.plan.lines.get(subdivision='').amount_usd,2000)
         self.assertIn('Катюша',self.plan.lines.get(subdivision='Прочее').source_subdivisions)
+        self.assertIn("s.SubdivisionKey IN(N'Катюша')",cursor.execute.call_args.args[0])
+        from .services.sales_plans import calculate_plan
+        calculate_plan(self.plan.pk)
+        self.assertEqual(self.plan.lines.get(subdivision='').amount_usd,2000)
+        self.assertEqual(self.plan.lines.get(subdivision='Прочее').amount_usd,1000)
         run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=90)
         self.assertEqual(D(next(r['total'] for r in run.result['rows'] if r['subdivision']=='Катюша')),50)
