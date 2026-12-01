@@ -83,6 +83,24 @@ def projection_tail(source,mask,start):
     return source[start:]
 
 
+def payout_scope_period(source,mask,active):
+    """A factored payout guard belongs to its directly consuming projection."""
+    level=max(active)
+    inner_start=active[level]
+    inner=projection_tail(source,mask,inner_start)
+    end=inner_start+len(inner)
+    # Accept the native BelowThreshold derived table only, rather than guessing
+    # a period for arbitrary scalar subqueries from their surrounding SELECT.
+    if not re.search(r'\bAS\s+\[?BelowThreshold\]?\b',mask[inner_start:end],re.I):return None
+    if not re.match(r'\)\s+(?:AS\s+)?\[?payout_scope\]?\b',mask[end:],re.I):return None
+    parent_start=active.get(level-1)
+    if parent_start is None:return None
+    if not re.search(r'\bFROM\s*\(\s*$',mask[parent_start:inner_start],re.I):return None
+    parent=projection_tail(source,mask,parent_start)
+    if not re.search(r'\bpayout_scope\s*\.\s*BelowThreshold\b',mask_sql(parent),re.I):return None
+    return projection_period(parent)
+
+
 def patch(source,table=TABLE,required=False):
     """Only replace parameterized payout comparisons; leave monetary 80/20 shares intact."""
     mask=mask_sql(source)
@@ -102,6 +120,7 @@ def patch(source,table=TABLE,required=False):
         if not active:raise ValidationError('Не найдена проекция периода для порога выплаты.')
         tail=projection_tail(source,mask,active[max(active)])
         period=projection_period(tail)
+        if period is None:period=payout_scope_period(source,mask,active)
         if period is None:
             line=source.count('\n',0,match.start())+1
             raise ValidationError(f'Не распознан период порога выплаты (THR-PERIOD-02, строка SQL {line}). Исходный расчёт не изменён.')
