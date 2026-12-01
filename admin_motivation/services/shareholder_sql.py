@@ -58,6 +58,8 @@ IF EXISTS(
 
 
 def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=False,planning_groups=False,group_table='#share_group_rules',preserve_main_scope=False):
+    from .version_thresholds import unpatch
+    definition=unpatch(definition) if definition else definition
     from .main_formula_scope import shareholder_source
     from .curator_sql import strip
     definition=strip(definition) if definition else definition

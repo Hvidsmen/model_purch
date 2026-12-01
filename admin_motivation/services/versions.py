@@ -31,6 +31,7 @@ def create_version(effective_from, title='', source_version=None, allow_overwrit
         if latest and source_version != latest.pk:
             raise ValidationError('Появилась новая версия. Обновите страницу перед созданием следующей.')
         version = GlobalCoeffVersion(effective_from=effective_from, title=title, fallback_variation=(latest.fallback_variation if latest else '') if fallback_variation is None else fallback_variation)
+        if latest:version.payout_threshold=latest.payout_threshold
         version._allow_overwrite = allow_overwrite
         from copy import deepcopy
         version.planning_rules=deepcopy(latest.planning_rules) if latest else []

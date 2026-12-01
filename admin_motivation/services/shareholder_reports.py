@@ -1,6 +1,7 @@
 """Read one completed immutable scenario; never query mutable DWH result tables."""
 from collections import defaultdict
 from decimal import Decimal
+from .version_thresholds import for_date
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from .manager_detail import manager_detail_report
@@ -203,7 +204,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     return {'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('plan_forecast_version')==FORECAST_VERSION,
         'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
         'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
-        'currency':currency,'payout_threshold':Decimal(run.configuration['payout_threshold'])}
+        'currency':currency,'payout_threshold_year':2026,'payout_threshold_as_of':str(run.as_of),'payout_threshold_timeline':run.configuration.get('payout_threshold_timeline',[]),'payout_threshold':for_date(run.configuration.get('payout_threshold_timeline',[]),run.as_of,run.configuration['payout_threshold'])}
 
 
 def macro_rows(ledger,periods):

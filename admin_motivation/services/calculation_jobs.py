@@ -267,6 +267,9 @@ def prepare(cursor, variant='main'):
     changed = use_prepared_sales(changed,cursor=cursor)
     import logging
     logging.getLogger(__name__).info('Calculation preparation scoped to fact year: %s; variant: %s', performance_marker in changed, variant)
+    from .version_thresholds import export as export_thresholds,patch as patch_thresholds
+    export_thresholds(cursor,list(GlobalCoeffVersion.objects.filter(status='approved').order_by('effective_from','pk')))
+    changed=patch_thresholds(changed,required=True)
     from .curator_sql import append_to_procedure
     changed=append_to_procedure(changed,variant)
     from .fao_sql import sync as sync_fao,patch as patch_fao

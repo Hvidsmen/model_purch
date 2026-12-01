@@ -202,7 +202,12 @@ def actual_reports(user, execution, query, *, detailed=False, access_scope=None,
 
     for item in ledger:
         item['total'] = item['amount'] + item['bonus']
-    return {'payout_threshold': number(execution.parameters['payout_threshold']) if execution.parameters.get('payout_threshold') is not None else None, 'kinds': kinds, 'has_unallocated': any(row['unallocated'] for row in ledger), 'sections': results, 'rows': ledger, 'total': sum((item['total'] for item in ledger), Decimal(0)), 'currency': currency, 'plan_fact': plan_fact, 'department_plan_fact': department}
+    frozen_thresholds=[{'date':v['from'],'threshold':v['payout_threshold']} for v in execution.export_snapshot.get('versions',[]) if v.get('payout_threshold') is not None]
+    threshold=number(execution.parameters['payout_threshold']) if execution.parameters.get('payout_threshold') is not None else None
+    if frozen_thresholds:
+        from .version_thresholds import for_date
+        threshold=for_date(frozen_thresholds,str(year)+'-12-31',threshold if threshold is not None else Decimal('.8'))
+    return {'payout_threshold_timeline':frozen_thresholds,'payout_threshold_year':year,'payout_threshold': threshold, 'kinds': kinds, 'has_unallocated': any(row['unallocated'] for row in ledger), 'sections': results, 'rows': ledger, 'total': sum((item['total'] for item in ledger), Decimal(0)), 'currency': currency, 'plan_fact': plan_fact, 'department_plan_fact': department}
 
 
 def frozen_versions(execution):
