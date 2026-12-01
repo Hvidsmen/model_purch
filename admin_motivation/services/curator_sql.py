@@ -71,6 +71,8 @@ UPDATE #curator_coeff SET TypeCoeff=N'Директора' WHERE LTRIM(RTRIM(Type
     for table in ('#share_report','#share_annual','#share_fact',*(['#share_eligibility'] if original_rules else [])):
         suffix+=f"\nDELETE FROM {table} WHERE LTRIM(RTRIM([ТипКоэф]))<>N'Директора' OR NOT EXISTS(SELECT 1 FROM #curator_request r WHERE LTRIM(RTRIM(r.FullName))=LTRIM(RTRIM([АвторСделки])));\nUPDATE {table} SET [ТипКоэф]=N'Кураторы';"
     # Reusing native SQL must not overwrite the parent Agent stage timings.
+    from .version_thresholds import TABLE,patch as patch_thresholds
+    if TABLE in definition:batch=patch_thresholds(batch,required=True)
     body=prefix+cleanup+'\n'+batch+'\n'+suffix
     return ("DECLARE @CuratorSavedProfile sql_variant=SESSION_CONTEXT(N'PortalProfileRun');\n"
         "EXEC sys.sp_set_session_context @key=N'PortalProfileRun',@value=NULL;\nBEGIN TRY\n"+body+"\nEND TRY BEGIN CATCH\n"

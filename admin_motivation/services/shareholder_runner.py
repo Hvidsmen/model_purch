@@ -31,10 +31,11 @@ def create(configuration,user):
     job=configuration['source_job']
     calculation_command(job,locked=False,include_separate=False)
     parameters={key:str(getattr(job,key)) for key in ('fact_year','plan_version','quarter_share','year_share','payout_threshold')}
+    from .version_thresholds import timeline
     from .planning_group_rules import frozen
     return ShareholderCalculation.objects.create(name=configuration['name'],as_of=configuration['as_of'],scenario=configuration['scenario'],
         quarters=sorted(int(v) for v in configuration['quarters']),threshold_percent=configuration['threshold_percent'],source_job=job,created_by=user,
-        configuration={**parameters,'rule':RULE,'source_job_key':str(job.key),
+        configuration={**parameters,'payout_threshold_timeline':timeline(),'rule':RULE,'source_job_key':str(job.key),
             'regional_rule':regions.RULE,'regional_rates':regions.approved_rates(),'planning_group_rules':frozen(),
             'forecast_usd_rub':str(configuration['forecast_usd_rub']) if configuration.get('forecast_usd_rub') is not None else None})
 
@@ -134,6 +135,8 @@ def execute(run,connector=None):
         weights=prepare_mapping(cursor,run)
         cursor.execute('''CREATE TABLE #share_parameters(FactYear int,PlanVersion nvarchar(500),QuarterShare decimal(9,8),YearShare decimal(9,8),PayoutThreshold decimal(9,8),Cutoff date);''')
         config=run.configuration
+        from .version_thresholds import prepare_shareholder
+        prepare_shareholder(cursor,config.get('payout_threshold_timeline',[]))
         cursor.execute('INSERT INTO #share_parameters VALUES (?,?,?,?,?,?)',2026,config['plan_version'],str(Decimal(config['quarter_share'])/100),str(Decimal(config['year_share'])/100),config['payout_threshold'],run.as_of+timedelta(days=1))
         metadata={'manager_correction_mode':'legacy' if any('#portal_manager_correction' in str(v).casefold() for v in definitions.values()) else 'period-unified-v1','rule':config.get('rule','shareholder-asof-2026-v1'),'prepared_run':str(ready[0]),'prepared_at':str(ready[1]),'prepared_rows':ready[2],
                   'procedure_hashes':{},'counts':{},'redistribution':'separate-original-subdivision-before-coefficients',
@@ -148,8 +151,15 @@ def execute(run,connector=None):
         metadata['plan_forecast_version']=FORECAST_VERSION
         for mode,definition in definitions.items():
             batch=private_sql(definition,mode,run.pk,original_rules=enabled(run),regional_policy=regions.enabled(run),planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules',[])))
+            from .version_thresholds import patch as patch_thresholds,TABLE as THRESHOLD_TABLE
+            if config.get('payout_threshold_timeline'):batch=patch_thresholds(batch,table='#share_payout_thresholds',required=True)
+            batch=batch.replace(THRESHOLD_TABLE,'#share_payout_thresholds')
+            if config.get('payout_threshold_timeline'):
+                from .version_thresholds import date_expression
+                for expression in {date_expression(p) for p in (None,1,2,3,4,5)}:
+                    batch=batch.replace(expression,f'CASE WHEN {expression}>=@ShareCutoff THEN DATEADD(day,-1,@ShareCutoff) ELSE {expression} END')
             for name in temporary_tables(batch):
-                if name in ('#share_parameters','#share_author_map'):continue
+                if name in ('#share_parameters','#share_author_map','#share_payout_thresholds'):continue
                 cursor.execute("IF OBJECT_ID('tempdb.."+name+"') IS NOT NULL DROP TABLE "+name)
             progress(run,'Перераспределение и пересчёт премий · '+('Москва + ТТ' if mode=='combined' else 'Москва и ТТ раздельно'))
             cursor.execute(batch)

@@ -48,6 +48,8 @@ def export_motivation(connector, manage_connection=True):
             cursor.execute(f'DELETE FROM DataWH.motivation.{table} WHERE Date_ >= ?', start_date)
         from .formula_defaults import export_defaults
         export_defaults(cursor, versions)
+        from .version_thresholds import export as export_thresholds
+        export_thresholds(cursor,versions)
         from .planning_group_rules import export as export_group_rules
         export_group_rules(cursor,versions)
         for version in versions:

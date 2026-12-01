@@ -1,5 +1,6 @@
 import logging
 from zoneinfo import ZoneInfo
+from decimal import Decimal
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -34,6 +35,9 @@ class JobForm(forms.ModelForm):
     mode = forms.ChoiceField(label='Расписание',choices=[('manual','Только вручную'),('daily','После успешной ежедневной подготовки'),('once','Однократно')])
     variant = forms.ChoiceField(label='Вариант расчёта', choices=[('main', 'Основной · IV квартал'), ('all_2026', 'Все кварталы 2026')], required=False, initial='main')
 
+    def clean_payout_threshold(self):
+        return self.instance.payout_threshold if self.instance.pk else Decimal('0.8')
+
     def clean_variant(self):
         return self.cleaned_data.get('variant') or 'main'
 
@@ -52,6 +56,8 @@ class JobForm(forms.ModelForm):
         versions = kwargs.pop('plan_versions', None)
         main_only = kwargs.pop('main_only', False)
         super().__init__(*args, **kwargs)
+        self.fields['payout_threshold'].widget=forms.HiddenInput()
+        self.fields['payout_threshold'].required=False
         if main_only:
             self.fields['variant'].choices = [('main', 'Основной · IV квартал')]
             self.fields['variant'].initial = 'main'

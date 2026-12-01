@@ -270,12 +270,14 @@ def personal_details(ledger, query, *, period_codes=None):
             personal_target=data.get('personal_plan_targets',{}).get(period_code(label))
             if personal_target:plan,fact,ratio=(personal_target[key] for key in ('plan','fact','ratio'))
             remaining = max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None else None
+            from .version_thresholds import period_value
+            threshold=period_value(ledger,query.get('year',ledger.get('payout_threshold_year')),period_code(label))
             first_quarter = period_code(label) == '1'
             goals.append({'period': display_period(label), 'kind': kind, 'branch':section.get('branch',''), 'plan': plan, 'fact': fact, 'ratio': ratio,
                 'remaining': remaining, 'first_quarter': first_quarter,
-                'threshold_remaining': max(plan * ledger['payout_threshold'] - fact, ZERO) if not first_quarter and plan is not None and plan > 0 and fact is not None and ledger.get('payout_threshold') is not None else None,
-                'personal_plan':bool(personal_target),'global_scope':False if personal_target else data.get('global_subdivision_mode', False), 'threshold': ledger.get('payout_threshold'),
-                'under_threshold': not first_quarter and ratio is not None and ledger.get('payout_threshold') is not None and ratio < ledger['payout_threshold'],
+                'threshold_remaining': max(plan * threshold - fact, ZERO) if not first_quarter and plan is not None and plan > 0 and fact is not None and threshold is not None else None,
+                'personal_plan':bool(personal_target),'global_scope':False if personal_target else data.get('global_subdivision_mode', False), 'threshold': threshold,
+                'under_threshold': not first_quarter and ratio is not None and threshold is not None and ratio < threshold,
                 'progress': min(max(ratio * 100, ZERO), Decimal(100)) if ratio is not None else ZERO,
                 'possible': block[13], 'calculated': block[17], 'bonus': block[18], 'reward_at_target': None,
                 'reward_reason': 'Выполнение считается по всему подразделению, а личная премия зависит от будущих личных отгрузок, товаров и ступеней скидки. Эти данные пока неизвестны.' if data.get('global_subdivision_mode') else 'В сохранённом расчёте нет отдельного прогноза премии при 100%. Для него нужно знать структуру будущих личных продаж и ставок.',
@@ -287,7 +289,7 @@ def personal_details(ledger, query, *, period_codes=None):
             for index, label in enumerate(data['periods']):
                 block = blocks[index]
                 plan, fact, ratio = block[14:17]
-                threshold = ledger.get('payout_threshold')
+                threshold = period_value(ledger,query.get('year',ledger.get('payout_threshold_year')),period_code(label))
                 result.append({'plan': plan, 'fact': fact, 'possible': block[13], 'remaining': max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None and period_code(label) != '1' else None,
                     'ratio': ratio, 'calculated': block[17],
                     'forecast_quarter':block[20] if data.get('extended_forecast') else None,

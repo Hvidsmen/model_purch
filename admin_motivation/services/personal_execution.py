@@ -26,6 +26,9 @@ def rows(ledger,data,kind,branch):
     threshold=ledger.get('payout_threshold')
     if threshold is None:threshold=Decimal('.8')
     def metric(source,code):
+        from .version_thresholds import period_value
+        period_threshold=period_value(ledger,ledger.get('payout_threshold_year'),code)
+        if period_threshold is None:period_threshold=threshold
         by_year=defaultdict(set)
         for r in source:
             if period_code(r.get('period'))==code:
@@ -37,7 +40,7 @@ def rows(ledger,data,kind,branch):
         execution=ratio(fact,plan) if known else None
         return {'plan':plan,'fact':fact,'possible':None,'remaining':max(plan-fact,ZERO) if plan is not None and plan>0 else None,'ratio':execution,
                 'calculated':None,'forecast_quarter':None,'forecast_annual':None,
-                'status':'nr-matrix-good' if execution is not None and execution>=threshold else 'nr-matrix-low' if execution is not None else ''}
+                'status':'nr-matrix-good' if execution is not None and execution>=period_threshold else 'nr-matrix-low' if execution is not None else ''}
     result=[]
     for label,source in [('% выполнения подразделения',department),('% выполнения '+NAMES.get(kind,kind.casefold()),kind_rows)]:
         values=[metric(source,period_code(p)) for p in periods]

@@ -3,6 +3,7 @@ from . import group_rule_views, planning_group_rename_views, product_removal_vie
 from . import exclusion_views,subdivision_directory_views
 from . import reports_director_scenarios, reports_integral_2026, reports_2025, editor_views, reports_next_views, reports_all_2026, coverage_views, review_views, balancing_views, discount_views, operation_views, views, plan_views, comparison_views, director_views, report_views
 from django.urls import include, path
+from . import version_threshold_views
 from . import report_navigation_views,coefficient_iteration_views,coefficient_iteration_run_views
 
 from . import shareholder_views
@@ -16,6 +17,7 @@ from . import staff_plan_views
 from . import employee_import_views
 
 urlpatterns = [
+    path('versions/payout-threshold/',version_threshold_views.save,name='motivation_version_payout_threshold'),
     path('staff-plan-2027/',staff_plan_views.page,name='motivation_staff_plan'),
     path('staff-plan-2027/<int:pk>/',staff_plan_views.page,name='motivation_staff_plan_result'),
     path('employee-import/<str:kind>/', employee_import_views.import_names, name='motivation_employee_import'),

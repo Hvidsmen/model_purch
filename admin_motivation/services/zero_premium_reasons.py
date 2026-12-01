@@ -43,6 +43,8 @@ class Reasons:
 
     def get(self,branch,author,year,code,paid):
         if paid!=0:return []
+        from .version_thresholds import period_value
+        threshold=period_value({'payout_threshold':self.threshold,'payout_threshold_timeline':self.run.configuration.get('payout_threshold_timeline',[]),'payout_threshold_as_of':str(self.run.as_of)},year,code)
         key=(branch,author,str(year));source=self.selected.get((*key,code),[])
         suffix='RUR' if self.currency=='RUB' else 'USD'
         possible=sum((number(r.get('СуммаМотивации'+suffix)) or ZERO for r in source),ZERO)
@@ -60,10 +62,10 @@ class Reasons:
         # personal/type base for Moscow+TT. Do not attribute a failure to it.
         native_base_known=not (getattr(self.run,'scenario','combined')=='separate' and code in ('4','5') and branch in ('Д-Москва','ТЕРМОТРЕЙД'))
         def add(label,value,personal=False):
-            if value is not None and value<self.threshold:
-                actual=percent(value,6) if percent(value)==percent(self.threshold) else percent(value)
+            if value is not None and value<threshold:
+                actual=percent(value,6) if percent(value)==percent(threshold) else percent(value)
                 context=prefix if personal else self.kind+' · '+branch+': '
-                result.append(context+'не пройден '+label+': '+actual+' при требуемых '+percent(self.threshold)+'.')
+                result.append(context+'не пройден '+label+': '+actual+' при требуемых '+percent(threshold)+'.')
         def matching(rows):return [r for r in rows if r.get('subdivision')==branch and str(r.get('year'))==str(year) and period_code(r.get('period'))==code]
         department=unique_ratio(matching(self.department),zero=regional)
         kind_base=unique_ratio(matching(self.kind_base),zero=regional)

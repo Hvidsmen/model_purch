@@ -1,5 +1,6 @@
 """Five reports, one independently published scenario and common filter contract."""
 from io import BytesIO
+from decimal import Decimal
 from urllib.parse import urlsplit
 from django.core.exceptions import PermissionDenied,ValidationError
 from django.core.paginator import Paginator
@@ -30,7 +31,7 @@ def metadata(run):
         ('Подразделения','Москва + ТТ' if run.scenario=='combined' else 'I–III раздельно; IV и год Москва + ТТ'),
         ('Кварталы определения долей',', '.join(map(str,run.quarters))),('Порог авторов, %',str(run.threshold_percent)),
         ('План',run.configuration['plan_version']),('Квартальная доля, %',run.configuration['quarter_share']),
-        ('Годовая доля, %',run.configuration['year_share']),('Порог выплаты',run.configuration['payout_threshold']),
+        ('Годовая доля, %',run.configuration['year_share']),('Порог выплаты',('; '.join(str(v['date'])+': '+str(Decimal(v['threshold'])*100)+'%' for v in run.configuration.get('payout_threshold_timeline',[])) or run.configuration['payout_threshold'])),
         ('Подготовленный набор',run.metadata.get('prepared_run','')),('Расчёт завершён',str(run.completed_at))]
 
 
