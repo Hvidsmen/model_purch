@@ -50,12 +50,14 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
     for b in branches:
         by_name[b.subdivision_name].append(b)
     def resolve(value):
-        if value in by_key:
-            return by_key[value]
-        candidates = by_name[value]
-        if len(candidates) != 1:
-            raise ValidationError(f'Неоднозначное или неизвестное подразделение плана: {value}.')
-        return candidates[0]
+        # The calculation unit is SubdivisionName; source keys are provenance only.
+        candidates=by_name[value]
+        if len(candidates)==1:return candidates[0]
+        matching=[branch for branch in candidates if branch.subdivision_key==value]
+        if len(matching)==1:return matching[0]
+        # Older imported plans may still carry the portal key in this field.
+        if not candidates and value in by_key:return by_key[value]
+        raise ValidationError(f'Неоднозначное или неизвестное расчётное подразделение плана (SubdivisionName): {value}.')
     exception_pairs=set(CuratorEmployee.included_excluded_2027.through.objects.filter(
         curatoremployee__is_archived=False,subdivision__curators=F('curatoremployee_id')).values_list('curatoremployee_id','subdivision_id'))
     exception_branches={branch for employee,branch in exception_pairs}
@@ -110,7 +112,14 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
         if abs(sum((number(p['amount']) for p in parts.values()),ZERO)-line.amount_usd) > Decimal('.0001'):
             raise ValidationError('Исходные подразделения не сходятся с суммой строки плана.')
         for source, part in parts.items():
-            physical = resolve(source)
+            known=by_key.get(source)
+            # Keep only intentional physical scopes: merged curator branches and
+            # explicitly configured excluded branches (e.g. Катюша / Прочее).
+            if known and (known.merged_into_id or known.pk in exception_branches or not included(known.subdivision_name)):
+                physical=known
+            else:
+                name=part.get('subdivision_name') or (known.subdivision_name if known else line.subdivision)
+                physical=resolve(name)
             is_excluded=not included(physical.subdivision_name)
             if is_excluded and physical.pk not in exception_branches:
                 continue
