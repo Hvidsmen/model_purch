@@ -11,11 +11,11 @@ from .services.warning_reviews import warning_details
 
 TEXT = [('planning_group','Товар / плановая группа'),('planning_sales','Группа планов продаж'),
         ('group_goods','Группа товаров'),('brand','Бренд'),('purch','Закупка'),('kind_purch','Вид закупки')]
-NUMBERS = [('id','ID'),('plan_volume','Объём · план, м³/шт.'),('fact_volume','Объём · факт, м³/шт.'),
-           ('volume','Объём · модель, м³/шт.'),('plan_ddp_usd','DDP · план, USD/шт.'),
-           ('fact_ddp_usd','DDP · факт, USD/шт.'),('ddp_usd','DDP · модель, USD/шт.'),
-           ('volume_plan_delta','Объём: модель к плану, %'),('volume_fact_delta','Объём: модель к факту, %'),
-           ('ddp_plan_delta','DDP: модель к плану, %'),('ddp_fact_delta','DDP: модель к факту, %')]
+NUMBERS = [('id','ID'),('volume','Объём · модель, м³/шт.'),('plan_volume','Объём · план, м³/шт.'),
+           ('volume_plan_delta','Объём: отклонение от плана, %'),('fact_volume','Объём · факт, м³/шт.'),
+           ('volume_fact_delta','Объём: отклонение от факта, %'),('ddp_usd','DDP · модель, USD/шт.'),
+           ('plan_ddp_usd','DDP · план, USD/шт.'),('ddp_plan_delta','DDP: отклонение от плана, %'),
+           ('fact_ddp_usd','DDP · факт, USD/шт.'),('ddp_fact_delta','DDP: отклонение от факта, %')]
 CHECKS = [('any','Любые замечания'),('none','Без замечаний'),('ddp','DDP против плана'),
           ('volume','Объём против плана'),('fact_ddp','DDP против факта'),('fact_volume','Объём против факта'),
           ('missing','Нет плановых данных'),('duty_small','Малая пошлина'),('duty_group','Пошлина против группы')]
