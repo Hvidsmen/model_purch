@@ -2,6 +2,7 @@
 document.querySelectorAll('[data-curator-assignments]').forEach(container => {
     const source = container.querySelector('select[multiple]');
     if (!source) return;
+    const exceptions = container.querySelector('select[name=included_excluded_2027]');
     const picker = document.createElement('div');
     picker.className = 'cu-assignment-picker';
     const select = document.createElement('select');
@@ -36,11 +37,25 @@ document.querySelectorAll('[data-curator-assignments]').forEach(container => {
             remove.setAttribute('aria-label', 'Убрать ' + option.textContent);
             remove.addEventListener('click', () => {
                 option.selected = false;
+                const exception = exceptions && Array.from(exceptions.options).find(o => o.value === option.value);
+                if (exception) exception.selected = false;
                 source.dispatchEvent(new Event('change', {bubbles: true}));
                 render();
                 (picker.querySelector('.searchable-filter > button') || select).focus();
             });
-            row.append(label, remove);
+            row.append(label);
+            if (exceptions) {
+                const exception = Array.from(exceptions.options).find(o => o.value === option.value);
+                const toggleLabel = document.createElement('label');
+                toggleLabel.style.fontWeight = 'normal';
+                const toggle = document.createElement('input');
+                toggle.type = 'checkbox';
+                toggle.checked = Boolean(exception && exception.selected);
+                toggle.addEventListener('change', () => { if (exception) exception.selected = toggle.checked; });
+                toggleLabel.append(toggle, document.createTextNode('2027: учитывать, даже если подразделение исключено'));
+                row.append(toggleLabel);
+            }
+            row.append(remove);
             list.append(row);
         });
         if (!list.children.length) {

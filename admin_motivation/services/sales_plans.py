@@ -4,6 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from django.db import connection
+from django.db.models import F
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -49,8 +50,23 @@ def import_number(value,column):
         raise ValidationError(f'Поле {column}: значение {display} не является допустимой суммой.') from None
 
 
-def source_sql(source_type):
-    source = _SQL_TEMPLATE.replace('__PLAN_FACT_SCOPE__',sql_predicate('sub.SubdivisionName')).replace('__PLAN_SCOPE__',sql_predicate('s.SubdivisionName'))
+def curator_exception_keys_2027():
+    from ..models import CuratorEmployee
+    return set(CuratorEmployee.included_excluded_2027.through.objects.filter(
+        curatoremployee__is_archived=False,
+        subdivision__curators=F('curatoremployee_id')
+    ).values_list('subdivision__subdivision_key',flat=True))
+
+
+def source_sql(source_type, *, curator_2027=False):
+    fact_scope=sql_predicate('sub.SubdivisionName')
+    plan_scope=sql_predicate('s.SubdivisionName')
+    keys=curator_exception_keys_2027() if curator_2027 else set()
+    if keys:
+        literals=','.join("N'"+key.replace("'","''")+"'" for key in sorted(keys))
+        fact_scope=f'({fact_scope} OR sub.SubdivisionKey IN({literals}))'
+        plan_scope=f"({plan_scope} OR (s.SubdivisionKey IN({literals}) AND ps.Date_ >= '20270101' AND ps.Date_ < '20280101'))"
+    source = _SQL_TEMPLATE.replace('__PLAN_FACT_SCOPE__',fact_scope).replace('__PLAN_SCOPE__',plan_scope)
     if source_type=='planning':return source
     if source_type!='erp':raise ValidationError('Неизвестный источник плана.')
     return (source.replace('DataWH.planning.PlanSales ps','DataWH.erp.[РегистрыНакопления.ПланыПродаж] ps')
@@ -115,12 +131,13 @@ def classification(value, column, row_number):
 
 
 @with_exclusions
-def load_plan(scenario_id, connector=None, progress=None):
+def load_plan(scenario_id, connector=None, progress=None, *, curator_2027=False):
     report(progress, 'Запрос плана и распределения сегментов в MS SQL', None)
     scenario = SalesPlanScenario.objects.get(pk=scenario_id, is_deleted=False)
+    exception_keys=curator_exception_keys_2027() if curator_2027 else set()
     connection, cursor = (connector or connect_database)('vm-dwh', 'DataWH')
     try:
-        cursor.execute(source_sql(scenario.source_type), scenario.source_version)
+        cursor.execute(source_sql(scenario.source_type,curator_2027=curator_2027), scenario.source_version)
         columns = result_columns(cursor.description)
         lines = []
         for row_number, row in enumerate(sql_rows(cursor, progress), start=1):
@@ -130,7 +147,7 @@ def load_plan(scenario_id, connector=None, progress=None):
             on_date = plan_date(values['date_'], row_number)
             sub, pg, group, brand = [classification(values[column], column, row_number)
                                     for column in ['subdivision', 'planninggroupsaleserp', 'grouperp', 'марка(бренд)']]
-            if not included(sub):
+            if not included(sub) and not (on_date.year == 2027 and str(values.get('subdivisionkey','')) in exception_keys):
                 continue
             try:
                 amounts = {segment: str(import_number(values[f'usd_{segment.lower()}'],f'USD_{segment}')) for segment in SEGMENTS}
@@ -159,7 +176,7 @@ def load_plan(scenario_id, connector=None, progress=None):
     report(progress, "Объединение строк и построение глобального плана", 65)
     lines = aggregate_lines(lines)
     subdivision_count = len(lines)
-    lines.extend(aggregate_lines(lines, global_plan=True))
+    lines.extend(aggregate_lines([line for line in lines if included(line.subdivision)], global_plan=True))
     with transaction.atomic():
         locked = SalesPlanScenario.objects.select_for_update().get(pk=scenario_id, is_deleted=False)
         if locked.source_version != scenario.source_version or locked.source_type != scenario.source_type:

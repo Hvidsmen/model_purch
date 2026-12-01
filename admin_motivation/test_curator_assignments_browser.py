@@ -24,7 +24,7 @@ class AssignmentPickerTests(TestCase):
                 page.add_script_tag(content=(root / 'curator_assignments.js').read_text())
                 page.add_script_tag(content=(Path(settings.BASE_DIR) / 'base/static/base/searchable_filters.js').read_text())
                 picker = page.locator('[data-curator-assignments]')
-                expect(picker.locator('select[multiple]')).to_be_hidden()
+                expect(picker.locator('select[name=subdivisions]')).to_be_hidden()
                 expect(picker.locator('li button')).to_have_count(2)
                 picker.get_by_role('button', name='Убрать ' + str(self.a), exact=True).click()
                 expect(picker.locator('li button')).to_have_count(1)

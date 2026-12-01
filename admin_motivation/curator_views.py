@@ -15,7 +15,7 @@ from .services import curators
 class CuratorForm(forms.ModelForm):
     class Meta:
         model=CuratorEmployee
-        fields=('full_name','user','subdivisions','is_archived')
+        fields=('full_name','user','subdivisions','included_excluded_2027','is_archived')
         labels={'user':'Учётная запись личного кабинета'}
         help_texts={'user':'В доступах этой учётной записи назначьте роль «Куратор». Личный отчёт использует только закреплённые здесь подразделения.'}
 
@@ -24,7 +24,19 @@ class CuratorForm(forms.ModelForm):
         self.fields['subdivisions'].required=False
         self.fields['subdivisions'].help_text='Можно оставить без подразделений — премия не рассчитывается.'
         self.fields['subdivisions'].queryset=Subdivision.all_objects.order_by('subdivision_key')
-        if self.instance.pk:self.initial['subdivisions']=list(self.instance.assigned_subdivisions().values_list('pk',flat=True))
+        self.fields['included_excluded_2027'].widget=forms.SelectMultiple(attrs={'hidden':True})
+        self.fields['included_excluded_2027'].queryset=Subdivision.all_objects.order_by('subdivision_key')
+        if self.instance.pk:
+            self.initial['subdivisions']=list(self.instance.assigned_subdivisions().values_list('pk',flat=True))
+            self.initial['included_excluded_2027']=list(self.instance.included_excluded_2027(manager='all_objects').values_list('pk',flat=True))
+
+    def clean(self):
+        data=super().clean()
+        selected={s.pk for s in data.get('subdivisions',[])}
+        exceptions={s.pk for s in data.get('included_excluded_2027',[])}
+        if not exceptions.issubset(selected):
+            self.add_error('included_excluded_2027','Исключение можно включить только для назначенного подразделения.')
+        return data
 
     def save(self,commit=True):
         instance=super().save(commit=False)
@@ -33,6 +45,7 @@ class CuratorForm(forms.ModelForm):
         through=CuratorEmployee.subdivisions.through
         through.objects.filter(curatoremployee=instance).delete()
         through.objects.bulk_create([through(curatoremployee=instance,subdivision=sub) for sub in self.cleaned_data['subdivisions']])
+        instance.included_excluded_2027(manager='all_objects').set(self.cleaned_data['included_excluded_2027'])
         return instance
 
 
