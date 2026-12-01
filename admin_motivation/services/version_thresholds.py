@@ -42,6 +42,32 @@ def unpatch(source):
     return source
 
 
+def projection_period(tail):
+    # Comments between a value and its alias are valid T-SQL. Keep quoted text
+    # while removing comments, so unrelated strings do not become SQL tokens.
+    clean=re.sub(r"--[^\n]*|/\*[\s\S]*?\*/|N?'(?:''|[^'])*'",
+        lambda m:' '*len(m[0]) if m[0].startswith(('--','/*')) else m[0],tail,flags=re.I)
+    code=mask_sql(clean)
+    if re.search(r'\bYearEligible\b',code,re.I):return 5
+    literal=r"N?'((?:''|[^'])*)'"
+    alias=r'\[?КварталМотивации\]?'
+    labels=[m[1] for m in re.finditer(literal+r'\s+(?:AS\s+)?'+alias,clean,re.I)]
+    labels.extend(m[1] for m in re.finditer(alias+r'\s*=\s*'+literal,clean,re.I))
+    periods=set()
+    for value in labels:
+        value=value.strip().casefold()
+        if re.fullmatch(r'год(?:овая премия)?',value):periods.add(5)
+        else:
+            match=re.match(r'([1-4])(?:\s|$)',value)
+            if match:periods.add(int(match[1]))
+    if len(periods)==1:return next(iter(periods))
+    if len(periods)>1:return None
+    # Native quarter projections explicitly select their money with IIF(Квартал=N,...).
+    # This is stronger evidence than guessing from the last SELECT or a nearby UNION.
+    quarters={int(m[1]) for m in re.finditer(r'\bIIF\s*\(\s*(?:[\w\[\]]+\s*\.\s*)?\[?Квартал\]?\s*=\s*([1-4])\s*,',code,re.I)}
+    return next(iter(quarters)) if len(quarters)==1 else None
+
+
 def patch(source,table=TABLE,required=False):
     """Only replace parameterized payout comparisons; leave monetary 80/20 shares intact."""
     mask=mask_sql(source)
@@ -64,11 +90,7 @@ def patch(source,table=TABLE,required=False):
         tail=source[scope_start:]
         end_match=re.search(r'\bUNION\b|;',mask[scope_start:],re.I)
         if end_match:tail=tail[:end_match.start()]
-        label=re.search(r"N?'([^']+)'\s+(?:AS\s+)?\[?КварталМотивации\]?",tail,re.I)
-        if re.search(r'\bYearEligible\b',tail,re.I):period=5
-        elif label:
-            period=int(label[1][0]) if label[1][0] in '1234' else 5 if label[1].strip().casefold()=='год' else None
-        else:period=None
+        period=projection_period(tail)
         if period is None:raise ValidationError('Не распознан период порога выплаты. Исходный расчёт не изменён.')
         start,end=match.span(1);edits.append((start,end,lookup(table,period)))
     for start,end,value in reversed(edits):source=source[:start]+value+source[end:]
