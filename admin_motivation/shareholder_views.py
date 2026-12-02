@@ -51,7 +51,7 @@ def index(request):
     archived=request.GET.get('archive')=='1'
     runs=ShareholderCalculation.objects.filter(is_archived=archived).only('id','name','as_of','scenario','threshold_percent','state','stage','created_at').order_by('-created_at','-pk')
     return render(request,'admin_motivation/reports_next/shareholder_index.html',{'form':form,'can_start':can_start(request.user),'skip_motivation_workflow':True,
-        'entry_report':'team' if 'team' in report_kinds(request.user) else 'mine','archived':archived,'runs':Paginator(runs,50).get_page(request.GET.get('page'))})
+        'entry_report':'team' if 'team' in report_kinds(request.user) else 'today','archived':archived,'runs':Paginator(runs,50).get_page(request.GET.get('page'))})
 
 
 @require_POST
@@ -149,7 +149,7 @@ def report(request,pk,kind):
         'period_options':[{'code':code,'label':'Год' if code=='5' else code+' квартал','selected':code in periods} for code in [*map(str,run.quarters),'5']]}
     navigation=[]
     for key,label in reports.TITLES.items():
-        if key not in visible_reports:continue
+        if key=='mine' or key not in visible_reports:continue
         target=query.copy();target.pop('export',None);target.pop('audit',None);target.pop('page',None)
         if key=='executive':target.pop('author',None);target.pop('search',None)
         navigation.append({'title':label,'active':key==kind,'url':reverse('motivation_shareholder_report',args=[run.pk,key])+'?'+target.urlencode()})

@@ -30,7 +30,7 @@ def reports(request):
         runs=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=2026).order_by('-created_at','-pk')
         run=runs.first()
         from .services.shareholder_reports import TITLES
-        cards=[{'key':k,'title':TITLES[k],'url':reverse('motivation_shareholder_report',args=[run.pk,k])} for k in TITLES if k in report_kinds(request.user)] if run else []
+        cards=[{'key':k,'title':TITLES[k],'url':reverse('motivation_shareholder_report',args=[run.pk,k])} for k in TITLES if k!='mine' and k in report_kinds(request.user)] if run else []
     else:
         runs=StaffPlanCalculation.objects.select_related('plan','version').order_by('-created_at','-pk')
         run=runs.first()

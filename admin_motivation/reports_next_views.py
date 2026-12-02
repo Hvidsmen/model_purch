@@ -27,7 +27,7 @@ def index(request):
     from base.access import can_access
     has_additional=can_2025 or can_all or shareholder or can_access(request.user,'motivation_editor')
     return render(request, 'admin_motivation/reports_next/index.html', {
-        'catalog': reports.available(request.user), 'can_view_shareholders': shareholder, 'can_view_all_2026': can_all,
+        'catalog': reports.visible_catalog(request.user), 'can_view_shareholders': shareholder, 'can_view_all_2026': can_all,
         'can_view_2025': can_2025, 'can_view_integral_2026': can_2025,
         'has_additional_reports': has_additional,
         'additional_reports': has_additional and request.GET.get('section')=='additional'})
@@ -48,7 +48,7 @@ def report_navigation(user, kind, query):
         captions['mine'] = reports.available(user)['mine'][0]
     return [{'key': key, 'label': captions[key], 'active': key == kind,
              'url': reverse('motivation_report_next', args=[key]) + ('?' + shared.urlencode() if shared else '')}
-            for key in reports.available(user)]
+            for key in reports.visible_catalog(user)]
 
 
 def workbook(kind, data, metadata, query=None, title=None):
@@ -399,7 +399,7 @@ def report(request, kind):
     return render(request, 'admin_motivation/reports_next/report.html', {**overview,'kind': kind, 'title': reports.available(request.user)[kind][0],
         'premium_rule_outdated': bool(kind != 'executive' and selected and (selected.parameters.get('premium_amount_quarters') != [int(code) for code,label in reports.period_options() if code not in ('all','5')] or selected.parameters.get('transition_rule') != RULE_VERSION)),
         'employee_report': employee_report, 'employee_filters': employee_filters, 'employee_authors': employee_authors,
-        'admin_preview': admin_preview, 'preview_accounts': preview_accounts, 'preview_user': preview_user, 'catalog': reports.available(request.user), 'data': detail if kind == 'detail' else data, 'ledger': data,
+        'admin_preview': admin_preview, 'preview_accounts': preview_accounts, 'preview_user': preview_user, 'catalog': reports.visible_catalog(request.user), 'data': detail if kind == 'detail' else data, 'ledger': data,
         'execution': selected, 'plans': plans, 'plan': plan, 'query': query, 'types': types,
         'reset_url': '?' + reset_query.urlencode(), 'branch_label': branch_label or 'Все доступные подразделения', 'selected_branches': selected_subs, 'all_types': all_types, 'type_choices': [{'value': value, 'selected': value in query.getlist('type')} for value in all_types], 'type_label': ', '.join(query.getlist('type')) or 'Все доступные виды',
         'product_filter_fields': product_fields(query, strict=False), 'product_filters': [(field, value) for field in ('planning', 'goods', 'brand') for value in query.getlist(field)], 'period_label': reports.period_label(query), 'period_choices': [{'value': code, 'label': label, 'selected': code in query.getlist('period')} for code, label in period_options if code != 'all'], 'periods': period_options, 'branches': branches, 'metadata': metadata, 'error': error, 'export_url': '?' + export_query.urlencode(), 'executive_table_export_url':'?'+executive_table_query.urlencode(),
