@@ -32,12 +32,17 @@
     const rect = table.getBoundingClientRect();
     const bounds = wrapper.getBoundingClientRect();
     const height = table.tHead.getBoundingClientRect().height;
-    panel.hidden = rect.top >= 0 || rect.bottom <= 0 || !height;
+    const workspace = document.querySelector('.workspace-panel');
+    const workspaceBounds = workspace?.getBoundingClientRect();
+    const top = workspaceBounds && getComputedStyle(workspace).position === 'sticky' && workspaceBounds.top <= 1
+      ? Math.max(0, workspaceBounds.bottom) : 0;
+    panel.style.top = `${top}px`;
+    panel.hidden = rect.top >= top || rect.bottom <= top || !height;
     if (panel.hidden) return;
     const left = Math.max(0, bounds.left);
     panel.style.left = `${left}px`;
     panel.style.width = `${Math.max(0, Math.min(innerWidth, bounds.right) - left)}px`;
-    panel.style.transform = `translateY(${Math.min(0, rect.bottom - height)}px)`;
+    panel.style.transform = `translateY(${Math.min(0, rect.bottom - top - height)}px)`;
     copy.style.width = `${rect.width}px`;
     copy.style.minWidth = `${rect.width}px`;
     copy.style.transform = `translateX(${bounds.left - left - wrapper.scrollLeft}px)`;
@@ -55,6 +60,9 @@
   document.addEventListener('scroll', schedule, {capture: true, passive: true});
   window.addEventListener('resize', schedule, {passive: true});
   table.addEventListener('change', schedule);
-  new ResizeObserver(schedule).observe(table);
+  const observer = new ResizeObserver(schedule);
+  observer.observe(table);
+  const workspace = document.querySelector('.workspace-panel');
+  if (workspace) observer.observe(workspace);
   render();
 })();

@@ -70,3 +70,6 @@ body .product-table thead th.editable-number-heading,
 body .product-table .editable-number-label,
 body .hint-text .editable-number-label { background: #d1fae5; color: #065f46; }
 .editable-number-label { display: inline-block; padding: 2px 4px; border-radius: 3px; }
+
+/* Goods matrix uses document scrolling; keep only horizontal overflow here. */
+body .table-responsive.goods-table-scroll { height:auto; max-height:none; overflow-x:auto; overflow-y:hidden; }
