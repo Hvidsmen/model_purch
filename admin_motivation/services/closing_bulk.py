@@ -38,7 +38,7 @@ class GridForm(forms.Form):
         self.rows=[]
         for branch in branches:
             record=values.get(branch.pk);name=f'coefficient_{branch.pk}'
-            self.fields[name]=forms.DecimalField(min_value=0,max_digits=12,decimal_places=4,initial=record.coefficient if record else Decimal(1),disabled=branch.pk in locked,label=str(branch),widget=forms.TextInput(attrs={'inputmode':'decimal','aria-label':f'Множитель {branch}'}))
+            self.fields[name]=forms.DecimalField(min_value=0,max_value=1,max_digits=12,decimal_places=4,initial=record.coefficient if record else Decimal(1),disabled=branch.pk in locked,label=str(branch),widget=forms.TextInput(attrs={'inputmode':'decimal','aria-label':f'Множитель {branch}'}))
             self.rows.append({'branch':branch,'record':record,'locked':branch.pk in locked,'field':self[name]})
         self.main_rows=self.rows
 

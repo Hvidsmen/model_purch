@@ -19,10 +19,13 @@ class SharedDistributionTests(TestCase):
         self.funds=[dict(kind=kind,payment='quarter',amount='100.00') for kind in service.KINDS]
         self.rows=[dict(id=kind,kind=kind,payment='quarter',author=('Policy' if kind=='Политики' else 'Branch director' if kind=='Директора' else 'Sales'),original='100.00',amount='100.00',comment='') for kind in service.KINDS]
 
-    def batch(self,period=4):
+    def batch(self,period=4,confirm_kpi=True):
         confirm(self.ceo,self.branch,2025,period,1)
         with patch.object(service,'read_source',return_value=(deepcopy(self.funds),deepcopy(self.rows))):
-            return service.create(self.admin,self.run,self.branch,period,'USD')
+            batch=service.create(self.admin,self.run,self.branch,period,'USD')
+        if confirm_kpi:
+            batch=service.update(self.admin,batch.pk,batch.revision,self.changes(batch),action='confirm_kpi',addition={})
+        return batch
 
     def changes(self,batch):
         return {r['id']:dict(amount=r['amount'],comment=r['comment']) for r in batch.rows}

@@ -29,7 +29,7 @@ class CoefficientForm(forms.Form):
     subdivision=forms.ModelChoiceField(queryset=Subdivision.all_objects.all(),label='Подразделение')
     year=forms.IntegerField(min_value=2000,max_value=2100,label='Год')
     period=forms.TypedChoiceField(coerce=int,choices=PremiumDistribution._meta.get_field('period').choices,label='Период')
-    coefficient=forms.DecimalField(min_value=0,max_digits=12,decimal_places=4,initial=1,label='Общий множитель мотивации')
+    coefficient=forms.DecimalField(min_value=0,max_value=1,max_digits=12,decimal_places=4,initial=1,label='Общий множитель мотивации')
     revision=forms.IntegerField(initial=0,widget=forms.HiddenInput)
 
 
@@ -192,6 +192,11 @@ def export(request,batch,snapshot,revision):
         common.append(['Тип выплаты','Исходная сумма','Распределено','Остаток','Валюта премии'])
         for pool in pools(snapshot['funds'],snapshot['rows']):common.append([pool['label'],service.cash(pool['amount']),pool['allocated'],pool['remaining'],snapshot['currency']])
     for f in service.balances(snapshot['funds'],snapshot['rows']):funds.append([f['kind'],f['label'],service.cash(f['amount']),f['allocated'],f['remaining'],snapshot['currency']])
+    if snapshot.get('source',{}).get('director_kpi'):
+        kpi_sheet=book.create_sheet('KPI директора')
+        kpi_sheet.append(['Вид мотивации','Сотрудник','Выплата','После коэффициента гендиректора','KPI директора','После KPI директора','Валюта'])
+        for row in snapshot['source']['director_kpi'].get('rows',[]):
+            kpi_sheet.append([text(row['kind']),text(row['author']),service.PAYMENTS[row['payment']],service.cash(row.get('before_director_kpi',row['original'])),row.get('director_kpi','1'),service.cash(row['original']),snapshot['currency']])
     output=BytesIO();book.save(output);output.seek(0)
     return FileResponse(output,as_attachment=True,filename=f'premiums-{batch.year}-{batch.period}-v{revision}.xlsx')
 
@@ -224,7 +229,7 @@ def detail(request,pk):
                 action='save'
             changes={r['id']:{'amount':request.POST.get('amount_'+r['id'],r['amount'] if batch.source.get('workflow',{}).get('rebalance_policy')=='shared-payments-v1' else ''),'comment':request.POST.get('comment_'+r['id'],''),'weight':request.POST.get('weight_'+r['id'],r.get('weight','0')),'direct_amount':request.POST.get('sales_amounts')=='1'} for r in batch.rows}
             batch=service.update(request.user,pk,int(request.POST.get('revision','0')),changes,action=action,
-                addition={'director':request.POST.get('new_director',''),'direct_amount':request.POST.get('sales_amounts')=='1','employee':request.POST.get('new_employee','') if not creating else '', 'create':creating,'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','kind':request.POST.get('new_kind',''),'payment':request.POST.get('new_payment','')},comment=request.POST.get('reason',''))
+                addition={'kinds':{kind:request.POST.get('kpi_kind_'+kind,'1') for kind in service.KINDS},'people':{key[len('kpi_person_'):]:value for key,value in request.POST.items() if key.startswith('kpi_person_')},'director':request.POST.get('new_director',''),'direct_amount':request.POST.get('sales_amounts')=='1','employee':request.POST.get('new_employee','') if not creating else '', 'create':creating,'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','kind':request.POST.get('new_kind',''),'payment':request.POST.get('new_payment','')},comment=request.POST.get('reason',''))
             messages.success(request,'Распределение завершено. Excel и ссылка готовы для передачи финансистам.' if batch.state=='completed' else 'Изменения сохранены.')
             return redirect('motivation_distribution_detail',pk=pk)
         except (ValidationError,ValueError) as exc:
@@ -272,8 +277,10 @@ def detail(request,pk):
             fund['fixed_allocated']=sum((service.cash(r['amount']) for r in snapshot['rows'] if r['payment']==fund['payment'] and r['id'] not in editable_ids),Decimal(0))
         for fund in kind_funds:
             fund['fixed_allocated']=sum((service.cash(r['amount']) for r in snapshot['rows'] if r['kind']==fund['kind'] and r['payment']==fund['payment'] and r['id'] not in editable_ids),Decimal(0))
+    from .services.distribution_kpi import presentation as kpi_presentation
+    kpi_sections=kpi_presentation(snapshot,request.POST if request.method=='POST' and request.POST.get('action')=='confirm_kpi' else None)
     previous_distribution=snapshot.get('source',{}).get('previous_distribution')
-    return render(request,'admin_motivation/distribution/detail.html',{'previous_distribution':previous_distribution,'skip_motivation_workflow':True,'shared_pool':shared,'can_upgrade_shared':editable and bool(workflow) and not shared,'directors':batch.subdivision.directors.filter(is_archived=False),'can_begin_stages':editable and stage=='legacy' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),'workflow':workflow,'stage':stage,'person_input':{'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','employee':request.POST.get('new_employee',''),'payment':request.POST.get('new_payment','')},'kind_funds':kind_funds,'display_rows':display_rows,'batch':batch,'snapshot':snapshot,'revision':revision,'funds':funds,'editable':editable,
+    return render(request,'admin_motivation/distribution/detail.html',{'kpi_sections':kpi_sections,'previous_distribution':previous_distribution,'skip_motivation_workflow':True,'shared_pool':shared,'can_upgrade_shared':editable and bool(workflow) and not shared,'directors':batch.subdivision.directors.filter(is_archived=False),'can_begin_stages':editable and stage=='legacy' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),'workflow':workflow,'stage':stage,'person_input':{'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','employee':request.POST.get('new_employee',''),'payment':request.POST.get('new_payment','')},'kind_funds':kind_funds,'display_rows':display_rows,'batch':batch,'snapshot':snapshot,'revision':revision,'funds':funds,'editable':editable,
         'payment_closure':payment_closure,'can_mark_paid':(not version or version==batch.revision) and not payment_closure and batch.state=='completed' and role_for(request.user,'motivation') in (ADMIN,FINANCIER),
         'can_reopen':not version and not payment_closure and batch.state=='completed' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),
         'report_url':url,'mail_url':'mailto:?'+urlencode({'subject':f'Премии: {batch.subdivision} · {batch.year} · {batch.get_period_display()}', 'body':'Распределение премий завершено. Отчёт и Excel: '+url}),

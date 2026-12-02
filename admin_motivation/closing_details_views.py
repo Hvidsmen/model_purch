@@ -20,17 +20,17 @@ class Selection(forms.Form):
 
 
 class Settings(forms.Form):
-    coefficient = forms.DecimalField(min_value=0, max_digits=12, decimal_places=4, label='Общий коэффициент подразделения')
+    coefficient = forms.DecimalField(min_value=0, max_value=1, max_digits=12, decimal_places=4, label='Общий коэффициент подразделения')
     revision = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
-    sales = forms.DecimalField(min_value=0, max_digits=12, decimal_places=4, required=False, label='Продажи')
-    policies = forms.DecimalField(min_value=0, max_digits=12, decimal_places=4, required=False, label='Политики')
-    directors = forms.DecimalField(min_value=0, max_digits=12, decimal_places=4, required=False, label='Директора')
+    sales = forms.DecimalField(min_value=0, max_value=1, max_digits=12, decimal_places=4, required=False, label='Продажи')
+    policies = forms.DecimalField(min_value=0, max_value=1, max_digits=12, decimal_places=4, required=False, label='Политики')
+    directors = forms.DecimalField(min_value=0, max_value=1, max_digits=12, decimal_places=4, required=False, label='Директора')
 
 
 class Person(forms.Form):
     kind = forms.ChoiceField(choices=[(k,k) for k in details.PERSONAL], initial=details.PERSONAL[0], widget=forms.HiddenInput, label='Вид мотивации')
     author = forms.ChoiceField(label='Сотрудник', choices=[], error_messages={'invalid_choice':'Сотрудник не найден в выбранном подразделении и виде мотивации.'}, widget=forms.Select(attrs={'data-employee-select':''}))
-    coefficient = forms.DecimalField(min_value=0, max_digits=12, decimal_places=4, label='Коэффициент')
+    coefficient = forms.DecimalField(min_value=0, max_value=1, max_digits=12, decimal_places=4, label='Коэффициент')
 
     def has_changed(self):
         if self.is_bound and not self.initial and not self.data.get(self.add_prefix('author')) and not self.data.get(self.add_prefix('coefficient')):

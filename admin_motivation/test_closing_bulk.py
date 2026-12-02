@@ -26,7 +26,7 @@ class ClosingBulkTests(TestCase):
     def post_data(self):
         grid=self.grid()
         data={'action':'confirm_coefficients','year':2025,'period':4,'token':grid.initial['token']}
-        data.update({row['field'].name:'1.25' for row in grid.rows if not row['locked']})
+        data.update({row['field'].name:'0.75' for row in grid.rows if not row['locked']})
         return data
 
     def test_period_shows_navigation_branches_and_confirms_together(self):
@@ -38,31 +38,31 @@ class ClosingBulkTests(TestCase):
         self.assertEqual(self.client.post(self.url,self.post_data()).status_code,302)
         for branch in (self.branch,self.other):
             row=PeriodMotivationCoefficient.objects.get(subdivision=branch,year=2025,period=4)
-            self.assertEqual(str(row.coefficient),'1.2500');self.assertEqual(row.confirmed_by,self.ceo)
+            self.assertEqual(str(row.coefficient),'0.7500');self.assertEqual(row.confirmed_by,self.ceo)
 
     def test_bad_value_rolls_back_whole_table_and_preserves_input(self):
         data=self.post_data();data[f'coefficient_{self.other.pk}']='-1'
         response=self.client.post(self.url,data)
         self.assertEqual(response.status_code,200)
         self.assertFalse(PeriodMotivationCoefficient.objects.exists())
-        self.assertContains(response,'value="1.25"')
+        self.assertContains(response,'value="0.75"')
 
     def test_locked_branch_is_skipped_and_its_coefficient_cannot_change(self):
         batch=self.create();data=self.post_data();data[f'coefficient_{self.branch.pk}']='99'
         self.assertEqual(self.client.post(self.url,data).status_code,302)
         self.assertEqual(PeriodMotivationCoefficient.objects.get(subdivision=self.branch).coefficient,1)
-        self.assertEqual(PeriodMotivationCoefficient.objects.get(subdivision=self.other).coefficient,1.25)
+        self.assertEqual(PeriodMotivationCoefficient.objects.get(subdivision=self.other).coefficient,0.75)
         batch.refresh_from_db();self.assertEqual(batch.source['workflow']['coefficient'],'1.0000')
 
     def test_stale_coefficient_or_new_fund_prevents_partial_confirmation(self):
-        data=self.post_data();confirm(self.ceo,self.other,2025,4,'1.5')
+        data=self.post_data();confirm(self.ceo,self.other,2025,4,'0.5')
         response=self.client.post(self.url,data)
         self.assertContains(response,'Загрузите таблицу заново')
         self.assertFalse(PeriodMotivationCoefficient.objects.filter(subdivision=self.branch).exists())
         data=self.post_data();self.create()
         response=self.client.post(self.url,data)
         self.assertContains(response,'Загрузите таблицу заново')
-        self.assertEqual(PeriodMotivationCoefficient.objects.get(subdivision=self.other).coefficient,1.5)
+        self.assertEqual(PeriodMotivationCoefficient.objects.get(subdivision=self.other).coefficient,0.5)
 
     def test_signature_actor_period_and_missing_branch_are_checked(self):
         data=self.post_data();data['token']+='broken'

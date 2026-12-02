@@ -28,8 +28,8 @@ def confirm(user, subdivision, year, period, coefficient, revision=0, *, legacy_
     if not period_closed(year,period):raise ValidationError('Период ещё не закрыт.')
     try:
         value=Decimal(str(coefficient).replace(',','.'))
-        if not value.is_finite() or not 0 <= value <= Decimal('99999999.9999') or value != value.quantize(Decimal('.0001')):raise ValueError
-    except (InvalidOperation,ValueError,TypeError):raise ValidationError('Множитель: неотрицательное число, до четырёх знаков после запятой.')
+        if not value.is_finite() or not 0 <= value <= 1 or value != value.quantize(Decimal('.0001')):raise ValueError
+    except (InvalidOperation,ValueError,TypeError):raise ValidationError('Множитель: число от 0 до 1, до четырёх знаков после запятой.')
     # Lock the shared branch before the coefficient and allocation to serialize creation.
     type(subdivision).all_objects.select_for_update().get(pk=subdivision.pk)
     from .fao_review import ensure_ready
@@ -46,6 +46,8 @@ def confirm(user, subdivision, year, period, coefficient, revision=0, *, legacy_
     kinds,people=normalize_settings(
         kind_coefficients if kind_coefficients is not None else (row.kind_coefficients if row else {}),
         personal_coefficients if personal_coefficients is not None else (row.personal_coefficients if row else {}))
+    if any(Decimal(v)>1 for v in [*kinds.values(),*(v for members in people.values() for v in members.values())]):
+        raise ValidationError('Коэффициенты гендиректора должны быть от 0 до 1.')
     entry={'kind_coefficients':kinds,'personal_coefficients':people,'coefficient':str(value),'actor':user.pk,'actor_label':user.get_full_name() or user.get_username(),'at':timezone.now().isoformat()}
     if row:
         row.history=[*row.history,entry]

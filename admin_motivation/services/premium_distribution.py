@@ -110,7 +110,7 @@ def create(user,execution,subdivision,period,currency):
         if not coefficient:raise ValidationError('Этап 1: гендиректор должен подтвердить общий множитель, в том числе 1,0.')
         funds,rows=read_source(execution,subdivision,period,currency,include_directors=True)
         other_currency='RUB' if currency=='USD' else 'USD'
-        other_funds,_=read_source(execution,subdivision,period,other_currency,include_directors=True)
+        other_funds,other_rows=read_source(execution,subdivision,period,other_currency,include_directors=True)
         batch=PremiumDistribution.objects.create(execution=execution,subdivision=subdivision,year=year,period=period,currency=currency,
             funds=funds,rows=rows,created_by=user,source={'run_id':str(execution.run_id),'parameters':execution.parameters,'export_snapshot':execution.export_snapshot,'funds_by_currency':{currency:funds,other_currency:other_funds}})
         batch.source={**batch.source,'workflow':{'stage':'sales','coefficient':str(coefficient.coefficient),
@@ -120,8 +120,12 @@ def create(user,execution,subdivision,period,currency):
         if any(f['kind']=='Директора' for f in funds):
             from .distribution_shared import POLICY
             batch.source['workflow']['rebalance_policy']=POLICY
+            from copy import deepcopy
+            batch.source['director_kpi_base']={'funds':deepcopy(funds),'rows':deepcopy(rows),
+                'other_currency':other_currency,'other_funds':deepcopy(other_funds),'other_rows':deepcopy(other_rows)}
         from .distribution_stages import initialize
         initialize(batch)
+        if 'director_kpi_base' in batch.source:batch.source['workflow']['stage']='kpi'
         attach_previous(batch,coefficient)
         batch.save()
         event(batch,user,'created')

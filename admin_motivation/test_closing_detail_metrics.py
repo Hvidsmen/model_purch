@@ -66,9 +66,9 @@ class DetailMetricSourceTests(TestCase):
             response=self.client.get(url,{'year':2025,'period':4})
             self.assertContains(response,'План подразделения, USD')
             self.assertEqual(response.context['comparison']['rows'][0]['before_fact_percent'],50)
-            post={'year':2025,'period':4,'coefficient':'2','revision':'0','people-TOTAL_FORMS':'0','people-INITIAL_FORMS':'0','action':'preview'}
+            post={'year':2025,'period':4,'coefficient':'0.5','revision':'0','people-TOTAL_FORMS':'0','people-INITIAL_FORMS':'0','action':'preview'}
             preview=self.client.post(url,post)
             self.assertEqual(preview.status_code,200)
             row=preview.json()['comparison']['rows'][0]
-            self.assertEqual(Decimal(row['after_fact_percent']),100)
+            self.assertEqual(Decimal(row['after_fact_percent']),25)
             self.assertEqual(Decimal(row['fact']),200)
