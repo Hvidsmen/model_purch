@@ -1,0 +1,124 @@
+from datetime import timedelta
+from unittest.mock import patch,Mock
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+from django.core.exceptions import ValidationError
+from django.contrib.auth.models import User
+from base.testing import authorize_admin
+from .models import MainCalculationJob,MotivationCalculationSchedule,ShareholderCalculation
+from .services import main_calculation_job as service
+from .main_job_forms import MainJobForm
+
+
+class MainJobTests(TestCase):
+    def setUp(self):
+        self.user=authorize_admin(self.client)
+        self.moscow=MotivationCalculationSchedule.objects.create(name='Д-Москва 2026',variant='main',fact_year=2026,plan_version='Moscow')
+        self.source=MotivationCalculationSchedule.objects.create(name='Full source',variant='all_2026',fact_year=2026,plan_version='Full plan',synced=True)
+        self.job,_=MainCalculationJob.objects.update_or_create(pk=1,defaults={'source_job':self.source,'owner':self.user})
+
+    def terminal(self,run):
+        ShareholderCalculation.objects.filter(pk=run.pk).update(state='completed',stage='Готово')
+
+    def test_center_shows_both_independent_jobs_and_settings(self):
+        page=self.client.get(reverse('motivation_main_calculations'))
+        self.assertContains(page,'Основной расчёт · 2026')
+        self.assertContains(page,'Д-Москва 2026')
+        self.assertContains(page,'save_main_job')
+        self.assertContains(page,'run_main_job')
+        self.assertContains(page,reverse('motivation_main_job_monitor'))
+        self.assertEqual(self.client.get(reverse('motivation_main_calculations'),{'year':'2027'}).status_code,200)
+
+    def test_manual_launch_freezes_full_year_and_links_only_own_history(self):
+        with patch.object(service.runner,'launch') as launch,self.captureOnCommitCallbacks(execute=True):
+            run=service.start(self.user)
+        launch.assert_called_once_with(run)
+        self.assertEqual(run.source_job_id,self.source.pk)
+        self.assertEqual(run.main_job_id,1)
+        self.assertEqual(run.quarters,[1,2,3,4])
+        self.assertEqual(run.configuration['plan_version'],'Full plan')
+        self.assertEqual(run.as_of.year,2026)
+        self.moscow.refresh_from_db()
+        self.assertEqual(self.moscow.plan_version,'Moscow')
+        status=self.client.get(reverse('motivation_main_job_monitor')).json()
+        self.assertEqual(status['state'],'queued')
+        self.assertEqual(len(status['history']),1)
+        with self.assertRaises(ValidationError):service.start(self.user)
+
+    def test_daily_trigger_once_per_prepared_set_and_manual_retry(self):
+        self.job.mode='daily';self.job.enabled=True;self.job.save()
+        with patch.object(service,'prepared_token',return_value='set-1'),patch.object(service.runner,'launch'),self.captureOnCommitCallbacks(execute=True):
+            run=service.tick()
+            self.assertIsNotNone(run)
+            self.assertIsNone(service.tick())
+            self.terminal(run)
+            self.assertIsNone(service.tick())
+            retry=service.start(self.user)
+            self.assertNotEqual(run.pk,retry.pk)
+            self.terminal(retry)
+        with patch.object(service,'prepared_token',return_value='set-2'),patch.object(service.runner,'launch'):
+            self.assertIsNotNone(service.tick())
+
+    def test_disabled_manual_or_busy_preparation_does_not_start(self):
+        with patch.object(service,'prepared_token') as token:
+            self.assertIsNone(service.tick());token.assert_not_called()
+        self.job.enabled=True;self.job.mode='daily';self.job.save()
+        with patch.object(service,'prepared_token',return_value=None):self.assertIsNone(service.tick())
+        self.assertFalse(ShareholderCalculation.objects.filter(main_job=self.job).exists())
+
+    def test_once_waits_and_does_not_repeat(self):
+        self.job.mode='once';self.job.enabled=True;self.job.run_at=timezone.now()+timedelta(days=1);self.job.save()
+        with patch.object(service,'prepared_token') as token:self.assertIsNone(service.tick());token.assert_not_called()
+        self.job.run_at=timezone.now()-timedelta(seconds=5);self.job.save()
+        with patch.object(service,'prepared_token',return_value='set'),patch.object(service.runner,'launch'):
+            run=service.tick();self.assertIsNotNone(run);self.terminal(run)
+            self.assertIsNone(service.tick())
+
+    def test_save_installs_source_and_never_uses_moscow_procedure(self):
+        data={'source_job':self.source.pk,'scenario':'combined','threshold_percent':'1','mode':'daily','enabled':'on'}
+        form=MainJobForm(data,instance=self.job);self.assertTrue(form.is_valid(),form.errors)
+        with patch('admin_motivation.services.calculation_jobs.sync_job') as sync:
+            service.save(form,self.user)
+        self.assertEqual(sync.call_args.args[0].variant,'all_2026')
+        self.assertFalse(MainJobForm({**data,'source_job':self.moscow.pk},instance=self.job).is_valid())
+        self.assertFalse(MainJobForm({**data,'threshold_percent':'100'},instance=self.job).is_valid())
+
+    def test_no_settings_write_or_launch_for_non_admin(self):
+        self.client.force_login(User.objects.create_user(username='ordinary'))
+        for path in ('motivation_main_calculations','motivation_main_job_monitor'):
+            self.assertEqual(self.client.get(reverse(path)).status_code,403)
+        with self.assertRaises(ValidationError):service.start(User.objects.get(username='ordinary'))
+
+    def test_missing_seed_after_old_fixture_keeps_page_readable(self):
+        MainCalculationJob.objects.all().delete()
+        self.assertEqual(self.client.get(reverse('motivation_main_calculations')).status_code,200)
+        self.assertEqual(self.client.get(reverse('motivation_main_job_monitor')).status_code,200)
+        self.assertIsNone(service.tick())
+
+    def test_prepared_probe_closes_connection_on_busy_or_failure(self):
+        conn,cur=Mock(),Mock();cur.fetchone.return_value=(-1,)
+        self.assertIsNone(service.prepared_token(lambda *args:(conn,cur)));conn.close.assert_called_once()
+        conn.reset_mock();cur.execute.side_effect=RuntimeError('offline')
+        with self.assertRaises(RuntimeError):service.prepared_token(lambda *args:(conn,cur))
+        conn.close.assert_called_once()
+
+    def test_post_settings_and_run_use_main_endpoint_not_moscow(self):
+        url=reverse('motivation_main_calculations')
+        with patch('admin_motivation.services.calculation_jobs.sync_job'):
+            response=self.client.post(url,{'action':'save_main_job','source_job':self.source.pk,
+                'scenario':'combined','threshold_percent':'2','mode':'manual'})
+        self.assertEqual(response.status_code,302)
+        with patch.object(service.runner,'launch'),self.captureOnCommitCallbacks(execute=True):
+            response=self.client.post(url,{'action':'run_main_job'})
+        self.assertEqual(response.status_code,302)
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.last_run.threshold_percent,2)
+        self.assertEqual(self.job.last_run.source_job_id,self.source.pk)
+        self.moscow.refresh_from_db();self.assertEqual(self.moscow.plan_version,'Moscow')
+
+    def test_old_slices_remain_separate_from_job_history(self):
+        ShareholderCalculation.objects.create(name='Previous manual',as_of=timezone.localdate().replace(year=2026),
+            scenario='combined',quarters=[1,2,3,4],source_job=self.source,created_by=self.user,state='completed')
+        status=self.client.get(reverse('motivation_main_job_monitor')).json()
+        self.assertEqual(status['history'],[])

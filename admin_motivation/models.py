@@ -1074,6 +1074,21 @@ class CoefficientIterationRun(models.Model):
         constraints = [models.UniqueConstraint(fields=['iteration'], condition=models.Q(state='running'), name='one_running_coefficient_iteration')]
 
 
+class MainCalculationJob(models.Model):
+    """Singleton configuration for the main actuals job (not the Moscow Agent)."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    source_job = models.ForeignKey(MotivationCalculationSchedule, on_delete=models.PROTECT, null=True, blank=True)
+    owner = models.ForeignKey('auth.User', on_delete=models.PROTECT, null=True, blank=True)
+    mode = models.CharField(max_length=10, default='manual', choices=[('manual','Только вручную'),('daily','После успешной подготовки факта'),('once','Однократно')])
+    enabled = models.BooleanField(default=False)
+    run_at = models.DateTimeField(null=True, blank=True)
+    scenario = models.CharField(max_length=12, default='combined', choices=[('combined','Москва + ТТ объединённо'),('separate','Москва и ТТ раздельно')])
+    threshold_percent = models.DecimalField(max_digits=7, decimal_places=4, default=1)
+    forecast_usd_rub = models.DecimalField(max_digits=16, decimal_places=6, null=True, blank=True)
+    last_run = models.ForeignKey('ShareholderCalculation', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    last_trigger = models.CharField(max_length=160, blank=True)
+
+
 class ShareholderCalculation(models.Model):
     """Independent actuals-as-of scenario; no changes to ordinary payout runs."""
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
@@ -1083,6 +1098,7 @@ class ShareholderCalculation(models.Model):
     quarters = models.JSONField(default=list)
     threshold_percent = models.DecimalField(max_digits=7, decimal_places=4, default=1)
     source_job = models.ForeignKey(MotivationCalculationSchedule, on_delete=models.PROTECT)
+    main_job = models.ForeignKey(MainCalculationJob, on_delete=models.PROTECT, null=True, blank=True, related_name="runs")
     configuration = models.JSONField(default=dict)
     state = models.CharField(max_length=16, default='queued')
     stage = models.CharField(max_length=200, default='Ожидает запуска')

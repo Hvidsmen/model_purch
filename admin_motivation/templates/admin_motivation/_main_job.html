@@ -1,0 +1,15 @@
+{% load tz %}{% timezone 'Europe/Moscow' %}
+<article class="calculation-card" data-main-job-monitor="{% url 'motivation_main_job_monitor' %}">
+<header class="calculation-job-heading"><h2>Основной расчёт · 2026</h2><strong data-main-job-stage role="status">{% if main_job.last_run %}{{ main_job.last_run.stage }}{% elif not main_job.owner_id %}Настройте задание{% else %}Готов к запуску{% endif %}</strong></header>
+<p>Все кварталы и год. Отдельный сохранённый срез факта; настройки и история не связаны с заданием «Д-Москва 2026».</p>
+<p>Расписание: {{ main_job.get_mode_display }} · Автозапуск: {% if main_job.enabled %}включён{% else %}отключён{% endif %}. {% if main_job.run_at %}{{ main_job.run_at }}{% endif %}</p>
+{% if not portal_motivation_readonly %}<form method="post">{% csrf_token %}<button class="calculation-button" name="action" value="run_main_job"{% if not main_job.owner_id %} disabled{% endif %}>Запустить основной расчёт сейчас</button></form>{% endif %}
+<details{% if main_form.errors or not main_job.owner_id %} open{% endif %}><summary>Параметры и расписание основного задания</summary>
+<p>Источник содержит загруженный план, квартальную и годовую доли. <a href="{% url 'motivation_report_all_2026' %}">Настроить источник всех кварталов →</a></p>
+<form method="post" class="calculation-form">{% csrf_token %}{% if portal_motivation_readonly %}<fieldset disabled>{% endif %}{{ main_form.as_p }}<button class="calculation-button" name="action" value="save_main_job">Сохранить основное задание</button>{% if portal_motivation_readonly %}</fieldset>{% endif %}</form>
+<p>Автозапуск выполняется работающим порталом после нового успешно подготовленного набора. Один набор запускает задание один раз; после ошибки повторите запуск вручную. Все четыре квартала включены. После 2026 года дата факта ограничена 31.12.2026.</p>
+</details>
+<details><summary>История основного расчёта</summary><div data-main-job-history>{% for run in main_history %}<p><a href="{% url 'motivation_shareholder_report' run.pk 'team' %}">{{ run.created_at|date:'d.m.Y H:i' }}</a> · {{ run.stage }} {% if run.error %}{{ run.error }}{% endif %}</p>{% empty %}<p>Запусков пока нет.</p>{% endfor %}</div></details>
+<p><a href="{% url 'motivation_shareholders' %}">Все сохранённые срезы и расширенный ручной запуск →</a> · <a href="{% url 'motivation_main_calculations' %}?year=2027">Плановый расчёт · 2027 →</a></p>
+</article>
+{% endtimezone %}

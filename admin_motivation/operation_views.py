@@ -99,6 +99,30 @@ def admin_required(request):
 @require_http_methods(['GET', 'POST'])
 def calculations(request):
     admin_required(request)
+    from .models import MainCalculationJob
+    from .main_job_forms import MainJobForm
+    from .services import main_calculation_job
+    main_job=MainCalculationJob.objects.select_related('source_job','last_run').filter(pk=1).first() or MainCalculationJob(pk=1)
+    main_form=MainJobForm(instance=main_job,auto_id="main_job_%s")
+    main_action=request.POST.get('action','')
+    if request.method=='POST' and main_action in ('save_main_job','run_main_job'):
+        try:
+            if main_action=='run_main_job':
+                run=main_calculation_job.start(user=request.user)
+                messages.success(request,'Основной расчёт запущен. Статус и история обновляются в его карточке.')
+                return redirect(reverse('motivation_main_calculations')+'?year=2026')
+            main_form=MainJobForm(request.POST,instance=main_job,auto_id="main_job_%s")
+            if main_form.is_valid():
+                main_calculation_job.save(main_form,request.user)
+                messages.success(request,'Параметры основного задания сохранены. Источник всех кварталов установлен.')
+                return redirect(reverse('motivation_main_calculations')+'?year=2026')
+        except ValidationError as error:
+            main_form.add_error(None,error)
+        except Exception as error:
+            from uuid import uuid4
+            reference=uuid4().hex[:12]
+            logger.exception('Main calculation job failed [%s]',reference)
+            main_form.add_error(None,calculation_jobs.failure_message(error,reference))
     if request.method == 'POST' and request.POST.get('action') == 'prepare_sales':
         from .services import prepared_sales
         try:
@@ -129,7 +153,7 @@ def calculations(request):
     plan_versions = loaded_plan_versions()
     form = JobForm(plan_versions=plan_versions, main_only=True)
     edited_job_id = None
-    if request.method == 'POST' and request.POST.get('action')!='save_preparation_schedule':
+    if request.method == 'POST' and request.POST.get('action') not in ('save_preparation_schedule','save_main_job','run_main_job'):
         job = get_object_or_404(MotivationCalculationSchedule.objects.filter(variant='main'), pk=request.POST['job']) if request.POST.get('job') else None
         edited_job_id = job.pk if job else None
         try:
@@ -177,7 +201,7 @@ def calculations(request):
             job.next_run_label=job.run_at.astimezone(ZoneInfo('Europe/Moscow')).strftime('%d.%m.%Y %H:%M') if job.run_at>timezone.now() else 'Время прошло · проверьте историю'
         job.current_status = 'Проверка статуса…' if job.synced else 'Не синхронизировано'
     from .services.main_quarter_mode import enabled as main_all_quarters
-    return render(request, 'admin_motivation/calculations.html', {'main_all_quarters':main_all_quarters(),'preparation_form':preparation_form,'skip_motivation_workflow': True, 'form': JobForm(plan_versions=plan_versions, main_only=True) if edited_job_id else form, 'jobs': jobs, 'report_subdivisions':Subdivision.objects.all(),'report_subdivision':request.GET.get('subdivision','')})
+    return render(request, 'admin_motivation/calculations.html', {'main_job':main_job,'main_form':main_form,'main_history':main_job.runs.order_by('-created_at')[:30],'main_all_quarters':main_all_quarters(),'preparation_form':preparation_form,'skip_motivation_workflow': True, 'form': JobForm(plan_versions=plan_versions, main_only=True) if edited_job_id else form, 'jobs': jobs, 'report_subdivisions':Subdivision.objects.all(),'report_subdivision':request.GET.get('subdivision','')})
 
 
 @never_cache
@@ -367,3 +391,17 @@ def coefficient_edit_log(request, log_id):
     for row in rows(log):
         writer.writerow(["'"+value if value.lstrip().startswith(('=', '+', '-', '@')) else value for value in [*prefix,*row]])
     return response
+
+
+@never_cache
+@require_http_methods(['GET'])
+def main_job_monitor(request):
+    admin_required(request)
+    from .models import MainCalculationJob
+    job=MainCalculationJob.objects.select_related('last_run').filter(pk=1).first() or MainCalculationJob(pk=1)
+    run=job.last_run
+    return JsonResponse({'state':run.state if run else 'unconfigured' if not job.owner_id else 'ready',
+        'stage':run.stage if run else 'Настройте задание' if not job.owner_id else 'Готов к запуску',
+        'history':[{'id':str(r.pk),'state':r.state,'stage':r.stage,'error':r.error,
+            'created_at':timezone.localtime(r.created_at,ZoneInfo('Europe/Moscow')).strftime('%d.%m.%Y %H:%M'),
+            'url':reverse('motivation_shareholder_report',args=[r.pk,'team'])} for r in job.runs.order_by('-created_at')[:30]]})

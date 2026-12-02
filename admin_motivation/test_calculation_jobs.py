@@ -132,9 +132,9 @@ class CalculationJobsTests(TestCase):
             jobs.calculation_command(self.job)
 
     def test_form_validates_year_plan_and_share_sum(self):
-        data = {'name': 'Job', 'mode': 'manual', 'fact_year': 2025, 'plan_version': 'Selected plan', 'quarter_share': 75, 'year_share': 25, 'payout_threshold': '0.8'}
+        data = {'name': 'Job', 'mode': 'manual', 'fact_year': 2026, 'plan_version': 'Selected plan', 'quarter_share': 75, 'year_share': 25, 'payout_threshold': '0.8'}
         self.assertTrue(JobForm(data).is_valid())
-        for changes in ({'fact_year': 0}, {'plan_version': ''}, {'year_share': 20, 'payout_threshold': '0.8'}, {'quarter_share': -1}, {'quarter_share': 'NaN'}):
+        for changes in ({'fact_year': 2025}, {'fact_year': 0}, {'plan_version': ''}, {'year_share': 20, 'payout_threshold': '0.8'}, {'quarter_share': -1}, {'quarter_share': 'NaN'}):
             with self.subTest(changes=changes):
                 self.assertFalse(JobForm({**data, **changes}).is_valid())
 
@@ -156,18 +156,19 @@ class CalculationJobsTests(TestCase):
 
     @patch.object(jobs, 'sync_job')
     def test_editing_job_persists_parameters_only_after_successful_sql_sync(self, sync):
-        data = {'job': self.job.pk, 'name': 'Updated', 'mode': 'manual', 'fact_year': 2025,
+        data = {'job': self.job.pk, 'name': 'Updated', 'mode': 'manual', 'fact_year': 2026,
                 'plan_version': 'Other plan', 'quarter_share': 70, 'year_share': 30, 'payout_threshold': '0.8'}
         response = self.client.post(reverse('motivation_calculations'), data)
         self.assertEqual(response.status_code, 302)
         self.job.refresh_from_db()
-        self.assertEqual(self.job.fact_year, 2025)
+        self.assertEqual(self.job.fact_year, 2026)
         self.assertEqual(str(self.job.quarter_share), '70.000000')
         sync.side_effect = ValidationError('Unsupported procedure')
-        self.client.post(reverse('motivation_calculations'), {**data, 'fact_year': 2026})
+        self.client.post(reverse('motivation_calculations'), {**data, 'quarter_share': 60, 'year_share': 40})
         self.job.refresh_from_db()
-        self.assertEqual(self.job.fact_year, 2025)
+        self.assertEqual(self.job.fact_year, 2026)
         self.assertFalse(self.job.synced)
+        self.assertEqual(self.job.quarter_share, 70)
 
     def test_job_plan_choices_only_include_loaded_active_portal_versions(self):
         SalesPlanScenario.objects.create(title='Not imported', source_version='Remote only')
