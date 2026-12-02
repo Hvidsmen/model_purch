@@ -107,6 +107,7 @@ def query(query):
 
 
 def report_kinds(user):
-    if role_for(user,'motivation') not in ROLES:return ('team','mine','detail','deals','registry','executive')
+    if role_for(user,'motivation') not in ROLES:return ('today','team','mine','detail','deals','registry','executive')
     from .reports_next import available
-    return tuple(k for k in available(user) if k in ('team','mine','detail','deals','registry'))
+    kinds=tuple(k for k in available(user) if k in ('team','mine','detail','deals','registry'))
+    return ('today',*kinds) if 'mine' in kinds else kinds

@@ -32,7 +32,7 @@ class ShareholderBrowserTests(TestCase):
                     page.set_content(html)
                     feature=page.locator('.sh-page').evaluate('el=>el.outerHTML')
                     page.set_content('<style>body{font:14px system-ui,sans-serif;background:#f5f6fa;color:#243650;margin:20px}a{color:#6551ae}.btn{display:inline-block;padding:8px 12px;border:1px solid #6551ae;border-radius:5px}'+css+'</style>'+feature+'<script>'+js+'</script>')
-                    expect(page.locator('nav.sh-nav a')).to_have_count(6)
+                    expect(page.locator('nav.sh-nav a')).to_have_count(len(fixtures.reports.TITLES))
                     expect(page.locator('nav.sh-nav [aria-current=page]')).to_have_text(response.context['title'])
                     expect(page.locator('input[name=period][value="1"]')).to_be_checked()
                     expect(page.locator('input[name=period][value="5"]')).to_be_checked()
