@@ -107,9 +107,9 @@ def estimate(row,history,quarter_share,year_share,fx=Decimal(1),*,audit=True):
     return {**result,'quarter':premium*quarter_share,'annual':premium*year_share}
 
 
-def load(run,query,periods,kinds,*,audit=True):
+def _load(run,query,periods,kinds,*,audit=True):
     """Read immutable forecast snapshots only; no live DWH/coefficients on GET."""
-    from .shareholder_reports import matches,KINDS
+    from .shareholder_reports import matcher,KINDS
     from .shareholder_regions import enabled,REGIONS
     if run.metadata.get('plan_forecast_version')!=VERSION:return []
     history_rows=None;histories={}
@@ -117,12 +117,13 @@ def load(run,query,periods,kinds,*,audit=True):
     year_share=number(run.configuration['year_share'])/100
     fx=Decimal(1) if query.get('currency','USD')=='USD' else number(run.configuration.get('forecast_usd_rub'))
     search=query.get('search','').strip().casefold();result=[]
+    matching=matcher(query)
     for kind in kinds:
         for chunk in run.chunks.filter(dataset='forecast_plan_'+KINDS[kind]).only('mode','payload').order_by('mode','sequence'):
             for row in chunk.payload:
                 from .shareholder_scope import permits
                 if not permits(row,kind=kind,run=run):continue
-                if not matches(row,query) or search and search not in str(row.get('АвторСделки') or '').casefold():continue
+                if not matching(row) or search and search not in str(row.get('АвторСделки') or '').casefold():continue
                 item=None
                 for code in periods:
                     if code!='5' and str(row['Квартал'])!=code:continue
@@ -137,6 +138,26 @@ def load(run,query,periods,kinds,*,audit=True):
                                 ({**r,'Подразделение':'Д-Москва' if r.get('Подразделение')=='ТЕРМОТРЕЙД' else r.get('Подразделение')} for r in history_rows))
                         item=estimate(row,histories[mode],quarter_share,year_share,fx,audit=audit)
                     result.append({**item,'kind':kind,'code':code,'quarter':ZERO if code=='5' else item['quarter']})
+    return result
+
+
+def load(run,query,periods,kinds,*,audit=True,cache_result=False):
+    """Cache only immutable plan estimates, never live CEO/KPI/distribution data."""
+    if not cache_result or not run.completed_at or run.state!='completed':
+        return _load(run,query,periods,kinds,audit=audit)
+    import hashlib,json,pickle
+    from django.core.cache import cache
+    from .shareholder_scope import current
+    scope=current.get()
+    inputs={key:run.configuration.get(key) for key in ('quarter_share','year_share','forecast_usd_rub','regional_rule')}
+    identity=[str(run.pk),run.completed_at.isoformat(),run.scenario,inputs,run.metadata.get('plan_forecast_version'),
+              sorted((key,query.getlist(key)) for key in ('subdivision','author','planning','goods','brand','search','currency')),
+              list(periods),list(kinds),audit,scope.cache_identity() if scope else 'unrestricted']
+    key='today-plan-v1:'+hashlib.sha256(json.dumps(identity,sort_keys=True,default=str).encode()).hexdigest()
+    saved=cache.get(key)
+    if saved is not None:return saved
+    result=_load(run,query,periods,kinds,audit=audit)
+    if len(pickle.dumps(result))<=262144:cache.set(key,result,600)
     return result
 
 
