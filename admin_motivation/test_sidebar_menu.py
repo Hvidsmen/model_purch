@@ -46,3 +46,23 @@ class SidebarMenuTests(SimpleTestCase):
         self.assertIn('Найти подразделение',html)
         self.assertEqual(html.count('data-motivation-menu open'),1)
         self.assertNotIn('На проверке',html)
+
+    @patch('admin_motivation.services.reports_next.available',return_value={'team':('Премии команды',''),'detail':('Детальный расчёт','')})
+    def test_moscow_reports_are_nested_and_only_current_report_is_active(self,available):
+        ctx=context('motivation_report_next')
+        ctx['request'].user=SimpleNamespace(is_authenticated=True)
+        ctx['request'].resolver_match.kwargs={'kind':'team'}
+        groups=menu(ctx)
+        moscow=next(g for g in groups if g['key']=='moscow_2026')
+        reports=next(i for i in moscow['items'] if i['label']=='Отчёты')
+        self.assertTrue(moscow['active']);self.assertTrue(reports['active'])
+        self.assertEqual([i['label'] for i in reports['children']],['Все отчёты','Премии команды','Детальный расчёт'])
+        self.assertEqual([i['label'] for i in reports['children'] if i['active']],['Премии команды'])
+        self.assertFalse(next(g for g in groups if g['key']=='reports')['active'])
+        with patch('admin_motivation.templatetags.motivation_navigation.navigation_subdivisions',return_value=[]):
+            html=render_to_string('admin_motivation/_sidebar_menu.html',ctx)
+        self.assertIn('motivation-menu-subgroup" open',html)
+        self.assertIn('Премии команды</a>',html)
+        self.assertNotIn('Моя премия</a>',html)
+        # Only root groups participate in the exclusive accordion.
+        self.assertNotIn('motivation-menu-subgroup" name=',html)
