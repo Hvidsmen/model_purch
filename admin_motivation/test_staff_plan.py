@@ -73,6 +73,7 @@ class StaffPlanTests(TestCase):
         run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         rows=[r for r in run.result['rows'] if r['kind']=='Кураторы']
         self.assertEqual({r['subdivision']:D(r['total']) for r in rows},{self.a.subdivision_key:D(30),self.b.subdivision_key:D(40)})
+        self.assertEqual({r['display_subdivision'] for r in rows},{self.a.subdivision_key})
         for kind,total in [('Политики',100),('Продажи',100),('Директора',200)]:
             staff=[r for r in run.result['rows'] if r['kind']==kind]
             self.assertEqual({r['subdivision'] for r in staff},{self.a.subdivision_key})
@@ -212,3 +213,13 @@ class StaffPlanTests(TestCase):
         self.line.save()
         run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
         self.assertEqual(D(run.result['total']),D(450))
+
+    def test_optional_curator_assignments_do_not_warn_for_every_plan_row_and_totals_are_auditable(self):
+        from django.utils import timezone
+        self.employee.assigned_subdivisions().clear()
+        self.plan.loaded_at=timezone.now();self.plan.save()
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
+        self.assertFalse(any('Кураторы' in w and 'нет действующих сотрудников' in w for w in run.result['warnings']))
+        self.assertEqual(D(run.result['totals_by_kind']['Кураторы']),0)
+        self.assertEqual(sum(map(D,run.result['totals_by_kind'].values())),D(run.result['total']))
+        self.assertEqual(run.inputs['plan_loaded_at'],self.plan.loaded_at.isoformat())

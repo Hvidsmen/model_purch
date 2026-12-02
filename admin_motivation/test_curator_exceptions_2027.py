@@ -95,3 +95,12 @@ class CuratorExceptionTests(TestCase):
         self.assertEqual(self.plan.lines.get(subdivision='Прочее').amount_usd,1000)
         run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=90)
         self.assertEqual(D(next(r['total'] for r in run.result['rows'] if r['subdivision']=='Катюша')),50)
+
+    def test_missing_exception_plan_warning_identifies_selected_plan_without_obsolete_reload_instruction(self):
+        self.excluded()
+        run=calculate(self.plan.pk,self.version.pk,self.admin,usd_rub=80)
+        warnings=[w for w in run.result['warnings'] if 'Катюша' in w]
+        self.assertEqual(len(warnings),1)
+        self.assertIn(self.plan.title,warnings[0])
+        self.assertIn('нет строк за 2027',warnings[0])
+        self.assertNotIn('обновите план с персональными исключениями',warnings[0])
