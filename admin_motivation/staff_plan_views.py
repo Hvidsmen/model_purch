@@ -55,7 +55,7 @@ def excel(run):
     sheet.append(['При выполнении плана на 100%, USD и RUB','Квартальная доля, %',run.inputs['quarter_share'],'Курс USD/RUB',run.inputs.get('usd_rub','Не задан в старом расчёте')])
     sheet.append(['Вид мотивации','Подразделение','Сотрудник','План, USD','I квартал, USD','II квартал, USD','III квартал, USD','IV квартал, USD','Годовая часть, USD','Всего, USD','I квартал, RUB','II квартал, RUB','III квартал, RUB','IV квартал, RUB','Годовая часть, RUB','Всего, RUB','Статус'])
     for row in run.result['rows']:
-        sheet.append([row['kind'],row['subdivision'],row['name'],Decimal(row['plan']),
+        sheet.append([row['kind'],row.get('display_subdivision',row['subdivision']),row['name'],Decimal(row['plan']),
             *map(Decimal,row['quarters']),Decimal(row['annual']),Decimal(row['total']),
             *([Decimal(v) for v in row['quarters_rub']] if 'quarters_rub' in row else [None]*4),
             Decimal(row['annual_rub']) if 'annual_rub' in row else None,
@@ -66,7 +66,7 @@ def excel(run):
     details=book.create_sheet('Расшифровка')
     details.append(['Строка плана','Дата','Вид','Подразделение','Сотрудник','План, USD','Мотивация, USD','Мотивация, RUB','K0–K4','База O0–O4','Нет коэффициентов'])
     for row in run.result['details']:
-        details.append([row['line_id'],row['date'],row['kind'],row['subdivision'],row['name'],Decimal(row['plan']),Decimal(row['motivation']),Decimal(row['motivation_rub']) if 'motivation_rub' in row else None,
+        details.append([row['line_id'],row['date'],row['kind'],row.get('display_subdivision',row['subdivision']),row['name'],Decimal(row['plan']),Decimal(row['motivation']),Decimal(row['motivation_rub']) if 'motivation_rub' in row else None,
             ', '.join(v if v is not None else 'нет' for v in row['coefficients']),', '.join(row['bases']),row['missing']])
     # Names and plan titles are untrusted text, never workbook formulas.
     for page in book:

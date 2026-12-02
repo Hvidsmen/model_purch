@@ -141,7 +141,7 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
                 branch=physical if kind=='Кураторы' else calculation_branch(physical)
                 people = [p for p in staff[kind,branch.pk] if active(p,line.plan_date)]
                 if not people:
-                    if amount:
+                    if amount and kind != 'Кураторы':
                         warnings.add(f'{kind} · {branch.subdivision_key}: нет действующих сотрудников для строки {line.pk}.')
                     continue
                 bases = amounts_for(kind,segments,line.planning_group_sales,source_parts)
@@ -173,7 +173,7 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
                     row['missing'] |= bool(missing)
                     row['status'] = 'Нет коэффициентов — сумма неполная' if row['missing'] else 'Рассчитано при 100%'
                     if missing:
-                        warnings.add(f'{kind} · {branch.subdivision_key} · {person.full_name}: нет коэффициентов, строка {line.pk}.')
+                        warnings.add(f'{kind} · {calculation_branch(branch).subdivision_key} · {person.full_name}: нет коэффициентов, строка {line.pk}.')
                     details.append(dict(line_id=line.pk,date=str(line.plan_date),kind=kind,
                         subdivision=branch.subdivision_key,source_subdivision=physical.subdivision_key,employee_id=person.pk,name=person.full_name,
                         plan=str(plan_shares[i]),motivation=str(reward),
@@ -181,9 +181,10 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
                         bases=list(map(str,bases)),missing=bool(missing)))
     rows = sorted(output.values(),key=lambda r:(r['kind'],r['subdivision'],r['name'],r['employee_id']))
     for row in rows:
+        row['display_subdivision']=calculation_branch(by_key[row['subdivision']]).subdivision_key
         if row['kind']=='Кураторы' and row['status']=='Нет плана' and any(
                 row['employee_id']==person and by_key[row['subdivision']].pk==branch for person,branch in exception_pairs):
-            warnings.add(f"Кураторы · {row['subdivision']} · {row['name']}: нет плана 2027, обновите план с персональными исключениями.")
+            warnings.add(f"Кураторы · {row['subdivision']} · {row['name']}: в выбранном загруженном плане «{plan.title}» нет строк за 2027 год для этого назначения. Проверьте загрузку и соответствие подразделений источнику плана.")
         for field in ('plan','annual','total'):
             row[field] = str(row[field])
         row['quarters_rub'] = [str(v*usd_rub) for v in row['quarters']]
@@ -192,10 +193,11 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
         row['quarters'] = list(map(str,row['quarters']))
     for detail in details:
         detail['motivation_rub'] = str(number(detail['motivation'])*usd_rub)
-    result = dict(total_rub=str(sum((number(r['total_rub']) for r in rows),ZERO)),rows=rows,details=details,warnings=sorted(warnings),
+    totals_by_kind={kind:str(sum((number(row['total']) for row in rows if row['kind']==kind),ZERO)) for kind,_ in definitions}
+    result = dict(totals_by_kind=totals_by_kind,total_rub=str(sum((number(r['total_rub']) for r in rows),ZERO)),rows=rows,details=details,warnings=sorted(warnings),
         total=str(sum((number(r['total']) for r in rows),ZERO)))
     return StaffPlanCalculation.objects.create(created_by=actor,plan=plan,version=version,
-        inputs=dict(usd_rub=str(usd_rub),year=2027,basis='plan_at_100',plan_title=plan.title,source_version=plan.source_version,
+        inputs=dict(usd_rub=str(usd_rub),year=2027,basis='plan_at_100',plan_title=plan.title,source_version=plan.source_version,plan_loaded_at=plan.loaded_at.isoformat() if plan.loaded_at else None,
             version_title=str(version),version_status=version.status,version_revision=version.revision,
             quarter_share=str(quarter_share),year_share=str(100-quarter_share),
             curator_exceptions_2027=[list(pair) for pair in sorted(exception_pairs)],
