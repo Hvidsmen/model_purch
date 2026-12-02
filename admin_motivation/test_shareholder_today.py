@@ -1,0 +1,79 @@
+from decimal import Decimal as D
+from unittest.mock import patch
+from django.test import TestCase,SimpleTestCase
+from django.http import QueryDict
+from . import test_shareholders as fixtures
+from . import test_shareholder_role_access as access_fixtures
+from .services.shareholder_today import progress
+from base.access import POLITICIAN
+
+
+class TodayReportTests(TestCase):
+    setUp=fixtures.SnapshotTests.setUp
+    url=fixtures.SnapshotTests.url
+
+    def test_saved_money_matches_personal_report_both_currencies_without_live_sql(self):
+        with patch('admin_motivation.conns.connect_database',side_effect=AssertionError('Live SQL forbidden')):
+            for currency in ('USD','RUB'):
+                query={'author':'Иванов','type':'Политики','period':['1','5'],'currency':currency}
+                today=self.client.get(self.url('today'),query)
+                mine=self.client.get(self.url('mine'),query)
+                self.assertEqual(today.status_code,200)
+                self.assertEqual(today.context['presentation']['total'],mine.context['presentation']['total'])
+                self.assertContains(today,'На сегодня')
+                self.assertContains(today,'20.11.2026')
+                self.assertContains(today,'Данные о фактических выплатах не представлены')
+                self.assertNotContains(today,'Иван Петров')
+                self.assertNotContains(today,'Загрузить Excel')
+                self.assertEqual(self.client.get(self.url('today'),{**query,'export':'xlsx'}).status_code,200)
+                self.assertTrue(all(str(self.run.pk) in i['url'] for i in today.context['navigation']))
+
+    def test_version_threshold_is_used_and_demo_formula_is_not(self):
+        self.run.configuration={**self.run.configuration,'payout_threshold':'.9'};self.run.save()
+        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':'5'})
+        self.assertTrue(response.context['today_goals'])
+        self.assertEqual({r['threshold'] for r in response.context['today_goals']},{D('.9')})
+        self.assertNotContains(response,'Оба плана ≥ 80%')
+        for button in response.context['today_period_buttons']:
+            query=QueryDict(button['url'].split('?',1)[1])
+            self.assertEqual(query.getlist('author'),['Иванов'])
+        self.assertEqual(QueryDict(response.context['today_period_buttons'][-1]['url'][1:]).getlist('period'),['1','2','3','4','5'])
+
+    def test_multiple_authors_require_selection_instead_of_mixed_personal_metrics(self):
+        chunk=self.run.chunks.get(dataset='report_pol')
+        chunk.payload += [{**r,'АвторСделки':'Другой'} for r in chunk.payload];chunk.save()
+        response=self.client.get(self.url('today'))
+        self.assertEqual(response.status_code,200)
+        self.assertTrue(response.context['needs_author'])
+        self.assertNotIn('ledger',response.context)
+        self.assertContains(response,'Выберите одного сотрудника')
+
+    def test_uncompleted_snapshot_is_not_published(self):
+        self.run.state='running';self.run.save()
+        response=self.client.get(self.url('today'))
+        self.assertContains(response,'Расчёт выполняется')
+        self.assertNotIn('ledger',response.context)
+
+
+class TodayReportAccessTests(TestCase):
+    setUp=access_fixtures.ShareholderRoleAccessTests.setUp
+    login_role=access_fixtures.ShareholderRoleAccessTests.login_role
+    url=access_fixtures.ShareholderRoleAccessTests.url
+
+    def test_own_person_only_and_tampered_parameters_denied(self):
+        self.login_role(POLITICIAN)
+        response=self.client.get(self.url('today'),{'period':'1'})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual({r['author'] for r in response.context['ledger']['rows']},{access_fixtures.OWN})
+        self.assertNotContains(response,access_fixtures.OTHER)
+        for query in ({'author':access_fixtures.OTHER},{'subdivision':'B'},{'type':'Директора'}):
+            self.assertEqual(self.client.get(self.url('today'),query).status_code,403)
+            self.assertEqual(self.client.get(self.url('today'),{**query,'export':'xlsx'}).status_code,403)
+
+
+class TodayProgressTests(SimpleTestCase):
+    def test_progress_is_bounded_and_missing_values_stay_empty(self):
+        self.assertEqual(progress(None),0)
+        self.assertEqual(progress(D(-1)),0)
+        self.assertEqual(progress(D(2)),100)
+        self.assertEqual(progress(D('.9')),75)

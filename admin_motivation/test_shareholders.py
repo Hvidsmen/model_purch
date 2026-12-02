@@ -100,7 +100,7 @@ class SnapshotTests(TestCase):
                 export=self.client.get(self.url(kind),{'type':'Политики','author':'Иванов','period':['1','5'],'export':'xlsx'})
                 self.assertEqual(export.status_code,200)
                 book=load_workbook(BytesIO(b''.join(export.streaming_content)));self.assertGreater(len(book.sheetnames),1);book.close();export.close()
-            self.assertEqual(totals,[Decimal(180)]*5)
+            self.assertEqual(totals,[Decimal(180)]*(len(reports.TITLES)-1))
 
     def test_closed_deals_uses_snapshot_filters_totals_and_excel(self):
         deal={'ClosedDate':'2026-04-05','SourceBranch':'Д-Москва','SourceRow':'1','DocumentNumber':'DOC-1','ProductCode':'ERP-1',

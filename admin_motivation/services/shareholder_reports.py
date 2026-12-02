@@ -9,7 +9,7 @@ from .motivation_performance import presentation_rows, DEPARTMENT
 from .reports_next import period_code
 
 KINDS={'Политики':'pol','Продажи':'sales','Директора':'dir','Кураторы':'cur'}
-TITLES={'team':'Премии команды','mine':'Моя премия','detail':'Детальный расчёт','deals':'Факт закрытых сделок','registry':'Реестр','executive':'Обзор для генерального директора'}
+TITLES={'today':'На сегодня','team':'Премии команды','mine':'Моя премия','detail':'Детальный расчёт','deals':'Факт закрытых сделок','registry':'Реестр','executive':'Обзор для генерального директора'}
 ZERO=Decimal(0)
 OPTION_FIELDS=dict(subdivision='Подразделение',author='АвторСделки',planning='ГруппаПлановПродаж',goods='ГруппаТоваров',brand='Марка')
 OPTIONS_KEY='report_filter_options_v2'

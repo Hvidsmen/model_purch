@@ -134,6 +134,8 @@ def report(request,pk,kind):
                          if not selected_branches or selected_branches.intersection(available['author_subdivisions'].get(author,[]))}
         query.setlist('author',[author for author in query.getlist('author')
                                if author not in available['author'] or author in allowed_authors])
+    if kind=='today' and not query.getlist('author') and len(allowed_authors)==1:
+        query.setlist('author',list(allowed_authors))
     title=reports.TITLES[kind];meta=metadata(run)
     if current.get() is not None:
         from .services.reports_next import available as main_catalog
@@ -157,7 +159,7 @@ def report(request,pk,kind):
         context['authors']=[{'value':v,'selected':v in query.getlist('author'),'disabled':v not in allowed_authors} for v in available['author']]
         context['author_subdivisions']=available['author_subdivisions']
         context['type_options']=[{'value':v,'selected':v in kinds} for v in (current.get().kinds if current.get() else reports.KINDS)]
-        context['needs_author']=kind=='mine' and not query.getlist('author')
+        context['needs_author']=(kind=='mine' and not query.getlist('author')) or (kind=='today' and len(query.getlist('author'))!=1)
         context['multiple_authors']=kind=='mine' and len(query.getlist('author'))>1
         def caption(values,all_caption):
             return ', '.join(values) if values and len(values)<=2 else f'Выбрано: {len(values)}' if values else all_caption
@@ -187,16 +189,19 @@ def report(request,pk,kind):
             return render(request,'admin_motivation/reports_next/shareholder_report.html',context)
 
         if not context['needs_author']:
-            data=reports.data_for(run,query,detailed=kind in ('mine','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=False)
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today')
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             for section in display['team_sections']:section['page']=Paginator(section['rows'],50).get_page(query.get(section['page_parameter'],1))
             context.update(ledger=data,presentation=display,page_query=query.urlencode(),
                 employee_page=Paginator(display['employees'],50).get_page(query.get('page',1)),ledger_page=Paginator(display['registry_rows'],50).get_page(query.get('page',1)))
-            if kind=='mine':
-                display.update(rewrite_links(personal_details(data,query,period_codes=periods),run))
+            if kind in ('mine','today'):
+                display.update(rewrite_links(personal_details({**data,'shareholder_forecast':False} if kind=='today' else data,query,period_codes=periods),run))
                 from .services.personal_period_explanations import enrich as enrich_personal_explanations
                 enrich_personal_explanations(display)
+                if kind=='today':
+                    from .services.shareholder_today import enrich as enrich_today
+                    enrich_today(context,data,display,query,run)
             if kind=='detail':
                 from .services.manager_detail import combine_reports
                 detail=new_detail_labels(combine_reports(data['sections'],data['currency']))
