@@ -23,6 +23,7 @@ class SalesPlanTests(TestCase):
         first = DirectorEmployee.objects.create(full_name='Иванов')
         second = DirectorEmployee.objects.create(full_name='Петров')
         for employee, sub, value in [(first, self.subs[0], '.02'), (second, self.subs[0], '.03'), (first, self.subs[1], '.04')]:
+            employee.subdivisions.add(sub)
             SubdivisionDirectorCoeff.objects.create(version=self.version, goods=self.good, employee=employee,
                 subdivision=sub, **{f'k{i}': value for i in range(5)})
         calculate_plan(self.scenario.pk)
@@ -59,6 +60,7 @@ class SalesPlanTests(TestCase):
         from .models import DirectorEmployee, GlobalDirectorCoeff, SubdivisionDirectorCoeff
         self.load()
         employee = DirectorEmployee.objects.create(full_name='Директор')
+        employee.subdivisions.add(self.subs[0])
         GlobalDirectorCoeff.objects.create(version=self.version, goods=self.good, **{f'k{i}': '.01' for i in range(5)})
         SubdivisionDirectorCoeff.objects.create(version=self.version, goods=self.good, employee=employee,
             subdivision=self.subs[0], **{f'k{i}': '-.02' for i in range(5)})
@@ -100,6 +102,7 @@ class SalesPlanTests(TestCase):
         first = DirectorEmployee.objects.create(full_name='Иванов')
         second = DirectorEmployee.objects.create(full_name='Петров')
         for employee, sub, value in [(first, self.subs[0], '.02'), (second, self.subs[0], '.03'), (first, self.subs[1], '.04')]:
+            employee.subdivisions.add(sub)
             SubdivisionDirectorCoeff.objects.create(version=self.version, goods=self.good, subdivision=sub, employee=employee,
                 **{f'k{i}': Decimal(value) for i in range(5)})
         self.scenario.lines.filter(subdivision='A').update(amount_ddp_usd=600)
@@ -166,6 +169,7 @@ class SalesPlanTests(TestCase):
         from .services.plan_summary import summary_report
         self.load()
         employee = DirectorEmployee.objects.create(full_name='Streaming director')
+        employee.subdivisions.add(self.subs[0])
         GlobalDirectorCoeff.objects.create(version=self.version, goods=self.good,
             **{f'k{i}': '.01' for i in range(5)})
         SubdivisionDirectorCoeff.objects.create(version=self.version, goods=self.good,

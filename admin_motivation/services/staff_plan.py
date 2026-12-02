@@ -141,7 +141,7 @@ def calculate(plan_id, version_id, actor, quarter_share=Decimal(80), *, usd_rub)
                 branch=physical if kind=='Кураторы' else calculation_branch(physical)
                 people = [p for p in staff[kind,branch.pk] if active(p,line.plan_date)]
                 if not people:
-                    if amount and kind != 'Кураторы':
+                    if amount and kind != 'Кураторы' and staff[kind,branch.pk]:
                         warnings.add(f'{kind} · {branch.subdivision_key}: нет действующих сотрудников для строки {line.pk}.')
                     continue
                 bases = amounts_for(kind,segments,line.planning_group_sales,source_parts)
