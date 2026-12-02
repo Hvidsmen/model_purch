@@ -39,6 +39,25 @@ class StaffPlanTests(TestCase):
         self.save(self.a,'5')
         self.empty=CuratorEmployee.objects.create(full_name='Без филиалов')
 
+    def test_center_third_card_posts_to_existing_2027_calculator(self):
+        page=self.client.get(reverse('motivation_main_calculations'))
+        self.assertContains(page,'Расчёт 2027 — план 100%')
+        self.assertContains(page,'plan2027_plan')
+        self.assertContains(page,'plan2027_version')
+        self.assertContains(page,'plan2027_usd_rub')
+        self.assertContains(page,reverse('motivation_main_calculations')+'?year=2027')
+        response=self.client.post(reverse('motivation_main_calculations')+'?year=2027',
+            {'plan':self.plan.pk,'version':self.version.pk,'quarter_share':'80','usd_rub':'100'})
+        self.assertEqual(response.status_code,302)
+        saved=StaffPlanCalculation.objects.latest('created_at')
+        self.assertEqual(saved.plan_id,self.plan.pk)
+        self.assertEqual(saved.inputs['usd_rub'],'100')
+        page=self.client.get(reverse('motivation_main_calculations'))
+        self.assertContains(page,reverse('motivation_main_plan_report',args=[saved.pk]))
+        for year in ('2026','2027'):
+            report=self.client.get(reverse('motivation_reports'),{'year':year})
+            self.assertNotContains(report,'aria-label="Год основного расчёта"')
+
     def test_all_four_kinds_equal_shares_and_no_global_double_count(self):
         SalesPlanLine.objects.create(scenario=self.plan,plan_date=date(2027,1,1),subdivision='',
             planning_group_sales='Global',group='Global',brand='Global',amount_usd=999999,segment_amounts={'O0':'999999'})

@@ -39,7 +39,7 @@ class ReportStructureBrowserTests(TestCase):
                 page.route('**/*',route)
                 page.goto('http://portal.test'+reverse('motivation_reports'))
                 expect(page.get_by_role('heading',name='Отчёты основного расчёта · 2026')).to_be_visible()
-                page.get_by_role('navigation',name='Год основного расчёта').get_by_role('link',name='Отчёты · 2027 — план 100%').click()
+                page.get_by_role('navigation',name='Мотивация').get_by_role('link',name='2027',exact=True).click()
                 expect(page.get_by_role('heading',name='Отчёты основного расчёта · 2027')).to_be_visible()
                 page.get_by_role('link',name='Плановая премия сотрудников · 100% плана').click()
                 expect(page.get_by_role('cell',name='Иванов',exact=True)).to_be_visible()

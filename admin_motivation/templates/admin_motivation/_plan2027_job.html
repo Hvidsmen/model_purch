@@ -1,0 +1,15 @@
+{% load tz %}{% timezone 'Europe/Moscow' %}
+<article class="calculation-card" id="plan2027-job">
+<header class="calculation-job-heading"><h2>Расчёт 2027 — план 100%</h2><strong>{% if plan2027_latest %}Есть сохранённый результат{% else %}Нет запусков{% endif %}</strong></header>
+<p>Плановая премия сотрудников при выполнении плана на 100%, USD и RUB. Результат сохраняется для отчётов 2027 года.</p>
+<details{% if not plan2027_latest %} open{% endif %}><summary>Параметры и запуск расчёта 2027</summary>
+<form method="post" action="{% url 'motivation_main_calculations' %}?year=2027" class="calculation-form">
+{% csrf_token %}{% if portal_motivation_readonly %}<fieldset disabled>{% endif %}
+{{ plan2027_form.as_p }}
+<button class="calculation-button" type="submit">Рассчитать и сохранить · 2027</button>
+{% if portal_motivation_readonly %}</fieldset>{% endif %}
+</form></details>
+{% if plan2027_latest %}<p>Последний расчёт: {{ plan2027_latest.plan.title }} · {{ plan2027_latest.version.title }} · {{ plan2027_latest.created_at|date:'d.m.Y H:i' }} · <a href="{% url 'motivation_main_plan_report' plan2027_latest.pk %}">Открыть результат →</a></p>{% endif %}
+<details><summary>История расчётов 2027</summary>{% for saved in plan2027_history %}<p><a href="{% url 'motivation_main_plan_report' saved.pk %}">{{ saved.created_at|date:'d.m.Y H:i' }} · {{ saved.plan.title }} · {{ saved.version.title }}</a></p>{% empty %}<p>Сохранённых расчётов пока нет.</p>{% endfor %}</details>
+</article>
+{% endtimezone %}

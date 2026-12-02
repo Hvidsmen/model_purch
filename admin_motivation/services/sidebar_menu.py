@@ -10,7 +10,7 @@ def menu(context):
         if items:groups.append(dict(key=key,label=label,items=items,active=active))
     admin=context.get('portal_can_administer_motivation');personal=context.get('portal_reports_only');finance=context.get('portal_financier')
     calc=[]
-    if admin:calc.append(link('Основной расчёт · 2026 / 2027','motivation_main_calculations',route in ('motivation_main_calculations','motivation_calculations','motivation_shareholders','motivation_staff_plan','motivation_staff_plan_result')))
+    if admin:calc.append(link('Центр расчётов','motivation_main_calculations',route in ('motivation_main_calculations','motivation_calculations','motivation_shareholders','motivation_staff_plan','motivation_staff_plan_result')))
     if not admin and context.get('portal_can_edit_motivation'):
         item=link('Плановый расчёт · 2027','motivation_main_calculations',route=='motivation_main_calculations');item['url']+='?year=2027';calc.append(item)
     if not personal and not finance:calc.append(link('Планы продаж','motivation_sales_plans',route.startswith('motivation_sales_plan')))

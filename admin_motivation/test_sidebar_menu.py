@@ -18,7 +18,7 @@ class SidebarMenuTests(SimpleTestCase):
         self.assertEqual([g['label'] for g in groups],['Расчёт','Коэффициенты','Проверка и выплаты','Отчёты'])
         self.assertEqual([g['key'] for g in groups if g['active']],['payments'])
         labels=[i['label'] for g in groups for i in g['items']]
-        for label in ['Основной расчёт · 2026 / 2027','Планы продаж','Выгрузка в DWH','Кураторы']:self.assertIn(label,labels)
+        for label in ['Центр расчётов','Планы продаж','Выгрузка в DWH','Кураторы']:self.assertIn(label,labels)
         self.assertNotIn('На согласовании',labels)
         self.assertNotIn('На проверке',labels)
 
