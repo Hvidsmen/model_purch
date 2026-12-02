@@ -40,7 +40,7 @@ class ReportStructureBrowserTests(TestCase):
                 page.goto('http://portal.test'+reverse('motivation_reports'))
                 expect(page.get_by_role('heading',name='Отчёты основного расчёта · 2026')).to_be_visible()
                 catalog=page.locator('.main-report-catalog')
-                expect(catalog.locator('.report-card-visual img')).to_have_count(7)
+                expect(catalog.locator('.report-card-visual img')).to_have_count(6)
                 page.wait_for_function("Array.from(document.querySelectorAll('.report-card-visual img')).every(i => i.complete && i.naturalWidth > 0)")
                 expect(catalog.get_by_text('Последний сохранённый расчёт',exact=False)).to_have_count(0)
                 expect(catalog.locator('a').filter(has_text='Д-Москва 2026')).to_have_count(0)

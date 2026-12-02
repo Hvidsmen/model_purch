@@ -42,6 +42,10 @@ def available(user):
     return catalog
 
 
+def visible_catalog(user):
+    return {key:value for key,value in available(user).items() if key!='mine'}
+
+
 def period_code(label):
     name = str(label or '').strip().casefold()
     if ' · ' in name:

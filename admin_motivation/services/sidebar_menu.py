@@ -55,11 +55,11 @@ def menu(context):
         report_active=route in ('motivation_moscow_reports','motivation_report_next')
         children=[]
         if request is not None and getattr(request.user,'is_authenticated',False):
-            from .reports_next import available
+            from .reports_next import visible_catalog
             current_kind=getattr(request.resolver_match,'kwargs',{}).get('kind')
             children=[link('Все отчёты','motivation_moscow_reports',route=='motivation_moscow_reports')]
             children.extend(dict(label=title[0],url=reverse('motivation_report_next',args=[kind]),
-                active=route=='motivation_report_next' and current_kind==kind) for kind,title in available(request.user).items())
+                active=route=='motivation_report_next' and current_kind==kind) for kind,title in visible_catalog(request.user).items())
         reports.append(link('Д-Москва 2026','motivation_moscow_reports',report_active,children=children))
     group('reports','Отчёты',reports,any(i['active'] for i in reports))
     return groups
