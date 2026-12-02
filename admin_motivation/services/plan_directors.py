@@ -12,11 +12,14 @@ def global_comparison_bases(plan, versions, *, baseline=None):
     from .subdivision_scope import excluded_plan_names, included
     from .motivation_exclusions import amounts_for
     aliases = mapping()
+    from .active_directors import bindings
+    active={(row['employee_id'],row['subdivision']) for row in bindings()}
     staff = {}
     for version, branch, employee in SubdivisionDirectorCoeff.objects.filter(
             version_id__in=[v.pk for v in versions]).order_by().values_list(
                 'version_id', 'subdivision__subdivision_key', 'employee_id').distinct().iterator(chunk_size=2000):
-        staff.setdefault((version, canonical(branch, aliases)), set()).add(employee)
+        branch=canonical(branch,aliases)
+        if (employee,branch) in active:staff.setdefault((version,branch),set()).add(employee)
     rows = plan.lines.exclude(subdivision='').exclude(subdivision__in=excluded_plan_names(plan))
     result = {}
     for day, branch, pg, group, brand, segments, sources in rows.order_by().values_list(
@@ -41,6 +44,8 @@ class PlanDirectors:
         self.local = DirectorIndex(ids, local=True)
         self.global_ = DirectorIndex(ids)
         self.names = {row.pk: (row.employee_code, row.full_name) for row in DirectorEmployee.objects.all()}
+        from .active_directors import bindings
+        self.active={(row['employee_id'],row['subdivision']) for row in bindings()}
         self.global_rows = {}
 
     def calculate(self, line, version):
@@ -53,6 +58,7 @@ class PlanDirectors:
         if not any(amounts):return self.snapshot([])
         employees = []
         for staff in sorted(self.local.employees.get((version, line.subdivision), ())):
+            if (staff,line.subdivision) not in self.active:continue
             values, source = self.local.coefficients(version, line.subdivision, staff, *key[1:])
             employee = self.employee(staff, version, values, source)
             employee['subdivisions'] = [line.subdivision]
