@@ -85,12 +85,12 @@ class MotivationSubdivisionExclusion(models.Model):
 
 class ActiveSubdivisionManager(models.Manager):
     def get_queryset(self):
-        import re
+        from .services.subdivision_name_lookup import ExcludedSubdivisionName
         from .services.subdivision_scope import excluded_names
         queryset = super().get_queryset().filter(merged_into__isnull=True)
         names = excluded_names()
         if names:
-            queryset = queryset.exclude(subdivision_name__iregex=r'^\s*(' + '|'.join(re.escape(n) for n in names) + r')\s*$')
+            queryset = queryset.exclude(ExcludedSubdivisionName(models.F('subdivision_name'), names))
         return queryset
 
 

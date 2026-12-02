@@ -173,3 +173,33 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 Не используйте --fake и не удаляйте CHECK вручную: исправленная миграция сохраняет
 ограничения. Это исправление переноса портала в SQL Server, а не исправление
 внешней процедуры ModelPurch.dbo.sp_CreateTableModel.
+
+### Если загрузка остановилась на dbo.REGEXP_LIKE
+
+`mssql-django` переводит `iregex` в вызов CLR-функции `dbo.REGEXP_LIKE`,
+которой может не быть в новой базе. При восстановлении связей директора
+использовался такой фильтр исключённых подразделений. Теперь SQL Server
+использует встроенные PATINDEX/SUBSTRING/UPPER: исключения по имени,
+регистр, пробельные символы по краям и скрытие объединённых источников
+сохраняются. Внутренние пробелы и буквальные символы названий не меняются.
+SQLite использует прежнее регулярное выражение. Выбор SQL делается при
+компиляции запроса, поэтому работает и для связанных менеджеров и alias БД.
+
+Установка CLR, создание REGEXP_LIKE и дополнительные серверные разрешения
+не требуются. После обновления портала повторите Resume с новой пустой
+тестовой базой из той же сохранённой копии:
+
+```powershell
+Set-Location 'D:\model_purch'
+$retryDatabase = 'Portal_Test_regexfix' + (Get-Date -Format 'yyyyMMddHHmmss')
+powershell.exe -NoProfile -ExecutionPolicy Bypass `
+    -File '.\scripts\sqlserver_trial.ps1' `
+    -Mode Resume `
+    -Workspace 'D:\model_purch\.local\sqlserver-trial\<папка запуска>' `
+    -RetryDatabase $retryDatabase `
+    -TrustServerCertificate `
+    -Launch
+```
+
+Папка Workspace должна соответствовать вашему запуску. Ошибочная тестовая
+база не удаляется; рабочая SQLite не переключается до завершения проверок.
