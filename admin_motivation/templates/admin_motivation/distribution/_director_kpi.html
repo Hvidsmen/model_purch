@@ -1,0 +1,20 @@
+{% load report_format %}
+<section class="pd-fund" aria-label="KPI директора">
+<h2>KPI директора</h2>
+<p>Премия по расчёту × коэффициент гендиректора × KPI директора. Оба коэффициента — от 0 до 1. Распределяется фонд после обоих коэффициентов.</p>
+{% if stage == 'kpi' %}
+<p>Персональный KPI заменяет KPI вида мотивации. Пустое персональное поле — использовать KPI вида. Для одного сотрудника KPI одинаков во всех выплатах. Отрицательные исходные корректировки сохраняются без изменения.</p>
+{% if editable %}<form method="post">{% csrf_token %}<input type="hidden" name="revision" value="{{ batch.revision }}">{% endif %}
+{% for section in kpi_sections %}
+<details class="pd-fund" open><summary>{{ section.kind }}</summary>
+<label>KPI вида {{ section.kind }} {% if editable %}<input type="number" min="0" max="1" step="0.0001" name="{{ section.field }}" value="{{ section.value }}" required>{% else %}{{ section.value }}{% endif %}</label>
+<div class="pd-grid"><table><thead><tr><th>Сотрудник</th><th>Выплата</th><th>После коэффициента гендиректора, {{ snapshot.currency }}</th><th>Персональный KPI</th></tr></thead><tbody>
+{% for row in section.rows %}<tr><td>{{ row.author|default:'Не распределено' }}</td><td>{{ row.payment_label }}</td><td>{{ row.original|report_cash }}</td><td>{% if row.author %}{% if editable %}<input aria-label="KPI {{ row.author }} · {{ row.payment }}" type="number" min="0" max="1" step="0.0001" name="{{ row.field }}" value="{{ row.value }}" placeholder="KPI вида">{% else %}{{ row.value|default:'KPI вида' }}{% endif %}{% else %}KPI вида{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></details>{% endfor %}
+{% if editable %}<p>Подтверждение пересчитает фонд из сохранённых сумм гендиректора и откроет распределение. При повторном подтверждении прежние ручные назначения будут сброшены; они останутся в истории. Коэффициенты повторно не перемножаются.</p><button class="btn btn-primary" name="action" value="confirm_kpi">Подтвердить KPI и перейти к распределению</button></form>{% endif %}
+{% else %}
+{% if snapshot.source.director_kpi %}<p>KPI подтверждены. Минимум для политиков — 90% суммы после обоих коэффициентов; для директоров процентного ограничения нет.</p>{% else %}<p>Для этого черновика KPI директора ещё не заданы.</p>{% endif %}
+{% if editable %}<form method="post">{% csrf_token %}<input type="hidden" name="revision" value="{{ batch.revision }}"><button class="btn btn-outline-primary" name="action" value="edit_kpi">Открыть KPI директора</button></form>{% endif %}
+{% if snapshot.source.director_kpi %}<details><summary>Применённые KPI</summary>{% for section in kpi_sections %}<p><b>{{ section.kind }}:</b> KPI вида {{ section.value }}</p>{% for row in section.rows %}{% if row.author and row.value %}<p>{{ row.author }} — {{ row.value }}</p>{% endif %}{% endfor %}{% endfor %}</details>{% endif %}
+{% endif %}
+</section>

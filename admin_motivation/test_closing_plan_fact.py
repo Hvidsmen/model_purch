@@ -32,7 +32,7 @@ class ClosingPlanFactTests(TestCase):
 
     def test_rub_selected_does_not_divide_rubles_by_usd(self):
         from .services.closing_coefficient import confirm
-        confirm(self.ceo,self.branch,2025,4,2)
+        confirm(self.ceo,self.branch,2025,4,0.5)
         def baseline(year,period,currency):
             return [dict(branch='Closing',kind='Политики',author='Policy',payment='quarter',before='9000' if currency=='RUB' else '100')],self.run
         with patch('admin_motivation.closing_details_views.baseline',side_effect=baseline),patch.object(closing_plan_fact,'load',return_value={'closing':{'plan':2000,'fact':Decimal(1000)}}):
@@ -40,9 +40,9 @@ class ClosingPlanFactTests(TestCase):
         self.assertEqual(response.status_code,200)
         row=response.json()['rows'][str(self.branch.pk)]
         self.assertEqual(Decimal(row['before']),9000)
-        self.assertEqual(Decimal(row['after']),18000)
+        self.assertEqual(Decimal(row['after']),4500)
         self.assertEqual(Decimal(row['before_fact_percent']),10)
-        self.assertEqual(Decimal(row['after_fact_percent']),20)
+        self.assertEqual(Decimal(row['after_fact_percent']),5)
         self.assertEqual(response.json()['plan_fact_currency'],'USD')
 
     def test_unavailable_plan_fact_preserves_payouts_without_inventing_zero(self):

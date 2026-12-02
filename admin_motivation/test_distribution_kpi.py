@@ -1,0 +1,112 @@
+from decimal import Decimal
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase, TestCase
+from .services.distribution_kpi import factor, settings, effective
+from . import test_distribution_shared as fixtures
+from .services import premium_distribution as service
+from .services.distribution_shared import minimum
+from unittest.mock import patch
+from django.urls import reverse
+
+
+class DirectorKpiSettingsTests(SimpleTestCase):
+    def test_bounded_finite_values_and_comma(self):
+        for value in ('-0.01','1.0001','NaN','Infinity','0.12345','bad'):
+            with self.subTest(value=value),self.assertRaises(ValidationError):factor(value)
+        self.assertEqual(factor('0,75'),Decimal('.75'))
+        self.assertEqual(factor('0'),0)
+        self.assertEqual(factor('1'),1)
+
+    def test_personal_overrides_kind_and_blank_inherits(self):
+        rows=[{'kind':'Продажи','author':'Сотрудник Один'},
+              {'kind':'Продажи','author':'Сотрудник Два'}]
+        config=settings(rows,'Продажи','0.8',{'сотрудник один':'0','сотрудник два':''})
+        self.assertEqual(effective(config,'  СОТРУДНИК   Один '),0)
+        self.assertEqual(effective(config,'Сотрудник Два'),Decimal('.8'))
+        with self.assertRaises(ValidationError):
+            settings(rows,'Политики','1',{'сотрудник один':'0.5'})
+
+
+class DirectorKpiWorkflowTests(TestCase):
+    setUp=fixtures.SharedDistributionTests.setUp
+    batch=fixtures.SharedDistributionTests.batch
+    changes=fixtures.SharedDistributionTests.changes
+    edit=fixtures.SharedDistributionTests.edit
+    def confirm_kpi(self,batch,**addition):
+        return service.update(self.admin,batch.pk,batch.revision,self.changes(batch),action='confirm_kpi',addition=addition)
+
+    def test_kpi_before_distribution_and_floor_uses_post_kpi_amount(self):
+        batch=self.batch(confirm_kpi=False)
+        self.assertEqual(batch.source['workflow']['stage'],'kpi')
+        with self.assertRaises(ValidationError):self.edit(batch,'Продажи',1)
+        batch=self.confirm_kpi(batch,kinds={'Политики':'.5','Директора':'0','Продажи':'.8'},people={'Политики':'.25'})
+        policy=next(r for r in batch.rows if r['kind']=='Политики')
+        self.assertEqual(policy['original'],'25.00')
+        self.assertEqual(policy['before_director_kpi'],'100.00')
+        self.assertEqual(minimum(policy),Decimal('22.50'))
+        self.assertEqual(next(f for f in batch.funds if f['kind']=='Директора')['amount'],'0.00')
+        self.assertEqual(batch.source['funds_by_currency']['RUB'],batch.funds)
+        batch=service.update(self.admin,batch.pk,batch.revision,self.changes(batch),action='edit_kpi')
+        batch=self.confirm_kpi(batch,kinds={'Политики':'.5'})
+        self.assertEqual(next(r for r in batch.rows if r['kind']=='Политики')['original'],'50.00')
+
+    def test_kpi_server_bounds_revision_and_permissions(self):
+        from django.core.exceptions import PermissionDenied
+        batch=self.batch(confirm_kpi=False)
+        for value in ('1.01','-1','NaN'):
+            with self.assertRaises(ValidationError):self.confirm_kpi(batch,kinds={'Политики':value})
+        with self.assertRaises(ValidationError):self.confirm_kpi(batch,people={'foreign':'0'})
+        with self.assertRaises(PermissionDenied):
+            service.update(self.finance,batch.pk,batch.revision,self.changes(batch),action='confirm_kpi',addition={})
+        self.confirm_kpi(batch)
+        with self.assertRaises(ValidationError):self.confirm_kpi(batch)
+
+    def test_personal_kpi_applies_to_both_payments_with_one_field(self):
+        self.funds=[dict(kind=k,payment=p,amount=str(amount)) for k in service.KINDS for p,amount in [('annual',100),('catchup',20)]]
+        self.rows=[dict(id=k+p,kind=k,payment=p,author=k,original=str(amount),amount=str(amount),comment='') for k in service.KINDS for p,amount in [('annual',100),('catchup',20)]]
+        batch=self.batch(period=5,confirm_kpi=False)
+        response=self.client.get(reverse('motivation_distribution_detail',args=[batch.pk]))
+        self.assertContains(response,'name="kpi_person_Политикиannual"',count=1)
+        self.assertNotContains(response,'name="kpi_person_Политикиcatchup"')
+        batch=self.confirm_kpi(batch,kinds={'Политики':'.9'},people={'Политикиannual':'.5'})
+        policies={r['payment']:r for r in batch.rows if r['kind']=='Политики'}
+        self.assertEqual(policies['annual']['original'],'50.00')
+        self.assertEqual(policies['catchup']['original'],'10.00')
+
+    def test_kpi_http_stage_and_ceo_bounded_coefficients(self):
+        from .services.closing_coefficient import confirm
+        batch=self.batch(confirm_kpi=False)
+        url=reverse('motivation_distribution_detail',args=[batch.pk])
+        response=self.client.get(url)
+        self.assertContains(response,'Подтвердить KPI и перейти к распределению')
+        self.assertNotContains(response,'data-shared-input')
+        response=self.client.post(url,{'revision':batch.revision,'action':'confirm_kpi','kpi_kind_Политики':'0.5','kpi_person_Политики':'0.2'})
+        self.assertEqual(response.status_code,302)
+        batch.refresh_from_db()
+        self.assertEqual(next(r for r in batch.rows if r['kind']=='Политики')['original'],'20.00')
+        with self.assertRaises(ValidationError):confirm(self.ceo,self.branch,2025,3,'1.01')
+        with self.assertRaises(ValidationError):confirm(self.ceo,self.branch,2025,3,'1',personal_coefficients={'Политики':{'P':'1.01'}})
+
+    def test_ceo_and_director_factors_multiply_and_export_keeps_audit(self):
+        from .services.closing_coefficient import confirm,ReportMultipliers
+        from copy import deepcopy
+        confirm(self.ceo,self.branch,2025,4,'.8')
+        raw={'Подразделение':'Closing','АвторСделки':'Policy','Год':2025,'КварталМотивации':'4 Квартал','ТипКоэф':'Политики','СуммаМотивацииUSDУчетПроцента':100}
+        amount=ReportMultipliers(mode='period-unified-v1').apply([raw])[0]['СуммаМотивацииUSDУчетПроцента']
+        self.assertEqual(amount,80)
+        self.funds=[dict(kind='Политики',payment='quarter',amount=str(amount)),dict(kind='Директора',payment='quarter',amount='0')]
+        self.rows=[dict(id='policy',kind='Политики',payment='quarter',author='Policy',original=str(amount),amount=str(amount),comment='')]
+        with patch.object(service,'read_source',return_value=(deepcopy(self.funds),deepcopy(self.rows))):
+            batch=service.create(self.admin,self.run,self.branch,4,'USD')
+        batch=self.confirm_kpi(batch,kinds={'Политики':'.5'})
+        self.assertEqual(batch.funds[0]['amount'],'40.00')
+        policy=next(r for r in batch.rows if r['kind']=='Политики')
+        self.assertEqual(minimum(policy),36)
+        batch=service.update(self.admin,batch.pk,batch.revision,self.changes(batch),action='go_policies')
+        batch=service.update(self.admin,batch.pk,batch.revision,self.changes(batch),action='complete')
+        response=self.client.get(reverse('motivation_distribution_detail',args=[batch.pk]),{'export':'xlsx'})
+        from io import BytesIO
+        from openpyxl import load_workbook
+        book=load_workbook(BytesIO(b''.join(response.streaming_content)))
+        self.assertEqual(list(book['KPI директора'].values)[1][3:6],(80,'0.5',40))
+        book.close()

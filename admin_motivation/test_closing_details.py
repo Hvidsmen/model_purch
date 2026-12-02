@@ -45,14 +45,14 @@ class DetailedCoefficientTests(TestCase):
         metrics.start();self.addCleanup(metrics.stop)
 
     def confirm(self, period=4):
-        return confirm(self.ceo,self.branch,2025,period,1,kind_coefficients={'Политики':'1.1','Продажи':'.8','Директора':'1.2'},personal_coefficients={'Политики':{'Policy':'1.3'},'Директора':{'Director':'1.5'}})
+        return confirm(self.ceo,self.branch,2025,period,1,kind_coefficients={'Политики':'0.9','Продажи':'.8','Директора':'0.8'},personal_coefficients={'Политики':{'Policy':'0.7'},'Директора':{'Director':'0.5'}})
 
     def row(self,kind='Политики',author='Policy',period='4 Квартал'):
         return dict(Подразделение='Closing',Год=2025,КварталМотивации=period,ТипКоэф=kind,АвторСделки=author,СуммаМотивацииUSD=100,СуммаМотивацииUSDУчетПроцента=50,Остаток=10,СуммаПланUSD=1000,O0=500)
 
     def test_report_precedence_kind_hint_idempotence_and_inputs(self):
         self.confirm()
-        for kind,author,expected in [('Политики','Policy',130),('Политики','Other',110),('Директора','Director',150),('Директора','Other',120),('Продажи','Sales',80),('Кураторы','Curator',100)]:
+        for kind,author,expected in [('Политики','Policy',70),('Политики','Other',90),('Директора','Director',50),('Директора','Other',80),('Продажи','Sales',80),('Кураторы','Curator',100)]:
             row=self.row(kind,author)
             reader=ReportMultipliers(mode='period-unified-v1')
             result=reader.apply([row])
@@ -61,22 +61,22 @@ class DetailedCoefficientTests(TestCase):
             self.assertEqual(result[0]['СуммаПланUSD'],1000)
             self.assertEqual(result[0]['O0'],500)
         row=self.row();row.pop('ТипКоэф')
-        self.assertEqual(ReportMultipliers(mode='period-unified-v1',kind='Политики').apply([row])[0]['СуммаМотивацииUSD'],130)
+        self.assertEqual(ReportMultipliers(mode='period-unified-v1',kind='Политики').apply([row])[0]['СуммаМотивацииUSD'],70)
 
     def test_year_annual_accrual_and_quarter_coefficients_are_independent(self):
         self.confirm()
-        confirm(self.ceo,self.branch,2025,5,2,kind_coefficients={'Политики':'3'},personal_coefficients={'Политики':{'Policy':'4'}})
+        confirm(self.ceo,self.branch,2025,5,1,kind_coefficients={'Политики':'0.3'},personal_coefficients={'Политики':{'Policy':'0.4'}})
         row=self.row();row['AnnualUSD']=25
         result=ReportMultipliers(mode='period-unified-v1').apply([row])[0]
-        self.assertEqual(result['СуммаМотивацииUSD'],130)
-        self.assertEqual(result['AnnualUSD'],100)
-        self.assertEqual(ReportMultipliers(mode='period-unified-v1').apply([self.row(period='Год')])[0]['СуммаМотивацииUSD'],400)
+        self.assertEqual(result['СуммаМотивацииUSD'],70)
+        self.assertEqual(result['AnnualUSD'],10)
+        self.assertEqual(ReportMultipliers(mode='period-unified-v1').apply([self.row(period='Год')])[0]['СуммаМотивацииUSD'],40)
 
     def test_bulk_confirmation_keeps_overrides_and_audits_them(self):
         row=self.confirm()
-        row=confirm(self.ceo,self.branch,2025,4,'1.2',revision=row.revision)
-        self.assertEqual(row.kind_coefficients['Политики'],'1.1')
-        self.assertEqual(row.history[-1]['personal_coefficients']['Политики']['Policy'],'1.3')
+        row=confirm(self.ceo,self.branch,2025,4,'0.8',revision=row.revision)
+        self.assertEqual(row.kind_coefficients['Политики'],'0.9')
+        self.assertEqual(row.history[-1]['personal_coefficients']['Политики']['Policy'],'0.7')
         with self.assertRaises(ValidationError):confirm(self.ceo,self.branch,2025,4,1,revision=1)
         with self.assertRaises(PermissionDenied):confirm(self.finance,self.branch,2025,4,1,revision=row.revision)
 
@@ -88,8 +88,8 @@ class DetailedCoefficientTests(TestCase):
         self.assertEqual(ReportMultipliers(mode='period-unified-v1').apply([self.row()])[0]['СуммаМотивацииUSD'],0)
 
     def post(self):
-        return {'year':2025,'period':4,'currency':'USD','coefficient':'1','revision':0,'sales':'.8','policies':'1.1','directors':'1.2',
-                'people-TOTAL_FORMS':'1','people-INITIAL_FORMS':'0','people-0-kind':'Политики','people-0-author':'Policy','people-0-coefficient':'1.3'}
+        return {'year':2025,'period':4,'currency':'USD','coefficient':'1','revision':0,'sales':'.8','policies':'0.9','directors':'0.8',
+                'people-TOTAL_FORMS':'1','people-INITIAL_FORMS':'0','people-0-kind':'Политики','people-0-author':'Policy','people-0-coefficient':'0.7'}
 
     def baseline(self):
         return [dict(branch='Closing',kind='Политики',author='Policy',payment='quarter',before='100')],self.run
@@ -100,11 +100,11 @@ class DetailedCoefficientTests(TestCase):
             response=self.client.get(url,{'year':2025,'period':4})
             self.assertContains(response,'Итоговый коэффициент')
             preview=self.client.post(url,dict(self.post(),action='preview'))
-            self.assertEqual(preview.json()['comparison']['after'],'130.00')
+            self.assertEqual(preview.json()['comparison']['after'],'70.00')
             self.assertFalse(PeriodMotivationCoefficient.objects.exists())
             response=self.client.post(url,dict(self.post(),action='save'))
             self.assertContains(response,'Коэффициенты сохранены')
-            self.assertEqual(PeriodMotivationCoefficient.objects.get().personal_coefficients['Политики']['Policy'],'1.3')
+            self.assertEqual(PeriodMotivationCoefficient.objects.get().personal_coefficients['Политики']['Policy'],'0.7')
             stale=self.client.post(url,dict(self.post(),action='save'))
             self.assertContains(stale,'Множитель изменился')
         self.client.force_login(self.finance)
@@ -124,7 +124,7 @@ class DetailedCoefficientTests(TestCase):
         url=reverse('motivation_closing_comparisons')
         with patch('admin_motivation.services.closing_plan_fact.load',return_value={}), patch('admin_motivation.closing_details_views.baseline',return_value=self.baseline()):
             response=self.client.get(url,{'year':2025,'period':4})
-            self.assertEqual(response.json()['rows'][str(self.branch.pk)]['after'],'130.00')
+            self.assertEqual(response.json()['rows'][str(self.branch.pk)]['after'],'70.00')
         with patch('admin_motivation.closing_details_views.baseline',side_effect=ValidationError('Нет расчёта')):
             self.assertEqual(self.client.get(url,{'year':2025,'period':4}).status_code,400)
 
@@ -158,11 +158,11 @@ class DetailedCoefficientTests(TestCase):
             response=self.client.get(url,{'year':2025,'period':4})
             self.assertEqual([card['kind'] for card in response.context['personal_cards']],['Политики','Продажи','Директора'])
             self.assertEqual(response.context['authors_by_kind']['Продажи'],['Salesperson'])
-            post=dict(self.post(),action='preview',**{'people-0-kind':'Продажи','people-0-author':'Salesperson','people-0-coefficient':'1.3'})
+            post=dict(self.post(),action='preview',**{'people-0-kind':'Продажи','people-0-author':'Salesperson','people-0-coefficient':'0.7'})
             preview=self.client.post(url,post)
             self.assertEqual(preview.status_code,200)
             sales=[row for row in preview.json()['comparison']['rows'] if row['kind']=='Продажи']
-            self.assertEqual(Decimal(sales[0]['after']),130)
+            self.assertEqual(Decimal(sales[0]['after']),70)
             self.assertEqual(Decimal(sales[1]['after']),80)
             self.assertFalse(sales[1]['can_edit_person'])
             post.update({'people-0-author':'','people-0-coefficient':''})
@@ -180,7 +180,7 @@ class DetailedCoefficientTests(TestCase):
             post=dict(self.post(),action='preview',**{'people-0-author':'','people-0-coefficient':''})
             preview=self.client.post(url,post)
             self.assertEqual(preview.status_code,200)
-            post.update({'people-0-kind':'Директора','people-0-author':'Policy','people-0-coefficient':'1.2'})
+            post.update({'people-0-kind':'Директора','people-0-author':'Policy','people-0-coefficient':'0.8'})
             self.assertEqual(self.client.post(url,post).status_code,400)
 
     def test_all_branch_baseline_uses_three_queries_and_validates_cached_run(self):
@@ -205,7 +205,7 @@ class DetailedCoefficientTests(TestCase):
         with patch('admin_motivation.services.reports_next.current_run',side_effect=lambda run:nullcontext()), patch('admin_motivation.services.reports.connect_database',return_value=(Mock(),Mock())), patch('admin_motivation.services.reports.fetch',return_value=[self.row()]), patch('admin_motivation.services.closing_coefficient.correction_mode',Mock(get=Mock(return_value='period-unified-v1'))):
             funds,rows=distribution.read_source(self.run,self.branch,4,'USD')
         by_kind={f['kind']:Decimal(f['amount']) for f in funds}
-        self.assertEqual(by_kind['Политики'],65)
+        self.assertEqual(by_kind['Политики'],35)
         self.assertEqual(by_kind['Продажи'],40)
 
     def test_dialog_allows_own_portal_frame_without_changing_other_pages(self):

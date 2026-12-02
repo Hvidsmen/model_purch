@@ -35,7 +35,7 @@ class DistributionArchiveTests(TestCase):
         self.assertEqual(old.events.get(action='delete_draft').comment,'Ошибка периода')
         from .services.manager_periods import context
         self.assertFalse(context(self.user,None,self.branch,[],2025)['manager_period_rows'][3]['locked'])
-        confirm(self.user,self.branch,2025,4,'1.2',revision=1)
+        confirm(self.user,self.branch,2025,4,'0.8',revision=1)
         new=self.new_batch();self.assertNotEqual(new.pk,old.pk)
         with self.assertRaises(ValidationError):self.new_batch()
         with self.assertRaises(ValidationError):service.update(self.user,old.pk,old.revision,{},action='reopen',comment='Повтор')

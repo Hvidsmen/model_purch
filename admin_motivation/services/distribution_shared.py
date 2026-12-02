@@ -68,6 +68,9 @@ def update(batch,user,changes,action,addition,comment):
     from .premium_distribution import cash,eligible_employees,event
     if batch.state!='draft':
         raise ValidationError('Распределение завершено. Изменения закрыты.')
+    if action in ('confirm_kpi','edit_kpi'):
+        from .distribution_kpi import update as update_kpi
+        return update_kpi(batch,user,action,addition or {},comment)
     workflow=deepcopy(batch.source['workflow']);stage=workflow['stage']
     kind=STAGES.get(stage)
     navigation={'go_sales':'sales','go_policies':'policies','go_directors':'directors'}

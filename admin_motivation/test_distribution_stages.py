@@ -39,22 +39,22 @@ class ClosingWorkflowTests(TestCase):
     def test_confirmation_required_and_only_ceo_or_admin_can_confirm(self):
         with self.assertRaises(ValidationError):distribution.create(self.admin,self.run,self.branch,4,'USD')
         with self.assertRaises(PermissionDenied):confirm(self.finance,self.branch,2025,4,1)
-        row=confirm(self.ceo,self.branch,2025,4,'1.2')
-        self.assertEqual(row.coefficient,Decimal('1.2'))
-        with self.assertRaises(ValidationError):confirm(self.ceo,self.branch,2025,4,'1.3',revision=0)
-        row=confirm(self.ceo,self.branch,2025,4,'1.3',revision=row.revision)
+        row=confirm(self.ceo,self.branch,2025,4,'0.8')
+        self.assertEqual(row.coefficient,Decimal('0.8'))
+        with self.assertRaises(ValidationError):confirm(self.ceo,self.branch,2025,4,'0.7',revision=0)
+        row=confirm(self.ceo,self.branch,2025,4,'0.7',revision=row.revision)
         self.assertEqual(len(row.history),2)
 
     def test_common_factor_applies_once_to_four_types_without_changing_real_sales(self):
-        confirm(self.ceo,self.branch,2025,4,'1.2')
+        confirm(self.ceo,self.branch,2025,4,'0.8')
         for kind in ('Политики','Продажи','Директора','Кураторы'):
             row={'Подразделение':'Closing','Год':2025,'КварталМотивации':'4 Квартал','ТипКоэф':kind,
                  'СуммаМотивацииUSD':100,'СуммаМотивацииUSDУчетПроцента':50,'Остаток':5,'O0':1000,'СуммаПланUSD':2000}
             reader=ReportMultipliers();first=reader.apply([row]);second=reader.apply(first)
             self.assertEqual(first,second)
-            self.assertEqual(first[0]['СуммаМотивацииUSD'],120)
-            self.assertEqual(first[0]['СуммаМотивацииUSDУчетПроцента'],60)
-            self.assertEqual(first[0]['Остаток'],6)
+            self.assertEqual(first[0]['СуммаМотивацииUSD'],80)
+            self.assertEqual(first[0]['СуммаМотивацииUSDУчетПроцента'],40)
+            self.assertEqual(first[0]['Остаток'],4)
             self.assertEqual(first[0]['O0'],1000)
             self.assertEqual(first[0]['СуммаПланUSD'],2000)
             self.assertEqual(row['СуммаМотивацииUSD'],100)
@@ -98,7 +98,7 @@ class ClosingWorkflowTests(TestCase):
 
     def test_ceo_confirmation_post_and_stage_ui(self):
         self.client.force_login(self.ceo)
-        response=self.client.post(reverse('motivation_distributions'),{'action':'confirm_coefficient','subdivision':self.branch.pk,'year':2025,'period':4,'coefficient':'1.1','revision':0})
+        response=self.client.post(reverse('motivation_distributions'),{'action':'confirm_coefficient','subdivision':self.branch.pk,'year':2025,'period':4,'coefficient':'0.9','revision':0})
         self.assertEqual(response.status_code,302)
         with patch.object(distribution,'read_source',return_value=(deepcopy(self.funds),deepcopy(self.rows))):batch=distribution.create(self.admin,self.run,self.branch,4,'USD')
         response=self.client.get(reverse('motivation_distribution_detail',args=[batch.pk]))
@@ -143,7 +143,7 @@ class ClosingWorkflowTests(TestCase):
         self.assertEqual(next(r for r in batch.rows if r['id']=='pol')['comment'],'Перераспределено')
 
     def test_annual_factor_is_separate_from_quarter_and_scales_accrual_once(self):
-        confirm(self.ceo,self.branch,2025,4,'1.2');confirm(self.ceo,self.branch,2025,5,'0.5')
+        confirm(self.ceo,self.branch,2025,4,'0.8');confirm(self.ceo,self.branch,2025,5,'0.5')
         rows=[{'Подразделение':'Closing','Год':2025,'КварталМотивации':'Год','СуммаМотивацииUSDУчетПроцента':100,'Остаток':20},
               {'Подразделение':'Closing','Год':2025,'Квартал':4,'AnnualAccrual':40}]
         result=ReportMultipliers().apply(rows)
@@ -154,14 +154,14 @@ class ClosingWorkflowTests(TestCase):
     def test_report_loader_applies_the_factor_before_summary_and_export_data(self):
         from unittest.mock import MagicMock
         from .services.reports import load_report
-        confirm(self.ceo,self.branch,2025,4,'1.2')
+        confirm(self.ceo,self.branch,2025,4,'0.8')
         source={'Подразделение':'Closing','АвторСделки':'Policy','Год':2025,'КварталМотивации':'4 Квартал',
                 'СуммаМотивацииUSD':100,'СуммаМотивацииUSDУчетПроцента':50,'Остаток':0}
         with patch('admin_motivation.services.reports.connect_database',return_value=(MagicMock(),MagicMock())),patch('admin_motivation.services.reports.fetch',return_value=[source]):
             result=load_report('manager-detail',{'TypeCoeff_':'Политики','Subdivision':['Closing'],'DealAuthor':[],
                 'gp_sales':[],'GPGoods':[],'Brend':[],'Years':['2025'],'Currency':'USD'},premium_period=['4'],summary_only=True)
         index=next(i for i,col in enumerate(result['period_summary']['columns']) if col['label']=='4 кв.')
-        self.assertEqual(result['period_summary']['rows'][0]['values'][index],60)
+        self.assertEqual(result['period_summary']['rows'][0]['values'][index],40)
         self.assertEqual(source['СуммаМотивацииUSDУчетПроцента'],50)
 
     def test_negative_fund_and_zero_weights_preserve_the_exact_total(self):
@@ -172,20 +172,20 @@ class ClosingWorkflowTests(TestCase):
 
     def test_curator_multiplier_uses_its_physical_branch_after_alias_normalization(self):
         branch=Subdivision.all_objects.create(subdivision_key='Closing-TT',subdivision_name='TT',subdivision_global='TT',chanel=self.branch.chanel,merged_into=self.branch)
-        confirm(self.ceo,branch,2025,4,'1.5')
+        confirm(self.ceo,branch,2025,4,'0.5')
         row={'Подразделение':'Closing','_source_subdivision':'Closing-TT','Год':2025,'КварталМотивации':'4 кв.',
              'СуммаМотивацииUSDУчетПроцента':100}
-        self.assertEqual(ReportMultipliers(physical=True).apply([row])[0]['СуммаМотивацииUSDУчетПроцента'],150)
+        self.assertEqual(ReportMultipliers(physical=True).apply([row])[0]['СуммаМотивацииUSDУчетПроцента'],50)
         self.assertEqual(ReportMultipliers().apply([row])[0]['СуммаМотивацииUSDУчетПроцента'],100)
 
     def test_existing_draft_can_explicitly_enter_the_first_stage_without_losing_history(self):
         from .services.distribution_stages import begin_legacy
         batch=self.create()
         batch.source.pop('workflow');batch.rows=deepcopy(self.rows);batch.rows[0]['amount']='80.00';batch.save()
-        with self.assertRaises(ValidationError):begin_legacy(self.ceo,batch.pk,batch.revision,2,'')
-        converted=begin_legacy(self.ceo,batch.pk,batch.revision,2,'Переход на этапы')
+        with self.assertRaises(ValidationError):begin_legacy(self.ceo,batch.pk,batch.revision,'0.5','')
+        converted=begin_legacy(self.ceo,batch.pk,batch.revision,'0.5','Переход на этапы')
         self.assertEqual(converted.source['workflow']['stage'],'sales')
-        self.assertEqual(converted.funds[0]['amount'],'200.00')
+        self.assertEqual(converted.funds[0]['amount'],'50.00')
         self.assertEqual(converted.source['before_stages']['rows'][0]['amount'],'80.00')
         self.assertEqual(converted.events.count(),2)
-        with self.assertRaises(ValidationError):begin_legacy(self.ceo,batch.pk,converted.revision,2,'Повтор')
+        with self.assertRaises(ValidationError):begin_legacy(self.ceo,batch.pk,converted.revision,'0.5','Повтор')

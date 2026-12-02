@@ -42,7 +42,7 @@ class DualCurrencyTests(TestCase):
         self.assertEqual(batch.currency,'USD')
 
     def test_dual_endpoint_populates_both_currencies_even_before_allocation(self):
-        confirm(self.ceo,self.branch,2025,4,2)
+        confirm(self.ceo,self.branch,2025,4,0.5)
         def baseline(year,period,currency):
             return [dict(branch='Closing',kind='Продажи',author='A',before='900' if currency=='RUB' else '10',payment='quarter')],self.run
         with patch('admin_motivation.closing_details_views.baseline',side_effect=baseline),patch('admin_motivation.services.closing_plan_fact.load',return_value={}):
@@ -51,8 +51,8 @@ class DualCurrencyTests(TestCase):
         row=response.json()['rows'][str(self.branch.pk)]
         self.assertEqual(Decimal(row['before_usd']),10)
         self.assertEqual(Decimal(row['before_rub']),900)
-        self.assertEqual(Decimal(row['sales_usd']),20)
-        self.assertEqual(Decimal(row['sales_rub']),1800)
+        self.assertEqual(Decimal(row['sales_usd']),5)
+        self.assertEqual(Decimal(row['sales_rub']),450)
         page=self.client.get(reverse('motivation_distributions'),{'year':2025,'period':4})
         self.assertNotContains(page,'id="closing-currency"')
         self.assertContains(page,'data-fund-value="sales_rub"')

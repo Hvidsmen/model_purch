@@ -16,7 +16,8 @@ def initialize(batch):
         for employee in employees:
             previous=next((row for row in originals if row['kind']=='Продажи' and row['payment']==fund['payment'] and row['author'].casefold()==employee.full_name.casefold()),{})
             sales.append({'id':uuid.uuid4().hex,'employee_id':employee.pk,'author':employee.full_name,'kind':'Продажи',
-                'payment':fund['payment'],'original':previous.get('original','0.00'),'amount':'0.00','weight':'0','comment':''})
+                'payment':fund['payment'],'original':previous.get('original','0.00'),'amount':'0.00','weight':'0','comment':'',
+                **{key:previous[key] for key in ('before_director_kpi','director_kpi') if key in previous}})
     batch.rows=[*sales,*[row for row in originals if row['kind']!='Продажи']]
     from .distribution_shared import enabled
     if enabled(batch.source):

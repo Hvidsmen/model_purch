@@ -1,3 +1,4 @@
+from decimal import Decimal
 from copy import deepcopy
 from unittest.mock import patch
 from django.contrib.auth.models import User, Group
@@ -36,15 +37,15 @@ class ReturnToCoefficientTests(TestCase):
         self.assertTrue(pending(record))
         with self.assertRaises(ValidationError):distribution.create(self.admin,self.run,self.branch,4,'USD')
         with self.assertRaises(ValidationError):distribution.update(self.admin,batch.pk,batch.revision,{},action='reopen',comment='attempt')
-        confirm(self.ceo,self.branch,2025,4,2,revision=record.revision)
-        fresh_funds=[dict(r,amount=str(distribution.cash(r['amount'])*2)) for r in self.funds]
-        fresh_rows=[dict(r,original=str(distribution.cash(r['original'])*2),amount=str(distribution.cash(r['amount'])*2)) for r in self.rows]
+        confirm(self.ceo,self.branch,2025,4,0.5,revision=record.revision)
+        fresh_funds=[dict(r,amount=str(distribution.cash(r['amount'])*Decimal('.5'))) for r in self.funds]
+        fresh_rows=[dict(r,original=str(distribution.cash(r['original'])*Decimal('.5')),amount=str(distribution.cash(r['amount'])*Decimal('.5'))) for r in self.rows]
         with patch.object(distribution,'read_source',return_value=(fresh_funds,fresh_rows)):
             fresh=distribution.create(self.admin,self.run,self.branch,4,'USD')
         self.assertNotEqual(fresh.pk,batch.pk)
         self.assertEqual(fresh.source['workflow']['stage'],'sales')
         self.assertTrue(all(r['amount']=='0.00' and r['weight']=='0' for r in fresh.rows if r['kind']=='Продажи'))
-        self.assertEqual(fresh.rows[-1]['amount'],'100.00')
+        self.assertEqual(Decimal(fresh.rows[-1]['amount']),Decimal('25.00'))
         self.assertEqual(fresh.source['previous_distribution']['rows'],old)
         self.assertEqual(PremiumDistribution.objects.filter(state='completed').count(),0)
         response=self.client.get(reverse('motivation_distribution_detail',args=[fresh.pk]))
