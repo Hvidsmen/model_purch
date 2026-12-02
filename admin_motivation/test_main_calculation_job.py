@@ -82,7 +82,7 @@ class MainJobTests(TestCase):
             service.save(form,self.user)
         self.assertEqual(sync.call_args.args[0].variant,'all_2026')
         self.assertFalse(MainJobForm({**data,'source_job':self.moscow.pk},instance=self.job).is_valid())
-        self.assertFalse(MainJobForm({**data,'threshold_percent':'100'},instance=self.job).is_valid())
+        self.assertNotIn('threshold_percent',MainJobForm(instance=self.job).fields)
 
     def test_no_settings_write_or_launch_for_non_admin(self):
         self.client.force_login(User.objects.create_user(username='ordinary'))
@@ -113,7 +113,7 @@ class MainJobTests(TestCase):
             response=self.client.post(url,{'action':'run_main_job'})
         self.assertEqual(response.status_code,302)
         self.job.refresh_from_db()
-        self.assertEqual(self.job.last_run.threshold_percent,2)
+        self.assertEqual(self.job.last_run.threshold_percent,0)
         self.assertEqual(self.job.last_run.source_job_id,self.source.pk)
         self.moscow.refresh_from_db();self.assertEqual(self.moscow.plan_version,'Moscow')
 

@@ -33,6 +33,7 @@ def save(form,user):
     """Install the existing full-year source before enabling the snapshot schedule."""
     job=form.save(commit=False)
     job.owner=user
+    job.threshold_percent=0
     validate(job)
     from . import calculation_jobs
     calculation_jobs.sync_job(job.source_job)

@@ -57,7 +57,18 @@ IF EXISTS(
 """
 
 
-def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=False,planning_groups=False,group_table='#share_group_rules',preserve_main_scope=False):
+ORIGINAL_AUTHORS_SQL=r"""
+-- Preserve every original author and additive value, including returns and NULL authors.
+SELECT m.*,CAST(1 AS bigint) AS ShareRank INTO #share_map FROM #share_author_map m WHERE 1=0;
+SELECT s.*,s.[Даичи_АвторСделкиНаименование] AS ShareOriginalAuthor,
+ ROW_NUMBER() OVER(ORDER BY (SELECT NULL)) AS ShareSourceRow,
+ sub.SubdivisionName AS ShareSourceBranch,CAST(1 AS decimal(38,24)) AS ShareWeight
+INTO #share_transformed FROM #portal_motivation_sales s
+JOIN dbo.Subdivisions sub ON sub.SubdivisionKey=s.Subdivision;
+"""
+
+
+def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=False,original_authors=False,planning_groups=False,group_table='#share_group_rules',preserve_main_scope=False):
     from .version_thresholds import unpatch
     definition=unpatch(definition) if definition else definition
     from .main_formula_scope import shareholder_source
@@ -95,7 +106,7 @@ def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=Fa
     fact=re.search(r';\s*WITH\s+fact\s+AS\s*\(',mask_sql(source),re.I)
     if not fact:raise ValidationError('Не найдена граница применения коэффициентов.')
     tail=source[fact.start():].replace(WORKING_TABLE,'#share_transformed')
-    source=source[:fact.start()]+ALLOCATION_SQL+tail
+    source=source[:fact.start()]+(ORIGINAL_AUTHORS_SQL if original_authors else ALLOCATION_SQL)+tail
     source=source.replace("N'motivation.sp_CalcBySub'","N'Shareholder:"+str(run_id)+"'")
     if re.search(r'\b(?:CREATE|ALTER)\s+PROC',mask_sql(source),re.I):raise ValidationError('Пакет не должен изменять процедуру.')
     prefix='''SET NOCOUNT ON; SET XACT_ABORT ON;
@@ -116,7 +127,7 @@ SELECT * INTO #share_subdivisions FROM dbo.Subdivisions WHERE SubdivisionName IN
                 source=source.replace(relation+'\n-- __PORTAL_GROUP_MIN_SOURCE_END__',rates+'\n-- __PORTAL_GROUP_MIN_SOURCE_END__')
     if regional_policy:
         from .shareholder_regions import patch,BRANCH_SQL
-        source=patch(source)
+        source=patch(source,original_authors=original_authors)
         prefix=prefix.replace("N'Д-Москва',N'ТЕРМОТРЕЙД'",BRANCH_SQL)
     if planning_groups:
         from .group_rule_performance import materialize
