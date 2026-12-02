@@ -36,7 +36,14 @@ def menu(context):
     if role in ('Администратор','Генеральный директор','Директор','Финансист'):payments.append(link('Распределение премий','motivation_distributions',route in ('motivation_distributions','motivation_distribution_detail')))
     group('payments','Проверка и выплаты',payments,any(i['active'] for i in payments))
     shareholder=route in ('motivation_shareholder_report','motivation_shareholder_status')
-    reports=[link('Основные · 2026 / 2027','motivation_reports',route in ('motivation_reports','motivation_reports_next','motivation_main_plan_report') or shareholder)]
+    report_route=route in ('motivation_reports','motivation_reports_next')
+    report_year=getattr(request,'GET',{}).get('year','2026')
+    reports=[]
+    if admin or role!='Моделятор':
+        item=link('2026','motivation_reports',shareholder or report_route and report_year=='2026')
+        item['url']+='?year=2026';reports.append(item)
+    item=link('2027','motivation_reports',route=='motivation_main_plan_report' or report_route and report_year=='2027')
+    item['url']+='?year=2027';reports.append(item)
     from .shareholder_access import can_view
     moscow=[]
     can_moscow=not personal
@@ -55,7 +62,7 @@ def menu(context):
             children=[link('Все отчёты','motivation_moscow_reports',route=='motivation_moscow_reports')]
             children.extend(dict(label=title[0],url=reverse('motivation_report_next',args=[kind]),
                 active=route=='motivation_report_next' and current_kind==kind) for kind,title in available(request.user).items())
-        moscow.append(link('Отчёты','motivation_moscow_reports',report_active,children=children))
+        reports.append(link('Д-Москва 2026','motivation_moscow_reports',report_active,children=children))
     group('moscow_2026','Д-Москва 2026',moscow,any(i['active'] for i in moscow))
     group('reports','Отчёты',reports,any(i['active'] for i in reports))
     return groups

@@ -27,7 +27,7 @@ class SidebarMenuTests(SimpleTestCase):
         ctx=context(role='Политик');ctx.update(portal_reports_only=True,portal_can_administer_motivation=False,portal_can_review_motivation=False,portal_can_view_motivation_settings=False)
         groups=menu(ctx)
         self.assertEqual([g['key'] for g in groups],['reports'])
-        self.assertEqual([i['label'] for i in groups[0]['items']],['Основные · 2026 / 2027'])
+        self.assertEqual([i['label'] for i in groups[0]['items']],['2026','2027'])
 
     @patch('admin_motivation.services.shareholder_access.can_view',return_value=False)
     def test_finance_and_view_only_keep_existing_visibility(self,allowed):
@@ -53,12 +53,13 @@ class SidebarMenuTests(SimpleTestCase):
         ctx['request'].user=SimpleNamespace(is_authenticated=True)
         ctx['request'].resolver_match.kwargs={'kind':'team'}
         groups=menu(ctx)
-        moscow=next(g for g in groups if g['key']=='moscow_2026')
-        reports=next(i for i in moscow['items'] if i['label']=='Отчёты')
-        self.assertTrue(moscow['active']);self.assertTrue(reports['active'])
+        group=next(g for g in groups if g['key']=='reports')
+        self.assertEqual([i['label'] for i in group['items']],['2026','2027','Д-Москва 2026'])
+        reports=next(i for i in group['items'] if i['label']=='Д-Москва 2026')
+        self.assertTrue(group['active']);self.assertTrue(reports['active'])
         self.assertEqual([i['label'] for i in reports['children']],['Все отчёты','Премии команды','Детальный расчёт'])
         self.assertEqual([i['label'] for i in reports['children'] if i['active']],['Премии команды'])
-        self.assertFalse(next(g for g in groups if g['key']=='reports')['active'])
+        self.assertFalse(next(g for g in groups if g['key']=='moscow_2026')['active'])
         with patch('admin_motivation.templatetags.motivation_navigation.navigation_subdivisions',return_value=[]):
             html=render_to_string('admin_motivation/_sidebar_menu.html',ctx)
         self.assertIn('motivation-menu-subgroup" open',html)
@@ -66,3 +67,14 @@ class SidebarMenuTests(SimpleTestCase):
         self.assertNotIn('Моя премия</a>',html)
         # Only root groups participate in the exclusive accordion.
         self.assertNotIn('motivation-menu-subgroup" name=',html)
+
+
+    def test_year_links_have_explicit_year_and_correct_active_item(self):
+        for route,year in [('motivation_reports','2026'),('motivation_reports','2027'),('motivation_shareholder_report','2026'),('motivation_main_plan_report','2027')]:
+            ctx=context(route)
+            ctx['request'].GET={'year':year}
+            reports=next(g for g in menu(ctx) if g['key']=='reports')
+            self.assertEqual([i['label'] for i in reports['items']],['2026','2027','Д-Москва 2026'])
+            self.assertEqual([i['label'] for i in reports['items'] if i['active']],[year])
+            self.assertTrue(reports['items'][0]['url'].endswith('?year=2026'))
+            self.assertTrue(reports['items'][1]['url'].endswith('?year=2027'))
