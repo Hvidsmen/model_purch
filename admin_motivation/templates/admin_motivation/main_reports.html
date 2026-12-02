@@ -1,9 +1,8 @@
 {% extends 'admin_motivation/base.html' %}{% load static %}{% block content %}
 <link rel="stylesheet" href="{% static 'admin_motivation/reports_next.css' %}">
-<section class="content nr-page"><h1>Отчёты основного расчёта · {{ year }}</h1>
-
-<p>{% if year == 2026 %}Фактические начисления из сохранённого среза. Для Д-Москвы выплата за 2026 год производится по отдельному расчёту «Д-Москва 2026».{% else %}Плановая премия при выполнении плана на 100%. Фактических выплат за 2027 год здесь пока нет.{% endif %}</p>
-{% if run %}<p class="nr-muted">Последний сохранённый расчёт: {% if year == 2026 %}{{ run.name }} · срез {{ run.as_of|date:'d.m.Y' }}{% else %}{{ run.plan.title }} · {{ run.version.title }}{% endif %} · {{ run.created_at|date:'d.m.Y H:i' }}</p>{% endif %}
-<div class="nr-report-catalog">{% for card in cards %}<a class="nr-report-card" href="{{ card.url }}"><strong>{{ card.title }}</strong><span>Открыть отчёт →</span></a>{% empty %}<p>Сохранённых результатов пока нет.{% if can_calculate %} <a href="{% url 'motivation_main_calculations' %}?year={{ year }}">Открыть расчёт →</a>{% endif %}</p>{% endfor %}</div>
-<p><a href="{% url 'motivation_moscow_reports' %}">Д-Москва 2026 — отчёты по особым правилам →</a></p>
+<link rel="stylesheet" href="{% static 'admin_motivation/report_catalog.css' %}?v=1">
+<section class="content nr-page main-report-catalog"><h1>Отчёты основного расчёта · {{ year }}</h1>
+<div class="nr-report-catalog">{% for card in cards %}<a class="nr-report-card" href="{{ card.url }}">
+{% with illustration='admin_motivation/report-illustrations/'|add:card.key|add:'.svg' %}<span class="report-card-visual" aria-hidden="true"><img src="{% static illustration %}" alt="" width="160" height="100"></span>{% endwith %}
+<strong>{{ card.title }}</strong><span>Открыть отчёт →</span></a>{% empty %}<p>Сохранённых результатов пока нет.{% if can_calculate %} <a href="{% url 'motivation_main_calculations' %}?year={{ year }}">Открыть расчёт →</a>{% endif %}</p>{% endfor %}</div>
 </section>{% endblock %}
