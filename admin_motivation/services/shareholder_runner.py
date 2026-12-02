@@ -35,8 +35,8 @@ def create(configuration,user):
     from .planning_group_rules import frozen
     from .fao_review import vector
     return ShareholderCalculation.objects.create(name=configuration['name'],as_of=configuration['as_of'],scenario=configuration['scenario'],
-        quarters=sorted(int(v) for v in configuration['quarters']),threshold_percent=configuration['threshold_percent'],source_job=job,created_by=user,
-        configuration={**parameters,'fao_reviews':vector(job.fact_year),'payout_threshold_timeline':timeline(),'rule':RULE,'source_job_key':str(job.key),
+        quarters=sorted(int(v) for v in configuration['quarters']),threshold_percent=0,source_job=job,created_by=user,
+        configuration={**parameters,'author_allocation':'original-v1','fao_reviews':vector(job.fact_year),'payout_threshold_timeline':timeline(),'rule':RULE,'source_job_key':str(job.key),
             'regional_rule':regions.RULE,'regional_rates':regions.approved_rates(),'planning_group_rules':frozen(),
             'forecast_usd_rub':str(configuration['forecast_usd_rub']) if configuration.get('forecast_usd_rub') is not None else None})
 
@@ -93,6 +93,9 @@ def prepare_mapping(cursor,run):
     cursor.execute('''SELECT COUNT(*) FROM (SELECT SubdivisionKey FROM dbo.Subdivisions
  WHERE SubdivisionKey IN(SELECT SubdivisionKey FROM dbo.Subdivisions WHERE SubdivisionName IN('''+scope+''')) GROUP BY SubdivisionKey HAVING COUNT(*)>1) duplicates''')
     if cursor.fetchone()[0]:raise ValidationError('В справочнике повторяются ключи подразделений расчёта.')
+    if run.configuration.get('author_allocation')=='original-v1':
+        cursor.execute('CREATE TABLE #share_author_map(SourceBranch nvarchar(255) COLLATE DATABASE_DEFAULT,OriginalAuthor nvarchar(255) COLLATE DATABASE_DEFAULT,AssignedAuthor nvarchar(255) COLLATE DATABASE_DEFAULT,Weight_ decimal(38,24));')
+        return []
     cursor.execute('''SELECT sub.SubdivisionName,COALESCE(LTRIM(RTRIM(s.[Даичи_АвторСделкиНаименование])),N''),
  SUM(CASE WHEN '''+quarter_condition+'''DATEPART(QUARTER,s.ClosedDealDate) IN ('''+quarters+''') THEN s.Price-s.AmountUSDIt_ITW+s.BallsOuterUSD ELSE 0 END)
  FROM motivation.PortalPreparedSales s JOIN dbo.Subdivisions sub ON sub.SubdivisionKey=s.Subdivision
@@ -132,7 +135,7 @@ def execute(run,connector=None):
             regions.install_rates(cursor,run,definitions['combined'])
         from .planning_group_rules import install as install_group_rules
         install_group_rules(cursor,run.configuration.get('planning_group_rules',[]))
-        progress(run,'Определение долей авторов по исходным подразделениям')
+        progress(run,'Проверка исходных авторов' if run.configuration.get('author_allocation')=='original-v1' else 'Определение долей авторов по исходным подразделениям')
         weights=prepare_mapping(cursor,run)
         cursor.execute('''CREATE TABLE #share_parameters(FactYear int,PlanVersion nvarchar(500),QuarterShare decimal(9,8),YearShare decimal(9,8),PayoutThreshold decimal(9,8),Cutoff date);''')
         config=run.configuration
@@ -140,18 +143,18 @@ def execute(run,connector=None):
         prepare_shareholder(cursor,config.get('payout_threshold_timeline',[]))
         cursor.execute('INSERT INTO #share_parameters VALUES (?,?,?,?,?,?)',2026,config['plan_version'],str(Decimal(config['quarter_share'])/100),str(Decimal(config['year_share'])/100),config['payout_threshold'],run.as_of+timedelta(days=1))
         metadata={'manager_correction_mode':'legacy' if any('#portal_manager_correction' in str(v).casefold() for v in definitions.values()) else 'period-unified-v1','rule':config.get('rule','shareholder-asof-2026-v1'),'prepared_run':str(ready[0]),'prepared_at':str(ready[1]),'prepared_rows':ready[2],
-                  'procedure_hashes':{},'counts':{},'redistribution':'separate-original-subdivision-before-coefficients',
+                  'procedure_hashes':{},'counts':{},'redistribution':'none-original-authors-v1' if config.get('author_allocation')=='original-v1' else 'separate-original-subdivision-before-coefficients',
                   'turnover_basis':'Price - AmountUSDIt_ITW + BallsOuterUSD; signed; selected quarters through as_of',
                   'closed_deals_version':'closed-deals-v1',
                   'quarter_rule':('Q1 always paid; Q2 eligibility Q1+Q2; Q3 Q3; Q4 and year Q1–Q4; annual contributions Q1–Q4; year-end catch-up' if enabled(run) else 'I–III separate if selected; IV and annual Moscow+TT combined')}
         if regions.enabled(run):
-            metadata.update(regional_rule=regions.RULE,regional_gate_version=regions.GATE_VERSION,branches=list(regions.BRANCHES),regional_plan_basis='all 2026 through cutoff, after reassignment; per subdivision',regional_rate_source='approved portal versions frozen at creation')
+            metadata.update(regional_rule=regions.RULE,regional_gate_version=regions.GATE_VERSION,branches=list(regions.BRANCHES),regional_plan_basis='positive named original-author turnover through cutoff; per subdivision' if config.get('author_allocation')=='original-v1' else 'all 2026 through cutoff, after reassignment; per subdivision',regional_rate_source='approved portal versions frozen at creation')
         from .plan_premium_forecast import HISTORY_SQL,VERSION as FORECAST_VERSION,plan_sql
         progress(run,'Сохранение статистики ступеней скидки за 2025 год для прогноза')
         save_query(run,cursor,'combined','forecast_history',HISTORY_SQL)
         metadata['plan_forecast_version']=FORECAST_VERSION
         for mode,definition in definitions.items():
-            batch=private_sql(definition,mode,run.pk,original_rules=enabled(run),regional_policy=regions.enabled(run),planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules',[])))
+            batch=private_sql(definition,mode,run.pk,original_rules=enabled(run),regional_policy=regions.enabled(run),original_authors=config.get('author_allocation')=='original-v1',planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules',[])))
             from .version_thresholds import patch as patch_thresholds,TABLE as THRESHOLD_TABLE
             if config.get('payout_threshold_timeline'):batch=patch_thresholds(batch,table='#share_payout_thresholds',required=True)
             batch=batch.replace(THRESHOLD_TABLE,'#share_payout_thresholds')
@@ -162,7 +165,7 @@ def execute(run,connector=None):
             for name in temporary_tables(batch):
                 if name in ('#share_parameters','#share_author_map','#share_payout_thresholds'):continue
                 cursor.execute("IF OBJECT_ID('tempdb.."+name+"') IS NOT NULL DROP TABLE "+name)
-            progress(run,'Перераспределение и пересчёт премий · '+('Москва + ТТ' if mode=='combined' else 'Москва и ТТ раздельно'))
+            progress(run,('Расчёт по исходным авторам · ' if config.get('author_allocation')=='original-v1' else 'Перераспределение и пересчёт премий · ')+('Москва + ТТ' if mode=='combined' else 'Москва и ТТ раздельно'))
             cursor.execute(batch)
             prepared=None
             while True:

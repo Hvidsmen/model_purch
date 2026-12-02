@@ -196,7 +196,7 @@ def _query_branch_end(code, start):
     return len(code)
 
 
-def patch(source):
+def patch(source,*,original_authors=False):
     """Applied only to a new shareholder batch; Moscow's native expressions stay."""
     mask=mask_sql(source)
     fact=re.search(r';\s*WITH\s+fact\s+AS\s*\(',mask,re.I)
@@ -273,7 +273,14 @@ IF EXISTS(SELECT 1 FROM #share_transformed s JOIN dbo.Subdivisions b ON b.Subdiv
     if optimized_keys:
         validation=validation.replace("CASE WHEN p.PlanningGroupSalesErp IN(N'1. RAC',N'2. VRF',N'3. PROF') THEN p.GroupERP ELSE N'*' END",'DataWH.motivation.fn_CoeffGroupERP(p.PlanningGroupSalesErp,p.GroupERP)')
         validation=validation.replace("CASE WHEN p.GroupERP IN(N'Бытовые кондиционеры',N'Полупромышленные кондиционеры',N'Системы мульти-сплит',N'Системы VRF') THEN p.BrandName ELSE N'' END",'DataWH.motivation.fn_CoeffBrand(p.GroupERP,p.BrandName)')
-    source=source[:at]+WEIGHTS_SQL+validation+source[at:]
+    weights_sql=WEIGHTS_SQL
+    if original_authors:
+        # Only the plan-share basis excludes non-positive/unknown authors.
+        # Actual transactions stay untouched in #share_transformed.
+        start=weights_sql.index('IF EXISTS(SELECT 1 FROM #share_region_turnover WHERE Turnover_<=0')
+        end=weights_sql.index('SELECT *,CAST(',start)
+        weights_sql=weights_sql[:start]+"DELETE FROM #share_region_turnover WHERE Turnover_<=0 OR NULLIF(Author_,N'') IS NULL;\n"+weights_sql[end:]
+    source=source[:at]+weights_sql+validation+source[at:]
     # Split after #plan is built, before either public-style temporary output.
     point=re.search(r"IF\s+OBJECT_ID\(N?'tempdb\.\.#share_plan_fact'\)",source,re.I)
     if not point:raise ValidationError('Не найдена граница сохранения план-факта.')

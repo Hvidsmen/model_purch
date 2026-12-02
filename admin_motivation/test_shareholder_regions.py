@@ -10,7 +10,7 @@ from .services import shareholder_regions as regions,shareholder_runner as runne
 from .services.shareholder_sql import private_sql,temporary_tables
 from . import test_shareholder_original_rules as original_tests
 from . import test_shareholders as fixtures
-from .models import GlobalCoeffVersion,Subdivision,SubdivisionCoeff,Goods,TypeCoeff,SegmentCoeff,VariationCalculate,ShareholderSnapshot,Chanel
+from .models import GlobalCoeffVersion,Subdivision,SubdivisionCoeff,GlobalCoeff,Goods,TypeCoeff,SegmentCoeff,VariationCalculate,ShareholderSnapshot,Chanel
 
 
 class RegionalSQLTests(TestCase):
@@ -253,6 +253,7 @@ class RegionalRatesTests(TestCase):
             sub=Subdivision.all_objects.create(subdivision_key=name,subdivision_name=name,subdivision_global=name,chanel=channel)
             for i in range(5):
                 segment,_=SegmentCoeff.objects.get_or_create(segment_name='K'+str(i))
+                GlobalCoeff.objects.get_or_create(version=version,goods=goods,type_coeff=kind,segment=segment,defaults={'motivation_coeff':.001*(i+1),'manager_coeff':1,'variation_calculate':formula})
                 SubdivisionCoeff.objects.create(version=version,subdivision=sub,goods=goods,type_coeff=kind,segment=segment,motivation_coeff=.001*(i+1),manager_coeff=1,variation_calculate=formula)
         from django.db import models
         models.QuerySet.update(GlobalCoeffVersion.objects.filter(pk=version.pk),status='approved')
