@@ -144,3 +144,32 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 в `run-<идентификатор>.json`; новый `run.json` получает новое имя базы и идентификатор.
 Последующие продолжения этой попытки используют тот же workspace без повторного
 `-RetryDatabase`. Проверенный запуск перенаправлять нельзя.
+
+## Ошибка 5074/4922 при изменении duty_rate
+
+Если миграция 0025 остановилась на `goods_group_duty_range` или
+`pggoods_duty_rate_range`, обновите код портала. Для SQL Server эта миграция
+снимает соответствующий именованный CHECK перед изменением типа и восстанавливает
+его после ALTER COLUMN. Копии состояния миграций не содержат этого CHECK только
+на время ALTER, исходные состояния и обычный путь SQLite сохраняются.
+
+Продолжите с имеющихся снимков в **новую пустую тестовую базу**. Существующее
+частично подготовленное назначение не удаляется. Повторное копирование рабочей
+SQLite не нужно; режим Resume проверит снимки и повторит выгрузку:
+
+```powershell
+Set-Location 'D:\model_purch'
+$retryDatabase = 'Portal_Test_dutyfix' + (Get-Date -Format 'yyyyMMddHHmmss')
+powershell.exe -NoProfile -ExecutionPolicy Bypass `
+    -File '.\scripts\sqlserver_trial.ps1' `
+    -Mode Resume `
+    -RetryDatabase $retryDatabase `
+    -TrustServerCertificate `
+    -Launch
+```
+
+По умолчанию Resume выбирает последнюю папку с run.json. Для другой попытки
+укажите `-Workspace 'D:\model_purch\.local\sqlserver-trial\<папка запуска>'`.
+Не используйте --fake и не удаляйте CHECK вручную: исправленная миграция сохраняет
+ограничения. Это исправление переноса портала в SQL Server, а не исправление
+внешней процедуры ModelPurch.dbo.sp_CreateTableModel.

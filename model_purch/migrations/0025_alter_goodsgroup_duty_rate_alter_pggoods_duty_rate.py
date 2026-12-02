@@ -3,6 +3,7 @@
 import django.core.validators
 from decimal import Decimal
 from django.db import migrations, models
+from portal.sqlserver_trial_migrations import AlterDutyRate
 
 
 class Migration(migrations.Migration):
@@ -12,12 +13,12 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AlterField(
+        AlterDutyRate(
             model_name='goodsgroup',
             name='duty_rate',
             field=models.FloatField(default=0, validators=[django.core.validators.MinValueValidator(Decimal('0')), django.core.validators.MaxValueValidator(Decimal('100'))], verbose_name='Пошлина, %'),
         ),
-        migrations.AlterField(
+        AlterDutyRate(
             model_name='pggoods',
             name='duty_rate',
             field=models.FloatField(default=0, validators=[django.core.validators.MinValueValidator(Decimal('0')), django.core.validators.MaxValueValidator(Decimal('100'))], verbose_name='Пошлина, %'),
