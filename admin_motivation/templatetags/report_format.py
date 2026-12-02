@@ -46,7 +46,10 @@ def report_kind_order(rows):
 @register.filter
 def shareholder_period_label(value):
     from ..services.reports_next import period_code
-    return '1 кв. (100% выплата)' if period_code(str(value or ''))=='1' else value
+    code=period_code(str(value or ''))
+    if code=='1':return '1 кв. (100% выплата)'
+    if code=='4':return '4 квартал(1-4 кв)'
+    return value
 
 
 @register.filter
