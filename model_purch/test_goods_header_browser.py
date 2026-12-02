@@ -11,6 +11,7 @@ class GoodsHeaderBrowserTests(SimpleTestCase):
         from playwright.sync_api import sync_playwright, expect
         template = (Path(__file__).parent / 'templates/model_purch/pggoods_list.html').read_text()
         css = template.split('<style>', 2)[2].split('</style>', 1)[0]
+        css += (Path(__file__).parent / 'static/model_purch/workspace.css').read_text()
         script = (Path(__file__).parent / 'static/model_purch/goods_table_header.js').read_text()
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') or None, headless=True)
@@ -33,6 +34,11 @@ class GoodsHeaderBrowserTests(SimpleTestCase):
                 fixed = page.locator('.goods-fixed-heading th').nth(1).bounding_box()
                 self.assertAlmostEqual(source['x'], fixed['x'], delta=1)
                 self.assertAlmostEqual(page.locator('.goods-fixed-heading').bounding_box()['y'], 0, delta=1)
+                page.evaluate("const panel=document.createElement('section');panel.className='workspace-panel';panel.style.cssText='position:sticky;top:0;height:65px;padding:0;margin:0';document.body.prepend(panel)")
+                page.wait_for_timeout(100)
+                self.assertAlmostEqual(page.locator('.goods-fixed-heading').bounding_box()['y'],page.locator('.workspace-panel').evaluate('el=>el.getBoundingClientRect().bottom'),delta=1)
+                page.set_viewport_size({'width':600,'height':650})
+                self.assertTrue(page.locator('.goods-table-scroll').evaluate('el=>el.scrollHeight===el.clientHeight'))
                 page.evaluate('window.scrollTo(0,document.body.scrollHeight)')
                 expect(page.locator('.goods-fixed-heading')).to_be_hidden()
             finally:
