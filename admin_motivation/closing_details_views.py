@@ -60,9 +60,20 @@ def baseline(year, period, currency):
     from .services.execution_tracking import latest_for_report
     variant = 'main' if enabled() or period in (4,5) else 'all_2026'
     execution = latest_for_report(latest_calculation(variant), variant=variant, persist=False)
-    if not execution or execution.state != 'completed' or execution.parameters.get('fact_year') != year:
+    rows=details.source_rows(execution, period, currency) if execution and execution.state=='completed' and execution.parameters.get('fact_year')==year else []
+    if year==2026:
+        rows=[row for row in rows if row['branch']=='Д-Москва' and period in (4,5)]
+        from .models import ShareholderCalculation
+        from .services.distribution_sources import main_baseline,main_execution
+        run=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=year).order_by('-created_at','-pk').first()
+        if run:
+            rows.extend(main_baseline(run,period,currency))
+            legacy=execution if execution and execution.parameters.get('fact_year')==year and period in (4,5) else None
+            execution=main_execution(run)
+            execution.legacy_execution=legacy
+    if not execution or execution.state!='completed' or execution.parameters.get('fact_year')!=year:
         raise ValidationError('Нет завершённого расчёта за выбранный год. Сначала запустите расчёт.')
-    return details.source_rows(execution, period, currency), execution
+    return rows,execution
 
 
 def settings(form, people):

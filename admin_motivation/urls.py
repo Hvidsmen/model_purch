@@ -6,6 +6,7 @@ from django.urls import include, path
 from . import version_threshold_views
 from . import report_navigation_views,coefficient_iteration_views,coefficient_iteration_run_views
 
+from . import structure_views
 from . import shareholder_views
 
 from . import global_from_branches_views
@@ -17,6 +18,9 @@ from . import staff_plan_views
 from . import employee_import_views
 
 urlpatterns = [
+    path('main-calculations/',structure_views.calculations,name='motivation_main_calculations'),
+    path('reports/moscow-2026/',structure_views.moscow_reports,name='motivation_moscow_reports'),
+    path('reports/main-plan-2027/<int:pk>/',structure_views.plan_report,name='motivation_main_plan_report'),
     path('versions/payout-threshold/',version_threshold_views.save,name='motivation_version_payout_threshold'),
     path('staff-plan-2027/',staff_plan_views.page,name='motivation_staff_plan'),
     path('staff-plan-2027/<int:pk>/',staff_plan_views.page,name='motivation_staff_plan_result'),
@@ -79,7 +83,7 @@ urlpatterns = [
     path("coefficients/template/<int:subdivision>/", views.download_coefficient_template, name="motivation_subdivision_template"),
     path("copy_group/", director_views.coefficient_group_copy, name="motivation_copy_group"),
     path("directors/", director_views.director_directory, name="motivation_director_directory"),
-    path("reports/", reports_next_views.index, name="motivation_reports"),
+    path("reports/", structure_views.reports, name="motivation_reports"),
     path("reports/plan-summary/", report_navigation_views.legacy_report, {'kind': 'plan-summary'}, name="motivation_plan_summary"),
     path("reports/<str:kind>/", report_navigation_views.legacy_report, name="motivation_report"),
     path("director_coefficients/global", director_views.director_coefficients, name="motivation_directors_global"),

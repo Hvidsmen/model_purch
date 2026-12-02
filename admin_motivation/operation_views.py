@@ -33,7 +33,7 @@ class PreparationScheduleForm(forms.Form):
 
 class JobForm(forms.ModelForm):
     mode = forms.ChoiceField(label='Расписание',choices=[('manual','Только вручную'),('daily','После успешной ежедневной подготовки'),('once','Однократно')])
-    variant = forms.ChoiceField(label='Вариант расчёта', choices=[('main', 'Основной · IV квартал'), ('all_2026', 'Все кварталы 2026')], required=False, initial='main')
+    variant = forms.ChoiceField(label='Вариант расчёта', choices=[('main', 'Д-Москва 2026 · IV квартал и год'), ('all_2026', 'Все кварталы 2026')], required=False, initial='main')
 
     def clean_payout_threshold(self):
         return self.instance.payout_threshold if self.instance.pk else Decimal('0.8')
@@ -59,7 +59,7 @@ class JobForm(forms.ModelForm):
         self.fields['payout_threshold'].widget=forms.HiddenInput()
         self.fields['payout_threshold'].required=False
         if main_only:
-            self.fields['variant'].choices = [('main', 'Основной · IV квартал')]
+            self.fields['variant'].choices = [('main', 'Д-Москва 2026 · IV квартал и год')]
             self.fields['variant'].initial = 'main'
         if versions is None:
             versions = loaded_plan_versions()
@@ -84,6 +84,8 @@ class JobForm(forms.ModelForm):
             self.add_error('run_at', 'Однократный запуск должен быть в будущем.')
         if values.get('quarter_share') is not None and values.get('year_share') is not None and values['quarter_share'] + values['year_share'] != 100:
             self.add_error(None, 'Квартальная и годовая доли должны в сумме составлять 100%.')
+        if values.get('variant') == 'main' and values.get('fact_year') != 2026:
+            self.add_error('fact_year','Расчёт Д-Москва доступен только за 2026 год.')
         if values.get('variant') == 'all_2026' and values.get('fact_year') != 2026:
             self.add_error('fact_year', 'Дополнительный вариант рассчитывается только за 2026 год.')
         return values

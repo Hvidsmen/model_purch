@@ -199,6 +199,10 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
                     'possible':item.get('possible_values',[None]*len(summary['columns']))[index],
                     'annual_accrual':annual[(item['subdivision'],item['author'],code)] if code in '1234' else None,
                     'detail_url':reverse('motivation_shareholder_report',args=[run.pk,'detail'])+'?'+target.urlencode()})
+    from .distribution_reporting import apply as apply_distribution
+    from .distribution_sources import main_execution
+    for kind in kinds:
+        apply_distribution(rows,main_execution(run),kind,{'Currency':currency,'Subdivision':query.getlist('subdivision'),'DealAuthor':query.getlist('author')},periods,product_filtered=any(query.getlist(f) for f in ('planning','goods','brand')),shareholder_run=run)
     from .plan_premium_forecast import load as load_forecast,VERSION as FORECAST_VERSION
     forecast_rows=load_forecast(run,query,periods,kinds,audit=forecast_audit) if include_forecast else []
     return {'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('plan_forecast_version')==FORECAST_VERSION,

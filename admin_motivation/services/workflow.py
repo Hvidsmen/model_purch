@@ -48,7 +48,7 @@ def context():
     elif not current:
         next_label, next_route = 'Выгрузить утверждённые настройки', 'loader_motive'
     elif not calculated_current:
-        next_label, next_route = 'Проверить или запустить расчёт', 'motivation_calculations'
+        next_label, next_route = 'Проверить или запустить основной расчёт', 'motivation_main_calculations'
     else:
         next_label, next_route = 'Открыть отчёты', 'motivation_reports'
     return {'exported':exported,'execution':execution,'export_current':current,

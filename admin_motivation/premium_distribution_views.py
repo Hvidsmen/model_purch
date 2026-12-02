@@ -10,17 +10,21 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.utils import timezone
 from base.access import role_for, ADMIN, DIRECTOR, BRANCH_DIRECTOR, FINANCIER
-from .models import PremiumDistribution, MotivationExecution, Subdivision, PeriodMotivationCoefficient
+from .models import PremiumDistribution, MotivationExecution, Subdivision, PeriodMotivationCoefficient, ShareholderCalculation
 from .services import premium_distribution as service
 
 
 class StartForm(forms.Form):
+    source_family=forms.ChoiceField(label='Источник премии',choices=[('main','Основной расчёт · 2026'),('moscow_2026','Д-Москва 2026 · IV квартал и год')],required=False,initial='main')
+    main_snapshot=forms.ModelChoiceField(label='Сохранённый основной расчёт',queryset=ShareholderCalculation.objects.none(),required=False)
     subdivision=forms.ModelChoiceField(queryset=Subdivision.objects.none(),label='Подразделение')
     period=forms.TypedChoiceField(coerce=int,choices=PremiumDistribution._meta.get_field('period').choices,label='Период',initial=4)
     currency=forms.ChoiceField(choices=[('USD','USD'),('RUB','RUB')],label='Валюта распределения')
 
     def __init__(self,*args,user,**kwargs):
         super().__init__(*args,**kwargs)
+        from .models import ShareholderCalculation
+        self.fields['main_snapshot'].queryset=ShareholderCalculation.objects.filter(state='completed',is_archived=False).order_by('-created_at','-pk')
         allowed=service.branches(user,write=True)
         self.fields['subdivision'].queryset=Subdivision.objects.all() if allowed is None else Subdivision.objects.filter(subdivision_key__in=allowed)
 
@@ -112,17 +116,21 @@ def index(request):
         if not can_edit:raise PermissionDenied
         if form.is_valid():
             try:
-                from .services.execution_tracking import latest_for_report
-                period=form.cleaned_data['period']
-                if 'year' in request.POST and int(request.POST['year'])!=selected_year:
-                    raise ValidationError('Период изменился. Обновите страницу.')
-                from .services.main_quarter_mode import enabled
-                variant='main' if enabled() or period in (4,5) else 'all_2026'
-                execution=latest_for_report(latest_calculation(variant),variant=variant,persist=True)
-                if execution is None or execution.state!='completed':raise ValidationError('Нет завершённого расчёта для этого периода. Сначала запустите расчёт.')
-                if 'year' in request.POST and execution.parameters.get('fact_year')!=selected_year:
-                    raise ValidationError('Нет завершённого расчёта за выбранный год.')
-                batch=service.create(request.user,execution=execution,**form.cleaned_data)
+                values=dict(form.cleaned_data)
+                family=values.pop('source_family') or 'moscow_2026'
+                snapshot=values.pop('main_snapshot')
+                if family=='main':
+                    if snapshot is None:raise ValidationError('Выберите сохранённый основной расчёт.')
+                    if snapshot.as_of.year!=selected_year:raise ValidationError('Источник относится к другому году.')
+                    from .services.distribution_sources import create as create_main
+                    batch=create_main(request.user,snapshot,values['subdivision'],values['period'],values['currency'])
+                else:
+                    from .services.execution_tracking import latest_for_report
+                    period=values['period']
+                    execution=latest_for_report(latest_calculation('main'),variant='main',persist=True)
+                    if execution is None or execution.state!='completed':raise ValidationError('Нет завершённого расчёта Д-Москва 2026.')
+                    if 'year' in request.POST and execution.parameters.get('fact_year')!=selected_year:raise ValidationError('Источник относится к другому году.')
+                    batch=service.create(request.user,execution=execution,**values)
                 return redirect('motivation_distribution_detail',pk=batch.pk)
             except (ValidationError,IntegrityError) as exc:
                 form.add_error(None,'Распределение уже создано.' if isinstance(exc,IntegrityError) else exc)
@@ -132,6 +140,8 @@ def index(request):
     if closing.get('closing_grid'):
         for name,field in closing['closing_grid'].fields.items():
             if name.startswith('coefficient_'):field.widget.attrs['form']='pw-coefficients'
+    from .models import ShareholderCalculation
+    main_snapshots=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=selected_year).order_by('-created_at','-pk')[:50]
     period_batches=list(batches.filter(year=selected_year,period=selected_period))
     registry_rows,registry_counts=registry(request.user,selected_year,selected_period,period_batches,closing.get('closing_grid'),archived)
     filter_source=request.POST if request.method=='POST' and request.POST.get('action')=='confirm_coefficients' else request.GET
@@ -146,7 +156,7 @@ def index(request):
         selected_branches=selected_branches,branch_filter_caption=', '.join(options[value] for value in selected_branches if value in options) if 0<len(selected_branches)<=2 else f'Выбрано: {len(selected_branches)}' if selected_branches else 'Все подразделения',
         branch_filter_query=''.join('&branch_filter='+value for value in selected_branches))
     closing.update(registry_rows=registry_rows,registry_counts=registry_counts,selected_year=selected_year,selected_period=selected_period,skip_motivation_workflow=True)
-    return render(request,'admin_motivation/distribution/index.html',{**closing,'can_fao':role_for(request.user,'motivation') in (ADMIN,'Финансист'),'can_edit_distributions':can_edit,'is_admin':is_admin,'archived':archived,'coefficient_form':coefficient_form,'coefficients':coefficients[:200],'form':form,'batches':batches[:200],'sources':[(label,latest_calculation(variant)) for variant,label in [('main','Все кварталы и закрытие года')]]})
+    return render(request,'admin_motivation/distribution/index.html',{**closing,'main_snapshots':main_snapshots,'can_fao':role_for(request.user,'motivation') in (ADMIN,'Финансист'),'can_edit_distributions':can_edit,'is_admin':is_admin,'archived':archived,'coefficient_form':coefficient_form,'coefficients':coefficients[:200],'form':form,'batches':batches[:200],'sources':[(label,latest_calculation(variant)) for variant,label in [('main','Д-Москва 2026')]]})
 
 
 def snapshot_for(batch,user,version):
@@ -169,7 +179,7 @@ def export(request,batch,snapshot,revision):
         return "'"+value if value.lstrip().startswith(('=','+','-','@')) else value
     sheet.append(['Распределение премий',batch.year,batch.get_period_display(),batch.subdivision.subdivision_key,snapshot['currency'],'Версия',revision])
     sheet.append(['Ссылка на зафиксированный отчёт',url])
-    sheet.append(['Расчёт',snapshot['source']['run_id'],'Общий множитель',snapshot['source'].get('workflow',{}).get('coefficient','1')])
+    sheet.append(['Основной расчёт' if batch.shareholder_calculation_id else 'Д-Москва 2026',snapshot['source']['run_id'],'Общий множитель',snapshot['source'].get('workflow',{}).get('coefficient','1')])
     if batch.state in ('archived','deleted'):sheet.cell(1,9,'АРХИВ: распределение больше не применяется')
     headers=['Подразделение','Год','Период','Вид мотивации','Тип выплаты','Сотрудник','По расчёту','После распределения','Изменение','Валюта премии','Комментарий','Вес продаж']
     sheet.append(headers)

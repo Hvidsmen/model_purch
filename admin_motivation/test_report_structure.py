@@ -1,0 +1,145 @@
+from copy import deepcopy
+from datetime import date
+from decimal import Decimal
+from unittest.mock import patch
+from django.core.exceptions import ValidationError
+from django.test import TestCase,SimpleTestCase,override_settings
+from django.urls import reverse
+from django.contrib.auth.models import User,Group
+from base.access import FINANCIER
+from . import test_shareholders as fixture
+from .models import Chanel,Subdivision,PremiumDistribution,StaffPlanCalculation,GlobalCoeffVersion,SalesPlanScenario
+from .services import distribution_sources as sources
+
+
+class MainStructureTests(TestCase):
+    setUp=fixture.SnapshotTests.setUp
+
+    def test_default_reports_use_frozen_main_and_legacy_catalog_is_separate(self):
+        response=self.client.get(reverse('motivation_reports'))
+        self.assertContains(response,'Отчёты основного расчёта · 2026')
+        self.assertContains(response,reverse('motivation_shareholder_report',args=[self.run.pk,'team']))
+        self.assertNotContains(response,reverse('motivation_report_next',args=['team'])+'"')
+        legacy=self.client.get(reverse('motivation_moscow_reports'))
+        self.assertContains(legacy,'Д-Москва 2026 · Отчёты')
+        self.assertContains(legacy,reverse('motivation_report_next',args=['team']))
+        self.assertEqual(self.client.get(reverse('motivation_reports'),{'year':'2028'}).status_code,404)
+
+    def test_main_calc_year_pages_and_history_links(self):
+        page=self.client.get(reverse('motivation_main_calculations'),{'year':'2026'})
+        self.assertContains(page,'Основной расчёт · 2026')
+        self.assertContains(page,'source_job')
+        page=self.client.get(reverse('motivation_main_calculations'),{'year':'2027'})
+        self.assertContains(page,'Основной расчёт · 2027')
+        self.assertContains(page,'100%')
+        self.assertContains(page,'Квартальная доля')
+
+    def plan(self):
+        plan=SalesPlanScenario.objects.create(title='План 2027',source_version='Plan')
+        version=GlobalCoeffVersion.objects.create(title='2027',effective_from=date(2027,1,1))
+        rows=[dict(kind='Политики',subdivision='Д-Москва',name='Иванов',plan='1000',quarters=['1','2','3','4'],annual='5',total='15',total_rub='1500',status='Рассчитано')]
+        return StaffPlanCalculation.objects.create(plan=plan,version=version,created_by=self.user,
+            inputs={'plan_title':'План 2027','version_title':'2027','quarter_share':'80','usd_rub':'100'},result={'rows':rows,'details':[],'warnings':[]})
+
+    def test_2027_report_reads_saved_plan_and_export(self):
+        run=self.plan()
+        page=self.client.get(reverse('motivation_reports'),{'year':'2027'})
+        self.assertContains(page,reverse('motivation_main_plan_report',args=[run.pk]))
+        page=self.client.get(reverse('motivation_main_plan_report',args=[run.pk]))
+        self.assertContains(page,'Иванов');self.assertEqual(page.context['total'],Decimal(15))
+        response=self.client.get(reverse('motivation_main_plan_report',args=[run.pk]),{'excel':'1'})
+        self.assertEqual(response.status_code,200);response.close()
+        person=User.objects.create_user('structure-finance');person.groups.add(Group.objects.get(name=FINANCIER))
+        self.client.force_login(person)
+        self.assertEqual(self.client.get(reverse('motivation_reports')).status_code,200)
+        self.assertEqual(self.client.get(reverse('motivation_main_plan_report',args=[run.pk])).status_code,200)
+
+    def test_scoped_plan_report_and_excel_do_not_leak_other_employees(self):
+        from base.access import POLITICIAN
+        from base.models import MotivationReportAccess
+        run=self.plan()
+        run.result['rows'].append({**run.result['rows'][0],'name':'Чужой Сотрудник','total':'999'})
+        run.save()
+        channel=Chanel.objects.create(chanel_name='Plan access')
+        branch=Subdivision.all_objects.create(subdivision_key='Д-Москва',subdivision_name='Д-Москва',subdivision_global='Москва',chanel=channel)
+        user=User.objects.create_user('plan-reader');user.groups.add(Group.objects.get(name=POLITICIAN))
+        MotivationReportAccess.objects.create(user=user,subdivision=branch,deal_author='Иванов')
+        self.client.force_login(user)
+        page=self.client.get(reverse('motivation_main_plan_report',args=[run.pk]))
+        self.assertEqual(page.status_code,200);self.assertContains(page,'Иванов');self.assertNotContains(page,'Чужой Сотрудник')
+        self.assertEqual(page.context['total'],Decimal(15))
+        response=self.client.get(reverse('motivation_main_plan_report',args=[run.pk]),{'excel':'1'})
+        from io import BytesIO
+        from openpyxl import load_workbook
+        book=load_workbook(BytesIO(b''.join(response.streaming_content)))
+        self.assertNotIn('Чужой Сотрудник',str(list(book.active.values)));book.close()
+
+
+class DistributionSourceTests(TestCase):
+    def setUp(self):
+        fixture.SnapshotTests.setUp(self)
+        channel=Chanel.objects.create(chanel_name='Structure')
+        self.moscow=Subdivision.all_objects.create(subdivision_key='Д-Москва',subdivision_name='Д-Москва',subdivision_global='Москва',chanel=channel)
+        self.region=Subdivision.all_objects.create(subdivision_key='Д-Ростов',subdivision_name='Д-Ростов',subdivision_global='Ростов',chanel=channel)
+        for chunk in self.run.chunks.all():
+            payload=deepcopy(chunk.payload)
+            for row in payload:row['Подразделение']='Д-Ростов'
+            chunk.payload=payload;chunk.save()
+        self.run.configuration['fao_reviews']={};self.run.metadata={'manager_correction_mode':'period-unified-v1','branches':['Д-Ростов','Д-Москва']};self.run.save()
+        from .services.closing_coefficient import confirm
+        confirm(self.user,self.region,2026,1,'.8')
+
+    def test_main_distribution_uses_snapshot_then_ceo_then_director_kpi(self):
+        from .services import premium_distribution as allocation
+        with patch('admin_motivation.conns.connect_database',side_effect=AssertionError('No live SQL')):
+            batch=sources.create(self.user,self.run,self.region,1,'USD')
+        self.assertIsNone(batch.execution_id);self.assertEqual(batch.shareholder_calculation_id,self.run.pk)
+        before=next(r for r in batch.rows if r['kind']=='Политики')
+        self.assertEqual(Decimal(before['original']),Decimal(72))
+        changes={r['id']:{'amount':r['amount'],'comment':''} for r in batch.rows}
+        batch=allocation.update(self.user,batch.pk,batch.revision,changes,action='confirm_kpi',addition={'kinds':{'Политики':'.5'}})
+        self.assertEqual(Decimal(next(r for r in batch.rows if r['kind']=='Политики')['original']),Decimal(36))
+        with self.assertRaises(ValidationError):sources.create(self.user,self.run,self.region,1,'USD')
+        for action in ('go_policies','complete'):
+            changes={r['id']:{'amount':r['amount'],'comment':''} for r in batch.rows}
+            batch=allocation.update(self.user,batch.pk,batch.revision,changes,action=action)
+        self.assertEqual(batch.state,'completed')
+        from django.http import QueryDict
+        from .services.shareholder_reports import data_for
+        ledger=data_for(self.run,QueryDict('period=1&type=Политики'),detailed=False,include_forecast=False)
+        self.assertEqual(ledger['rows'][0]['distributed_total'],Decimal(36))
+        from .services.distribution_reporting import apply
+        legacy=[{**ledger['rows'][0]}]
+        apply(legacy,sources.main_execution(self.run),'Политики',{'Currency':'USD'},['1'])
+        self.assertIsNone(legacy[0]['distributed_total'])
+        response=self.client.get(reverse('motivation_distribution_detail',args=[batch.pk]),{'export':'xlsx'})
+        self.assertEqual(response.status_code,200);response.close()
+
+    def test_moscow_2026_can_never_be_paid_from_main_snapshot(self):
+        with self.assertRaisesMessage(ValidationError,'только по расчёту'):
+            sources.create(self.user,self.run,self.moscow,1,'USD')
+
+    def test_ceo_metrics_take_department_from_frozen_main_and_keep_sources_separate(self):
+        from .models import ShareholderSnapshot
+        from .services.closing_plan_fact import load
+        ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='dept_sales',sequence=0,payload=[
+            {'Подразделение':'Д-Ростов','Год':2026,'КварталМотивации':'1 Квартал','Plan_':'1000','Fact_':'900'},
+            {'Подразделение':'Д-Москва','Год':2026,'КварталМотивации':'1 Квартал','Plan_':'9999','Fact_':'9999'}])
+        self.assertEqual(load(sources.main_execution(self.run),1),{'д-ростов':{'plan':Decimal(1000),'fact':Decimal(900)}})
+
+    def test_legacy_source_rejects_other_branches_and_first_three_quarters(self):
+        from .models import MotivationExecution
+        from .services.premium_distribution import create
+        from uuid import uuid4
+        from django.utils import timezone
+        execution=MotivationExecution.objects.create(run_id=uuid4(),job_key=uuid4(),started_at=timezone.now(),state='completed',parameters={'fact_year':2026})
+        for branch,period in [(self.region,4),(self.moscow,1)]:
+            with self.assertRaisesMessage(ValidationError,'IV квартала и года'):
+                create(self.user,execution,branch,period,'USD')
+
+
+class LegacyMoscowModeTests(SimpleTestCase):
+    @override_settings(MOTIVATION_MAIN_ALL_QUARTERS=True,MOTIVATION_MAIN_ALL_SUBDIVISIONS=True)
+    def test_legacy_mode_cannot_be_reexpanded_by_old_switches(self):
+        from .services.main_quarter_mode import enabled,all_subdivisions,periods
+        self.assertFalse(enabled());self.assertFalse(all_subdivisions());self.assertEqual(periods(),('4','5'))

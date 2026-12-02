@@ -3,10 +3,10 @@ from contextvars import ContextVar
 from contextlib import contextmanager
 from functools import wraps
 from django.core.exceptions import PermissionDenied
-from base.access import role_for,BRANCH_DIRECTOR,DEPUTY_DIRECTOR,POLITICIAN
+from base.access import role_for,BRANCH_DIRECTOR,DEPUTY_DIRECTOR,POLITICIAN,SALES,CURATOR
 from base.report_access import politician_scope,allowed_values,worker_scope
 
-ROLES=(BRANCH_DIRECTOR,DEPUTY_DIRECTOR,POLITICIAN)
+ROLES=(BRANCH_DIRECTOR,DEPUTY_DIRECTOR,POLITICIAN,SALES,CURATOR)
 current=ContextVar('shareholder_report_scope',default=None)
 _basis=ContextVar('shareholder_execution_basis',default=False)
 TAGS={'pol':'Политики','sales':'Продажи','dir':'Директора','cur':'Кураторы'}

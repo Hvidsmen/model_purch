@@ -193,7 +193,7 @@ def report(request,pk,kind):
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             for section in display['team_sections']:section['page']=Paginator(section['rows'],50).get_page(query.get(section['page_parameter'],1))
-            context.update(ledger=data,presentation=display,page_query=query.urlencode(),
+            context.update(ledger=data,presentation=display,has_distribution=any(row.get("distributed_total") is not None for row in data["rows"]),page_query=query.urlencode(),
                 employee_page=Paginator(display['employees'],50).get_page(query.get('page',1)),ledger_page=Paginator(display['registry_rows'],50).get_page(query.get('page',1)))
             if kind in ('mine','today'):
                 display.update(rewrite_links(personal_details({**data,'shareholder_forecast':False} if kind=='today' else data,query,period_codes=periods),run))

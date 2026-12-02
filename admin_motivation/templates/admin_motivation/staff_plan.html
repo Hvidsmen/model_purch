@@ -1,7 +1,7 @@
 {% extends 'admin_motivation/base.html' %}
-{% block content %}<section class="content">
-<p><a href="{% url 'motivation_reports' %}?section=additional">← Дополнительные отчёты</a></p>
-<h1>Мотивация сотрудников · 2027</h1>{% for message in messages %}<p class="alert alert-success">{{ message }}</p>{% endfor %}
+{% block content %}{% include 'admin_motivation/_main_years.html' %}<section class="content">
+<p><a href="{% url 'motivation_reports' %}?year=2027">← Отчёты основного расчёта</a></p>
+<h1>Основной расчёт · 2027 — план 100%</h1>{% for message in messages %}<p class="alert alert-success">{{ message }}</p>{% endfor %}
 <p>Плановая премия при выполнении плана на 100%, USD и RUB. Выбранная версия коэффициентов применяется ко всему 2027 году. Черновая версия даёт предварительный результат.</p>
 <p>План политиков и продаж делится поровну между действующими сотрудниками каждого вида в подразделении за месяц. Директора и кураторы рассчитываются по персональным коэффициентам отдельно в каждом назначенном подразделении. Кураторы без подразделений не рассчитываются. Персональные исключения 2027 задаются в карточке куратора. План загружается на странице «Планы продаж и мотивация», включая персональные исключения кураторов. Годовая доля — остаток до 100%.</p>
 <form method="post" class="coefficient-filters">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Рассчитать и сохранить</button></form>

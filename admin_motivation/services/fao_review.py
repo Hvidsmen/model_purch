@@ -45,6 +45,13 @@ def ensure_ready(branch,year,period,execution=None):
         if required(year,period):raise ValidationError('Сначала завершите проверку ОЗС ФАО подразделения.')
         return
     if review.state!='completed':raise ValidationError('ФАО проводит корректировку этого подразделения. Дождитесь её завершения.')
+    if execution is None and year==2026:
+        from .distribution_sources import moscow,main_execution
+        if not moscow(branch):
+            from ..models import ShareholderCalculation
+            run=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=year).order_by('-created_at','-pk').first()
+            execution=main_execution(run) if run else None
+            if execution is None:raise ValidationError('После проверки ФАО создайте основной расчёт за 2026 год.')
     if execution is None:
         from ..premium_distribution_views import latest_calculation
         from .main_quarter_mode import enabled

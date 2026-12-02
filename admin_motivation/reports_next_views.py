@@ -196,10 +196,20 @@ def report(request, kind):
         raise Http404
     if kind not in reports.available(request.user):
         raise PermissionDenied
+    from base.report_access import politician_scope
+    access=politician_scope(request.user)
+    if access:
+        from .services.subdivision_aliases import canonical,mapping
+        names=access.get('subdivision',[]);names=[names] if isinstance(names,str) else names
+        if 'Д-Москва' not in [canonical(n,mapping()) for n in names]:raise PermissionDenied
     if kind == 'deals':
+        scoped=request.GET.copy();scoped['year']='2026';scoped.setlist('period',['4','5']);scoped.setlist('subdivision',['Д-Москва']);request.GET=scoped
         from .reports_next_deals import report as deals_report
         return deals_report(request)
     query = request.GET.copy()
+    query['year']='2026'
+    query.setlist('period',[v for v in query.getlist('period') if v in ('4','5')] or ['4','5'])
+    query.setlist('subdivision',['Д-Москва'])
     query.pop('execution', None)
     report_user = request.user
     employee_report = kind == 'mine' and role_for(request.user, 'motivation') in (BRANCH_DIRECTOR, DEPUTY_DIRECTOR)
@@ -232,7 +242,7 @@ def report(request, kind):
     except ValidationError as exc:
         from django.http import HttpResponseBadRequest
         return HttpResponseBadRequest(' '.join(exc.messages))
-    runs = main_runs().filter(state='completed').order_by('-completed_at', '-started_at', '-pk')
+    runs = main_runs().filter(state='completed',parameters__fact_year=2026).order_by('-completed_at', '-started_at', '-pk')
     selected = runs.first()
     run_error = None
     if kind != 'executive':
