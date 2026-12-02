@@ -84,6 +84,14 @@ def matches(row,query,*,author=True,products=True):
     return all(not query.getlist(key) or row.get(field) in query.getlist(key) for key,field in fields.items())
 
 
+def matcher(query,*,author=True,products=True):
+    fields={'subdivision':'Подразделение'}
+    if author:fields['author']='АвторСделки'
+    if products:fields.update(planning='ГруппаПлановПродаж',goods='ГруппаТоваров',brand='Марка')
+    filters=[(field,set(query.getlist(key))) for key,field in fields.items() if query.getlist(key)]
+    return lambda row:all(row.get(field) in values for field,values in filters)
+
+
 def filtered_performance(source,stored):
     """Match native personal_windows on the filtered product set; global bases stay whole."""
     dimensions=('Подразделение','Год','КварталМотивации','VariationCalculate')
@@ -110,13 +118,14 @@ def filtered_performance(source,stored):
     return result
 
 
-def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True):
+def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False):
     if run.state!='completed':raise ValidationError('Результаты доступны только после успешного завершения всего задания.')
     periods,kinds=selection(run,query);currency=query.get('currency','USD')
     from .closing_coefficient import ReportMultipliers
     multipliers=ReportMultipliers(physical=True,mode=run.metadata.get('manager_correction_mode','legacy'))
     from .shareholder_original_rules import enabled,attach
     original_rules=enabled(run)
+    matching=matcher(query);personal_matching=matcher(query,products=False)
     sections=[];rows=[];performance=[];department=[];coefficient_performance=[]
     for kind in kinds:
         tag=KINDS[kind]
@@ -138,8 +147,16 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
                  if not branches or row.get('Подразделение') in branches]
             basis=raw
         # Summary screens never consume detailed execution rows.
-        source=multipliers.apply([row for row in raw if period_code(row['КварталМотивации']) in periods]) if detailed or defer_detail else None
-        selected=[row for row in raw if matches(row,query) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
+        selected=[row for row in raw if matching(row) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
+        if personal and not selected:continue
+        source=None
+        if detailed or defer_detail:
+            contexts={(r.get('Подразделение'),r.get('Год')) for r in selected}
+            performance_source=[row for row in raw if period_code(row['КварталМотивации']) in periods
+                                and (not personal or (row.get('Подразделение'),row.get('Год')) in contexts)]
+            # Execution reads only plan/fact columns; CEO premium multipliers do
+            # not affect these inputs. Keep all authors in the visible branches.
+            source=performance_source if personal else multipliers.apply(performance_source)
         from .coefficient_totals import performance as coefficient_totals
         selected_performance=coefficient_totals(selected,kind,periods,original_rules=original_rules)
         coefficient_performance.extend(selected_performance)
@@ -160,7 +177,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
                 data.update(_source_rows=filtered,_performance_rows=source,_deferred_detail=True)
         from .shareholder_regions import enabled as regional_enabled,REGIONS
         if detailed and not defer_detail and kind=='Политики' and regional_enabled(run):
-            personal_source=[row for row in raw if matches(row,query,products=False) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
+            personal_source=[row for row in raw if personal_matching(row) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
             if personal_source and all(row.get('Подразделение') in REGIONS for row in personal_source):
                 from .shareholder_personal_targets import targets
                 data['personal_plan_targets']=targets(personal_source,periods)
@@ -173,15 +190,15 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         performance.extend(presentation_rows(perf,kind));department.extend(presentation_rows(dept,DEPARTMENT))
         sections.append({'kind':kind,'data':data})
         annual=defaultdict(lambda:ZERO)
-        for row in multipliers.apply(records(run,'annual_'+tag)):
-            if matches(row,query):annual[(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',str(row['Квартал']))]+=Decimal(str(row.get('AnnualRUB' if currency=='RUB' else 'AnnualUSD') or 0))
+        for row in multipliers.apply([row for row in records(run,'annual_'+tag) if matching(row)]):
+            annual[(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',str(row['Квартал']))]+=Decimal(str(row.get('AnnualRUB' if currency=='RUB' else 'AnnualUSD') or 0))
         potential=defaultdict(lambda:ZERO)
         for row in filtered:
             potential[(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',period_code(row['КварталМотивации']))]+=Decimal(str(row.get('PotentialCatchup'+currency) or 0))
         from .detail_summary_breakdown import catchup_by_author
         bonus_quarters=catchup_by_author(filtered,currency)
         from .zero_premium_reasons import Reasons
-        zero_reasons=Reasons(run,kind,raw,selected,presentation_rows(dept,DEPARTMENT),data['coefficient_performance'],currency)
+        zero_reasons=Reasons(run,kind,([r for r in raw if personal_matching(r)] if personal else raw),selected,presentation_rows(dept,DEPARTMENT),data['coefficient_performance'],currency)
         summary=data['period_summary']
         for item in summary['rows']:
             for index,column in enumerate(summary['columns']):
@@ -204,7 +221,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     for kind in kinds:
         apply_distribution(rows,main_execution(run),kind,{'Currency':currency,'Subdivision':query.getlist('subdivision'),'DealAuthor':query.getlist('author')},periods,product_filtered=any(query.getlist(f) for f in ('planning','goods','brand')),shareholder_run=run)
     from .plan_premium_forecast import load as load_forecast,VERSION as FORECAST_VERSION
-    forecast_rows=load_forecast(run,query,periods,kinds,audit=forecast_audit) if include_forecast else []
+    forecast_rows=load_forecast(run,query,periods,kinds,audit=forecast_audit,cache_result=personal) if include_forecast else []
     return {'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('plan_forecast_version')==FORECAST_VERSION,
         'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
         'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
