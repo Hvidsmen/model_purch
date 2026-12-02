@@ -47,3 +47,9 @@ def report_kind_order(rows):
 def shareholder_period_label(value):
     from ..services.reports_next import period_code
     return '1 кв. (100% выплата)' if period_code(str(value or ''))=='1' else value
+
+
+@register.filter
+def combined_goal_cards(goals):
+    from ..services.personal_goal_cards import combined
+    return combined(goals)
