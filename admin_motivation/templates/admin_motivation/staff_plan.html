@@ -1,5 +1,5 @@
 {% extends 'admin_motivation/base.html' %}
-{% block content %}{% include 'admin_motivation/_main_years.html' %}<section class="content">
+{% block content %}<section class="content">
 <p><a href="{% url 'motivation_reports' %}?year=2027">← Отчёты основного расчёта</a></p>
 <h1>Основной расчёт · 2027 — план 100%</h1>{% for message in messages %}<p class="alert alert-success">{{ message }}</p>{% endfor %}
 <p>Плановая премия при выполнении плана на 100%, USD и RUB. Выбранная версия коэффициентов применяется ко всему 2027 году. Черновая версия даёт предварительный результат.</p>

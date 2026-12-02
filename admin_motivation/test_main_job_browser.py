@@ -10,7 +10,7 @@ from . import test_main_calculation_job as fixtures
 class MainJobBrowserTests(TestCase):
     setUp=fixtures.MainJobTests.setUp
 
-    def test_two_cards_settings_and_independent_status(self):
+    def test_three_cards_settings_and_independent_status(self):
         from playwright.sync_api import sync_playwright,expect
         from django.contrib.staticfiles import finders
         from pathlib import Path
@@ -35,6 +35,9 @@ class MainJobBrowserTests(TestCase):
                 page.route('**/*',route)
                 page.goto('http://portal.test'+path)
                 expect(page.get_by_role('heading',name='Основной расчёт · 2026',exact=True)).to_be_visible()
+                expect(page.get_by_role('heading',name='Расчёт 2027 — план 100%',exact=True)).to_be_visible()
+                expect(page.locator('#plan2027_plan')).to_be_visible()
+                expect(page.get_by_role('button',name='Рассчитать и сохранить · 2027',exact=True)).to_be_visible()
                 expect(page.locator('[data-main-job-stage]')).to_have_text('Готов к запуску')
                 expect(page.get_by_role('heading',name='Д-Москва 2026',exact=True)).to_be_visible()
                 page.get_by_text('Параметры и расписание основного задания',exact=True).click()

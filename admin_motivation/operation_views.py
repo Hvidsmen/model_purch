@@ -200,8 +200,18 @@ def calculations(request):
         else:
             job.next_run_label=job.run_at.astimezone(ZoneInfo('Europe/Moscow')).strftime('%d.%m.%Y %H:%M') if job.run_at>timezone.now() else 'Время прошло · проверьте историю'
         job.current_status = 'Проверка статуса…' if job.synced else 'Не синхронизировано'
+    from .models import StaffPlanCalculation
+    from .staff_plan_views import RunForm as Plan2027Form
+    plan2027_history=list(StaffPlanCalculation.objects.select_related('plan','version').defer('result').order_by('-created_at','-pk')[:20])
+    plan2027_latest=plan2027_history[0] if plan2027_history else None
+    plan2027_initial={}
+    if plan2027_latest:
+        plan2027_initial={'plan':plan2027_latest.plan_id,'version':plan2027_latest.version_id,
+            'quarter_share':plan2027_latest.inputs.get('quarter_share',80),
+            'usd_rub':plan2027_latest.inputs.get('usd_rub')}
+    plan2027_form=Plan2027Form(initial=plan2027_initial,auto_id='plan2027_%s')
     from .services.main_quarter_mode import enabled as main_all_quarters
-    return render(request, 'admin_motivation/calculations.html', {'main_job':main_job,'main_form':main_form,'main_history':main_job.runs.order_by('-created_at')[:30],'main_all_quarters':main_all_quarters(),'preparation_form':preparation_form,'skip_motivation_workflow': True, 'form': JobForm(plan_versions=plan_versions, main_only=True) if edited_job_id else form, 'jobs': jobs, 'report_subdivisions':Subdivision.objects.all(),'report_subdivision':request.GET.get('subdivision','')})
+    return render(request, 'admin_motivation/calculations.html', {'plan2027_form':plan2027_form,'plan2027_latest':plan2027_latest,'plan2027_history':plan2027_history,'main_job':main_job,'main_form':main_form,'main_history':main_job.runs.order_by('-created_at')[:30],'main_all_quarters':main_all_quarters(),'preparation_form':preparation_form,'skip_motivation_workflow': True, 'form': JobForm(plan_versions=plan_versions, main_only=True) if edited_job_id else form, 'jobs': jobs, 'report_subdivisions':Subdivision.objects.all(),'report_subdivision':request.GET.get('subdivision','')})
 
 
 @never_cache
