@@ -206,7 +206,7 @@ def detail(request,pk):
             if request.POST.get('action')=='upgrade_shared':
                 from .services.distribution_shared import upgrade
                 upgrade(request.user,pk,int(request.POST.get('revision','0')))
-                messages.success(request,'Черновик обновлён: три вкладки, общий остаток по выплатам и лимит уменьшения 25%.')
+                messages.success(request,'Черновик обновлён: три вкладки, общий остаток по выплатам и лимит уменьшения политиков 10%, директора без процентного ограничения.')
                 return redirect('motivation_distribution_detail',pk=pk)
             if request.POST.get('action')=='begin_stages':
                 from .services.distribution_stages import begin_legacy

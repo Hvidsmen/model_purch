@@ -43,9 +43,9 @@ class SharedDistributionTests(TestCase):
         batch=self.batch();self.assertEqual(batch.source['workflow']['rebalance_policy'],POLICY)
         self.assertEqual({r['kind'] for r in batch.rows},set(service.KINDS))
         batch=self.fill_sales(batch);self.assertEqual(self.balance(batch),0)
-        batch=self.edit(batch,'Политики',80,action='go_directors');self.assertEqual(self.balance(batch),20)
-        batch=self.edit(batch,'Директора',110,action='go_sales');self.assertEqual(self.balance(batch),10)
-        batch=self.edit(batch,'Продажи',110,action='complete')
+        batch=self.edit(batch,'Политики',90,action='go_directors');self.assertEqual(self.balance(batch),10)
+        batch=self.edit(batch,'Директора',105,action='go_sales');self.assertEqual(self.balance(batch),5)
+        batch=self.edit(batch,'Продажи',105,action='complete')
         self.assertEqual(batch.state,'completed');self.assertEqual(self.balance(batch),0)
         self.assertTrue(all(f['amount']=='100.00' for f in batch.funds))
         self.assertEqual(sum(Decimal(r['amount']) for r in batch.rows),300)
@@ -57,11 +57,13 @@ class SharedDistributionTests(TestCase):
 
     def test_personal_floor_cannot_reset_by_saving_or_tab_switch(self):
         batch=self.fill_sales(self.batch())
-        batch=self.edit(batch,'Политики',80)
-        with self.assertRaises(ValidationError):self.edit(batch,'Политики',60)
+        batch=self.edit(batch,'Политики',90)
+        with self.assertRaises(ValidationError):self.edit(batch,'Политики','89.99')
         batch.refresh_from_db();self.assertEqual(next(r for r in batch.rows if r['kind']=='Политики')['original'],'100.00')
-        batch=self.edit(batch,'Политики',75,action='go_directors')
-        with self.assertRaises(ValidationError):self.edit(batch,'Директора','74.99')
+        batch=self.edit(batch,'Политики',90,action='go_directors')
+        batch=self.edit(batch,'Директора','0')
+        self.assertEqual(minimum(next(r for r in batch.rows if r['kind']=='Директора')),Decimal(0))
+        with self.assertRaises(ValidationError):self.edit(batch,'Директора','-0.01')
         self.assertEqual(minimum(dict(kind='Политики',author='P',original='.01')),Decimal('.01'))
 
     def test_payment_pools_are_independent_and_no_overspending(self):
@@ -70,10 +72,10 @@ class SharedDistributionTests(TestCase):
         batch=self.batch(period=5)
         batch=self.edit(batch,'Продажи',100,payment='annual')
         batch=self.edit(batch,'Продажи',20,payment='catchup',action='go_policies')
-        batch=self.edit(batch,'Политики',80,payment='annual',action='go_sales')
+        batch=self.edit(batch,'Политики',90,payment='annual',action='go_sales')
         with self.assertRaises(ValidationError):self.edit(batch,'Продажи',21,payment='catchup')
         with self.assertRaises(ValidationError):service.update(self.admin,batch.pk,batch.revision,self.changes(batch),action='complete')
-        self.assertEqual(self.balance(batch,'annual'),20);self.assertEqual(self.balance(batch,'catchup'),0)
+        self.assertEqual(self.balance(batch,'annual'),10);self.assertEqual(self.balance(batch,'catchup'),0)
 
     def test_tampering_other_tab_and_original_fields_is_ignored(self):
         batch=self.batch();changes=self.changes(batch)
@@ -84,7 +86,7 @@ class SharedDistributionTests(TestCase):
         with self.assertRaises(PermissionDenied):service.update(self.finance,batch.pk,batch.revision,self.changes(batch))
 
     def test_director_addition_scoped_to_branch_and_reports_include_allocation(self):
-        batch=self.fill_sales(self.batch());batch=self.edit(batch,'Политики',75,action='go_directors')
+        batch=self.fill_sales(self.batch());batch=self.edit(batch,'Политики',90,action='go_directors')
         other=DirectorEmployee.objects.create(full_name='Another director');other.subdivisions.add(self.branch)
         foreign=DirectorEmployee.objects.create(full_name='Foreign director')
         addition=dict(kind='Директора',director=foreign.pk,payment='quarter')
@@ -92,17 +94,17 @@ class SharedDistributionTests(TestCase):
         addition['director']=other.pk
         batch=service.update(self.admin,batch.pk,batch.revision,self.changes(batch),addition=addition)
         added=next(r for r in batch.rows if r.get('director_id')==other.pk)
-        changes=self.changes(batch);changes[added['id']]['amount']='25'
+        changes=self.changes(batch);changes[added['id']]['amount']='10'
         batch=service.update(self.admin,batch.pk,batch.revision,changes,action='complete')
         from .services.distribution_reporting import apply
         report=[];apply(report,self.run,'Директора',{'Currency':'USD','Subdivision':['Closing']},['4'])
-        self.assertEqual(sum(r['distributed_total'] for r in report),125)
+        self.assertEqual(sum(r['distributed_total'] for r in report),110)
 
     def test_ui_shows_three_tabs_pool_and_minimum_without_discarding_changes(self):
         batch=self.fill_sales(self.batch())
         response=self.client.get(reverse('motivation_distribution_detail',args=[batch.pk]))
         self.assertContains(response,'go_directors');self.assertContains(response,'data-pool-payment="quarter"')
-        self.assertContains(response,'data-minimum="75.00"')
+        self.assertContains(response,'data-minimum="90.00"')
         self.assertContains(response,'Общий фонд подразделения')
 
     def test_legacy_upgrade_is_explicit_and_keeps_frozen_originals(self):
@@ -118,12 +120,12 @@ class SharedDistributionTests(TestCase):
         batch=self.fill_sales(self.batch())
         url=reverse('motivation_distribution_detail',args=[batch.pk])
         policy=next(r for r in batch.rows if r['kind']=='Политики')
-        response=self.client.post(url,{'revision':batch.revision,'action':'go_sales','amount_'+policy['id']:'75','comment_'+policy['id']:'25 to sales'})
+        response=self.client.post(url,{'revision':batch.revision,'action':'go_sales','amount_'+policy['id']:'90','comment_'+policy['id']:'10 to sales'})
         self.assertEqual(response.status_code,302)
         batch.refresh_from_db();self.assertEqual(batch.source['workflow']['stage'],'sales')
-        self.assertEqual(self.balance(batch),25)
+        self.assertEqual(self.balance(batch),10)
         response=self.client.get(url)
-        self.assertContains(response,'data-fixed-allocated="175.00"')
+        self.assertContains(response,'data-fixed-allocated="190.00"')
         from django.contrib.auth.models import User,Group
         from base.access import BRANCH_DIRECTOR
         from base.models import PortalReportGroup
@@ -158,14 +160,46 @@ class SharedDistributionTests(TestCase):
 
     def test_detail_displays_each_kind_fund_and_cross_kind_remaining(self):
         batch=self.fill_sales(self.batch())
-        batch=self.edit(batch,'Политики',80,action='go_directors')
-        batch=self.edit(batch,'Директора',110,action='go_sales')
+        batch=self.edit(batch,'Политики',90,action='go_directors')
+        batch=self.edit(batch,'Директора',105,action='go_sales')
         self.client.force_login(self.admin)
         response=self.client.get(reverse('motivation_distribution_detail',args=[batch.pk]))
         self.assertEqual(response.status_code,200)
         by_kind={f['kind']:f for f in response.context['kind_funds']}
-        self.assertEqual(by_kind['Политики']['remaining'],Decimal(20))
-        self.assertEqual(by_kind['Директора']['remaining'],Decimal(-10))
+        self.assertEqual(by_kind['Политики']['remaining'],Decimal(10))
+        self.assertEqual(by_kind['Директора']['remaining'],Decimal(-5))
         self.assertEqual(sum(f['remaining'] for f in by_kind.values()),self.balance(batch))
         self.assertContains(response,'data-kind-fund',count=3)
         self.assertContains(response,'Остаток своего фонда',count=3)
+
+    def test_policy_floor_checked_per_person_and_payment_on_server(self):
+        from .services.distribution_shared import validate
+        rows=deepcopy(self.rows)
+        policy=next(r for r in rows if r['kind']=='Политики')
+        policy.update(original='60',amount='53.99')
+        rows.append({**policy,'id':'policy-second','original':'40','amount':'36'})
+        with self.assertRaisesMessage(ValidationError,'10%'):
+            validate(self.funds,rows)
+        policy['amount']='54'
+        validate(self.funds,rows)
+        self.assertEqual(minimum(dict(kind='Политики',author='P',original='1.01')),Decimal('.91'))
+
+    def test_director_zero_can_be_fully_redistributed_and_completed(self):
+        batch=self.fill_sales(self.batch())
+        batch=self.edit(batch,'Политики',90,action='go_directors')
+        batch=self.edit(batch,'Директора',0,action='go_sales')
+        self.assertEqual(self.balance(batch),110)
+        batch=self.edit(batch,'Продажи',210,action='complete')
+        self.assertEqual(batch.state,'completed')
+        self.assertEqual(self.balance(batch),0)
+        with self.assertRaises(ValidationError):self.edit(batch,'Продажи',200)
+
+    def test_http_rejects_policy_below_ninety_percent_without_saving(self):
+        batch=self.fill_sales(self.batch())
+        policy=next(r for r in batch.rows if r['kind']=='Политики')
+        response=self.client.post(reverse('motivation_distribution_detail',args=[batch.pk]),
+            {'revision':batch.revision,'action':'save','amount_'+policy['id']:'89.99'})
+        self.assertEqual(response.status_code,200)
+        self.assertContains(response,'уменьшение не более 10%')
+        batch.refresh_from_db()
+        self.assertEqual(next(r for r in batch.rows if r['kind']=='Политики')['amount'],'100.00')

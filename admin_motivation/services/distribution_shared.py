@@ -19,8 +19,8 @@ def minimum(row):
     original=cash(row['original'])
     if original<0:
         return original
-    if row['kind'] in ('Политики','Директора') and row.get('author'):
-        return (original*Decimal('.75')).quantize(Decimal('.01'),rounding=ROUND_CEILING)
+    if row['kind']=='Политики' and row.get('author'):
+        return (original*Decimal('.90')).quantize(Decimal('.01'),rounding=ROUND_CEILING)
     return Decimal(0)
 
 
@@ -47,13 +47,13 @@ def validate(funds,rows,*,complete=False):
             raise ValidationError('Отрицательные исходные начисления сохраняются без изменения.')
         if original>=0 and amount<0:
             raise ValidationError('Премия не может быть отрицательной.')
-        if row['kind'] in ('Политики','Директора') and row.get('author') and original>=0:
+        if row['kind']=='Политики' and row.get('author') and original>=0:
             key=(row['kind'],row['payment'],' '.join(row['author'].split()).casefold())
             persons[key][0]+=original;persons[key][1]+=amount
     for (kind,payment,author),(original,amount) in persons.items():
-        floor=(original*Decimal('.75')).quantize(Decimal('.01'),rounding=ROUND_CEILING)
+        floor=(original*Decimal('.90')).quantize(Decimal('.01'),rounding=ROUND_CEILING)
         if amount<floor:
-            raise ValidationError(f'{kind}: {author} — уменьшение не более 25% исходной премии. Минимум {floor}.')
+            raise ValidationError(f'{kind}: {author} — уменьшение не более 10% исходной премии. Минимум {floor}.')
     balances=pools(funds,rows)
     if any(p['remaining']<0 for p in balances):
         raise ValidationError('Недостаточно общего остатка этой выплаты. Годовая премия и доплаты не смешиваются.')
@@ -153,5 +153,5 @@ def upgrade(user,pk,revision):
         batch.funds=funds;batch.rows=rows
         workflow={**batch.source['workflow'],'rebalance_policy':POLICY,'stage':'sales'}
         batch.source={**batch.source,'workflow':workflow};batch.revision+=1;batch.save()
-        event(batch,user,'upgrade_shared','Общий остаток, лимит 25%, добавлены директора. Существующие исходные суммы и назначения сохранены.')
+        event(batch,user,'upgrade_shared','Общий остаток, лимит уменьшения политиков 10%, директора без процентного ограничения. Существующие исходные суммы и назначения сохранены.')
         return batch
