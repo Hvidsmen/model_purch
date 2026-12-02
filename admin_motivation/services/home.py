@@ -8,7 +8,7 @@ def home_context(user):
     role = role_for(user, 'motivation')
     catalog = available(user)
     primary = 'mine' if role in PERSONAL_ROLES else 'registry' if role == FINANCIER else 'executive' if role == DIRECTOR else 'team'
-    cards = [{'title': title, 'description': description, 'url': reverse('motivation_report_next', args=[key]) + ('?run=1' if key == primary and role not in (ADMIN, MODELER) else ''), 'primary': key == primary} for key, (title, description) in catalog.items()]
+    cards=[{'title':'Основные отчёты · 2026 / 2027','description':'Факт 2026 и плановая премия 2027 при выполнении на 100%.','url':reverse('motivation_reports')+('?year=2027' if role==MODELER else ''),'primary':role not in (ADMIN,MODELER)}]
     if role in (ADMIN, MODELER):
         for card in cards:
             card['primary'] = False
@@ -17,9 +17,9 @@ def home_context(user):
     if role in (ADMIN, MODELER, FINANCIER, DIRECTOR):
         cards.append({'title': 'На проверке', 'description': 'Посмотреть замечания и решения по версии модели.', 'url': reverse('motivation_reviews'), 'primary': False})
     if role == ADMIN:
-        cards.append({'title': 'Расчёты и задания', 'description': 'Запустить расчёт, проверить состояние и открыть результат.', 'url': reverse('motivation_calculations'), 'primary': False})
+        cards.append({'title': 'Основной расчёт · 2026 / 2027', 'description': 'Запустить расчёт, проверить состояние и открыть результат.', 'url': reverse('motivation_main_calculations'), 'primary': False})
     from .shareholder_access import can_view as can_shareholder
-    if can_shareholder(user):cards.append({'title':'Отчёты для акционеров','description':'Сохранённый расчёт премий в рамках ваших действующих прав.','url':reverse('motivation_shareholders'),'primary':False})
+    if role not in PERSONAL_ROLES:cards.append({'title':'Д-Москва 2026','description':'IV квартал и год по особым правилам.','url':reverse('motivation_moscow_reports'),'primary':False})
     descriptions = {
         ADMIN: 'Настройте модель, проверьте данные и запустите расчёт.',
         MODELER: 'Изменяйте модель в черновике, проверяйте результат и отправляйте на согласование.',

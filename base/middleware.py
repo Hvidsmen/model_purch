@@ -33,8 +33,8 @@ class PortalAccessMiddleware:
             from .report_access import politician_scope, report_kinds
             name = match.url_name if match else None
             account_pages = {'index_base', 'portal_login', 'portal_logout', 'portal_windows_login'}
-            personal = name in ('index_admin_motivation', 'motivation_reports', 'motivation_reports_next', 'motivation_report_all_2026') or (name == 'motivation_report_next' and (view_kwargs.get('kind') in ('mine', 'team', 'detail', 'deals') or view_kwargs.get('kind') == 'registry' and role_for(request.user, 'motivation') in (BRANCH_DIRECTOR, DEPUTY_DIRECTOR, POLITICIAN))) or (name == 'motivation_report' and view_kwargs.get('kind') in report_kinds(request.user))
-            shareholder = role_for(request.user,'motivation') in (BRANCH_DIRECTOR,DEPUTY_DIRECTOR,POLITICIAN) and name in {'motivation_shareholders','motivation_shareholder_report','motivation_shareholder_status'}
+            personal = name in ('index_admin_motivation', 'motivation_reports', 'motivation_reports_next', 'motivation_moscow_reports', 'motivation_main_plan_report', 'motivation_report_all_2026') or (name == 'motivation_report_next' and (view_kwargs.get('kind') in ('mine', 'team', 'detail', 'deals') or view_kwargs.get('kind') == 'registry' and role_for(request.user, 'motivation') in (BRANCH_DIRECTOR, DEPUTY_DIRECTOR, POLITICIAN))) or (name == 'motivation_report' and view_kwargs.get('kind') in report_kinds(request.user))
+            shareholder = role_for(request.user,'motivation') in REPORT_ROLES and name in {'motivation_shareholders','motivation_shareholder_report','motivation_shareholder_status'}
             personal = personal or shareholder
             branch_tasks = role_for(request.user,'motivation') == BRANCH_DIRECTOR and name in {'motivation_distributions','motivation_distribution_detail','motivation_sales_employees'}
             information = name=='motivation_calculation_guide' and request.method in ('GET','HEAD','OPTIONS')
@@ -70,7 +70,7 @@ class PortalAccessMiddleware:
                     'motivation_global_template', 'motivation_subdivision_template', 'motivation_director_directory',
                     'motivation_employee_import', 'motivation_politicians', 'motivation_sales_employees',
                     'motivation_directors_global', 'motivation_directors_local', 'motivation_coefficient_comparison',
-                    'motivation_staff_plan', 'motivation_staff_plan_result', 'motivation_sales_plans', 'motivation_sales_plan', 'motivation_plan_summary', 'motivation_reports', 'motivation_report', 'motivation_reports_next', 'motivation_report_next', 'motivation_report_all_2026', 'motivation_report_integral_2026', 'motivation_report_director_scenarios'}
+                    'motivation_main_calculations', 'motivation_moscow_reports', 'motivation_main_plan_report', 'motivation_staff_plan', 'motivation_staff_plan_result', 'motivation_sales_plans', 'motivation_sales_plan', 'motivation_plan_summary', 'motivation_reports', 'motivation_report', 'motivation_reports_next', 'motivation_report_next', 'motivation_report_all_2026', 'motivation_report_integral_2026', 'motivation_report_director_scenarios'}
                 if not decisions and name not in allowed:
                     return render(request, 'base/forbidden.html', status=403)
             if role in (DIRECTOR, FINANCIER) and request.method not in ('GET', 'HEAD', 'OPTIONS') and not decisions and name not in {'motivation_report_integral_2026', 'motivation_report_director_scenarios'} and not (role == DIRECTOR and name in {'motivation_distributions','motivation_distribution_detail'}) and not (role == FINANCIER and name in {'motivation_fao_review','motivation_distribution_paid'}) and not motivation_viewer_read_request(request):

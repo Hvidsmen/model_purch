@@ -34,7 +34,7 @@ def registry(user, year, period, batches, grid=None, archived=False):
         for batch in matching or [None]:
             record = coefficients.get(branch.pk)
             stage = batch.source.get('workflow', {}).get('stage', 'sales') if batch else None
-            label = 'Завершено' if batch and batch.state == 'completed' else 'Архив' if archived else 'Ребаланс директоров' if stage == 'directors' else 'Ребаланс политиков' if stage == 'policies' else 'Продажи' if batch else 'Готово к распределению' if record else 'Ожидает множителя'
+            label = 'Завершено' if batch and batch.state == 'completed' else 'Архив' if archived else 'Ребаланс директоров' if stage == 'directors' else 'Ребаланс политиков' if stage == 'policies' else 'KPI директора' if stage == 'kpi' else 'Продажи' if batch else 'Готово к распределению' if record else 'Ожидает множителя'
             fao_waiting=not fao_ready.get(branch.pk,True)
             awaiting = pending(record)
             if awaiting and not batch:label = 'Возвращено гендиректору: подтвердите коэффициенты'

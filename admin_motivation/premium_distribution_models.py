@@ -4,7 +4,8 @@ from django.db import models
 
 class PremiumDistribution(models.Model):
     subdivision = models.ForeignKey('admin_motivation.Subdivision', on_delete=models.PROTECT)
-    execution = models.ForeignKey('admin_motivation.MotivationExecution', on_delete=models.PROTECT)
+    execution = models.ForeignKey('admin_motivation.MotivationExecution', on_delete=models.PROTECT, null=True, blank=True)
+    shareholder_calculation = models.ForeignKey('admin_motivation.ShareholderCalculation', on_delete=models.PROTECT, null=True, blank=True)
     year = models.PositiveIntegerField()
     period = models.PositiveSmallIntegerField(choices=[(1,'1 квартал'),(2,'2 квартал'),(3,'3 квартал'),(4,'4 квартал'),(5,'Закрытие года')])
     currency = models.CharField(max_length=3, choices=[('USD','USD'),('RUB','RUB')])
@@ -19,7 +20,8 @@ class PremiumDistribution(models.Model):
     completed_at = models.DateTimeField(null=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['subdivision','year','period'], condition=models.Q(state__in=['draft','completed']), name='unique_distribution_period')]
+        constraints = [models.UniqueConstraint(fields=['subdivision','year','period'], condition=models.Q(state__in=['draft','completed']), name='unique_distribution_period'),
+            models.CheckConstraint(condition=(models.Q(execution__isnull=False,shareholder_calculation__isnull=True)|models.Q(execution__isnull=True,shareholder_calculation__isnull=False)),name='distribution_single_source')]
         ordering = ['-year','-period','subdivision_id']
 
 

@@ -51,7 +51,7 @@ class ShareholderRoleAccessTests(TestCase):
         self.assertNotContains(response,OTHER)
         self.assertFalse(any(i['url'].split('?')[0]==self.url('executive') for i in response.context['navigation']))
         self.run.refresh_from_db();self.assertEqual(self.run.metadata[shareholder_reports.OPTIONS_KEY],self.global_options)
-        self.assertContains(self.client.get(reverse('index_admin_motivation')),'Отчёты для акционеров')
+        self.assertContains(self.client.get(reverse('index_admin_motivation')),'Основные отчёты · 2026 / 2027')
         self.assertContains(self.client.get(reverse('motivation_shareholders')),self.url('mine'))
 
     def test_tampered_author_branch_type_and_global_report_are_denied(self):
@@ -203,7 +203,7 @@ class ShareholderRoleAccessTests(TestCase):
             self.assertEqual(denied.status_code,403)
             index=self.client.get(reverse('motivation_reports'),{'section':'additional'})
             self.assertEqual(index.status_code,200)
-            self.assertContains(index,'Отчёты для акционеров')
+            self.assertContains(index,'Отчёты основного расчёта · 2026')
 
     def test_scoped_filter_cache_reuses_options_and_changes_with_permissions(self):
         from django.core.cache import cache
@@ -244,3 +244,17 @@ class ShareholderRoleAccessTests(TestCase):
                 self.assertEqual(sum(call.args[1]=='report_pol' for call in read.call_args_list),1)
                 if role==POLITICIAN:self.assertNotContains(response,OTHER)
                 self.assertEqual({row['author'] for row in response.context['ledger']['rows']},{OWN})
+
+    def test_sales_and_curator_main_reports_keep_own_type_author_and_branches(self):
+        from .models import SalesEmployee,CuratorEmployee
+        from base.access import CURATOR
+        for role,model,kind in [(SALES,SalesEmployee,'Продажи'),(CURATOR,CuratorEmployee,'Кураторы')]:
+            user=self.login_role(role)
+            if role==SALES:model.objects.create(user=user,full_name=OWN,subdivision=self.branches['A'])
+            else:
+                person=model.objects.create(user=user,full_name=OWN);person.subdivisions.add(self.branches['A'])
+            response=self.client.get(self.url('mine'),{'period':'1'})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual({(r['subdivision'],r['author'],r['kind']) for r in response.context['ledger']['rows']},{('A',OWN,kind)})
+            for params in ({'author':OTHER},{'subdivision':'B'},{'type':'Директора'}):
+                self.assertEqual(self.client.get(self.url('mine'),params).status_code,403)

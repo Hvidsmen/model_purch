@@ -10,7 +10,7 @@ LEGACY = {'manager': 'mine', 'manager-detail': 'detail',
 
 @require_GET
 def catalog(request):
-    return HttpResponseRedirect(reverse('motivation_reports'))
+    return HttpResponseRedirect(reverse('motivation_reports')+('?' + request.GET.urlencode() if request.GET else ''))
 
 
 @require_GET

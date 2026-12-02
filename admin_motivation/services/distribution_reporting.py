@@ -4,13 +4,14 @@ from ..models import PremiumDistribution
 from .premium_distribution import cash
 
 
-def apply(rows,execution,kind,values,periods,*,product_filtered=False):
+def apply(rows,execution,kind,values,periods,*,product_filtered=False,shareholder_run=None):
     periods=[str(p) for p in periods]
     selected=[r for r in rows if r['kind']==kind]
     for row in selected:
         row.update(distributed=None,distributed_bonus=None,distributed_total=None)
     if product_filtered or kind not in ('Продажи','Политики','Директора'):return
     batches=PremiumDistribution.objects.filter(state='completed',year=int(execution.parameters['fact_year']),currency=values['Currency'],period__in=[int(p) for p in periods]).select_related('subdivision')
+    batches=batches.filter(shareholder_calculation=shareholder_run) if shareholder_run is not None else batches.filter(shareholder_calculation__isnull=True)
     branches=values.get('Subdivision') or [];authors=values.get('DealAuthor') or []
     if isinstance(authors,str):authors=[authors]
     if isinstance(branches,str):branches=[branches]

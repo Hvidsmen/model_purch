@@ -33,9 +33,10 @@ def create(configuration,user):
     parameters={key:str(getattr(job,key)) for key in ('fact_year','plan_version','quarter_share','year_share','payout_threshold')}
     from .version_thresholds import timeline
     from .planning_group_rules import frozen
+    from .fao_review import vector
     return ShareholderCalculation.objects.create(name=configuration['name'],as_of=configuration['as_of'],scenario=configuration['scenario'],
         quarters=sorted(int(v) for v in configuration['quarters']),threshold_percent=configuration['threshold_percent'],source_job=job,created_by=user,
-        configuration={**parameters,'payout_threshold_timeline':timeline(),'rule':RULE,'source_job_key':str(job.key),
+        configuration={**parameters,'fao_reviews':vector(job.fact_year),'payout_threshold_timeline':timeline(),'rule':RULE,'source_job_key':str(job.key),
             'regional_rule':regions.RULE,'regional_rates':regions.approved_rates(),'planning_group_rules':frozen(),
             'forecast_usd_rub':str(configuration['forecast_usd_rub']) if configuration.get('forecast_usd_rub') is not None else None})
 

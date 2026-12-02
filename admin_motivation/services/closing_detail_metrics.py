@@ -6,6 +6,10 @@ from .closing_plan_fact import load as department, shares
 
 
 def load(execution, period, branch):
+    if getattr(execution,'source_snapshot',None) is not None:
+        legacy=getattr(execution,'legacy_execution',None)
+        if branch=='Д-Москва' and legacy:return load(legacy,period,branch)
+        return {'global':department(execution,period).get(branch.casefold(),{}),'kinds':{},'people':{}}
     from .reports_next import current_run
     from .motivation_performance import plan_fact_table, period_coverage
     from ..conns import connect_database

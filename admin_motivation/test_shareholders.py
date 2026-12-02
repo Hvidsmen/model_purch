@@ -156,7 +156,7 @@ class SnapshotTests(TestCase):
         self.assertEqual(data['total'],102)
 
     def test_form_and_permissions_and_catalog(self):
-        self.assertContains(self.client.get(reverse('motivation_reports')+'?section=additional'),'Отчёты для акционеров')
+        self.assertContains(self.client.get(reverse('motivation_reports')),'Отчёты основного расчёта · 2026')
         from .shareholder_forms import CalculationForm
         form=CalculationForm({'name':'x','as_of':'2027-01-01','scenario':'combined','quarters':['1'],'threshold_percent':'1','source_job':self.job.pk})
         self.assertFalse(form.is_valid());self.assertIn('as_of',form.errors)

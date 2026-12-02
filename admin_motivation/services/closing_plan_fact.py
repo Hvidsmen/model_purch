@@ -5,6 +5,22 @@ from django.core.exceptions import ValidationError
 
 
 def load(execution, period):
+    if getattr(execution,'source_snapshot',None) is not None:
+        from .shareholder_reports import records
+        from .reports_next import period_code
+        result={}
+        run=execution.source_snapshot
+        for row in records(run,'dept_sales'):
+            if period_code(row['КварталМотивации'])!=str(period) or str(row['Год'])!=str(run.as_of.year):continue
+            branch=row['Подразделение'].casefold()
+            if branch in ('д-москва','термотрейд'):continue
+            values={name:Decimal(str(row[field])) if row.get(field) is not None else None for name,field in [('plan','Plan_'),('fact','Fact_')]}
+            if branch in result and result[branch]!=values:raise ValidationError('Неоднозначный план-факт сохранённого среза.')
+            result[branch]=values
+        legacy=getattr(execution,'legacy_execution',None)
+        if legacy:
+            result.update({k:v for k,v in load(legacy,period).items() if k=='д-москва'})
+        return result
     from . import reports_next
     from .reports import load_report
     variant=execution.parameters.get('variant','main')

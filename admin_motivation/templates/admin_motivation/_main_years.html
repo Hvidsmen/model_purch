@@ -1,0 +1,7 @@
+<style>.nr-catalog-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}.nr-catalog-tabs a{padding:9px 14px;border:1px solid #ddd6f3;border-radius:8px;text-decoration:none;color:#6551ae;background:#fff}.nr-catalog-tabs a:hover,.nr-catalog-tabs a:focus-visible{background:#f1edfc;outline:2px solid #c9b9f4}</style>
+<nav class="nr-catalog-tabs" aria-label="Год основного расчёта">
+{% if portal_can_administer_motivation %}<a href="{% url 'motivation_main_calculations' %}?year=2026">Расчёт · 2026</a>{% endif %}
+{% if portal_can_edit_motivation %}<a href="{% url 'motivation_main_calculations' %}?year=2027">Расчёт · 2027 — план 100%</a>{% endif %}
+<a href="{% url 'motivation_reports' %}?year=2026">Отчёты · 2026</a>
+<a href="{% url 'motivation_reports' %}?year=2027">Отчёты · 2027 — план 100%</a>
+</nav>

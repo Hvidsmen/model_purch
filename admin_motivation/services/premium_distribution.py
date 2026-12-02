@@ -95,6 +95,9 @@ def create(user,execution,subdivision,period,currency):
     authorize(user,subdivision,write=True)
     if currency not in ('USD','RUB') or period not in (1,2,3,4,5):raise ValidationError('Выберите период и валюту.')
     year=int(execution.parameters.get('fact_year',0))
+    from .distribution_sources import moscow
+    if year==2026 and (not moscow(subdivision) or period not in (4,5) or execution.parameters.get('variant','main')!='main'):
+        raise ValidationError('Источник «Д-Москва 2026» доступен только для Д-Москвы, IV квартала и года.')
     if not 2000<=year<=2100:raise ValidationError('Некорректный год расчёта.')
     month=12 if period==5 else period*3
     if date(year,month,monthrange(year,month)[1])>=timezone.localdate():raise ValidationError('Период ещё не закрыт.')
@@ -142,7 +145,9 @@ def update(user,pk,revision,changes,*,action='save',addition=None,comment=''):
     from .period_closure import ensure_open
     ensure_open(batch.subdivision,batch.year,batch.period)
     from .fao_review import ensure_ready
-    if batch.state=='draft':ensure_ready(batch.subdivision,batch.year,batch.period,batch.execution)
+    if batch.state=='draft':
+        from .distribution_sources import execution_for
+        ensure_ready(batch.subdivision,batch.year,batch.period,execution_for(batch))
     if revision!=batch.revision:raise ValidationError('Распределение уже изменено. Обновите страницу перед сохранением.')
     if batch.source.get('workflow') and action!='reopen':
         from .distribution_stages import update as staged_update
