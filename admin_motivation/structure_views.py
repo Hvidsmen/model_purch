@@ -57,8 +57,14 @@ def calculations(request):
         if 'year' not in request.GET:return redirect(reverse('motivation_main_calculations')+'?year=2027')
         if selected!=2027:raise PermissionDenied
     if selected==2026:
-        from .shareholder_views import index
-        return index(request)
+        # Preserve the read-only snapshot entry for report roles, without exposing
+        # operational settings or scheduling privileges.
+        from base.access import role_for, FINANCIER, MOTIVATION_VIEWER
+        if not can_start(request.user) and role_for(request.user,'motivation') not in (FINANCIER,MOTIVATION_VIEWER):
+            from .shareholder_views import index
+            return index(request)
+        from .operation_views import calculations as center
+        return center(request)
     from .staff_plan_views import page
     return page(request)
 

@@ -76,6 +76,7 @@ urlpatterns = [
     path('discount-segments/', discount_views.discount_segments, name='motivation_discount_segments'),
     path('administration/calculations/prepared-sales/monitor/', operation_views.prepared_sales_monitor, name='motivation_prepared_sales_monitor'),
     path('administration/calculations/<int:job_id>/monitor/', operation_views.calculation_monitor, name='motivation_calculation_monitor'),
+    path('administration/calculations/main-monitor/', operation_views.main_job_monitor, name='motivation_main_job_monitor'),
     path('administration/calculations/', operation_views.calculations, name='motivation_calculations'),
     path('administration/subdivision-merge/', operation_views.merge_subdivisions, name='motivation_subdivision_merge'),
     path("directors/coefficients/import/", director_views.director_coeff_import, name="motivation_director_coeff_import"),

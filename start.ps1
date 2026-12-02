@@ -51,5 +51,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Подготовка не завершена. 
 $config = Get-Content -LiteralPath '.local/config.json' -Raw -Encoding UTF8 | ConvertFrom-Json
 $env:DJANGO_DB_PATH = $config.database_path
 Write-Host "Подготовка завершена. Запуск сервера ${BindAddress}:$Port"
-& $pythonExecutable -u manage.py runserver "${BindAddress}:$Port" --settings=portal.settings_local --noreload --skip-checks
-if ($LASTEXITCODE -ne 0) { throw 'Сервер остановился с ошибкой. Проверьте вывод, в том числе занятость порта.' }
+# Supervise the main snapshot scheduler with the same database/settings as the server.
+$mainScheduler = Start-Process -FilePath $pythonExecutable -ArgumentList @(
+    '-u', 'manage.py', 'run_main_calculation_scheduler', '--settings=portal.settings_local'
+) -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru
+try {
+    & $pythonExecutable -u manage.py runserver "${BindAddress}:$Port" --settings=portal.settings_local --noreload --skip-checks
+    if ($LASTEXITCODE -ne 0) { throw 'Сервер остановился с ошибкой. Проверьте вывод, в том числе занятость порта.' }
+} finally {
+    if (-not $mainScheduler.HasExited) { Stop-Process -Id $mainScheduler.Id -ErrorAction SilentlyContinue }
+}
