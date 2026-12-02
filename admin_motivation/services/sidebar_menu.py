@@ -10,7 +10,7 @@ def menu(context):
         if items:groups.append(dict(key=key,label=label,items=items,active=active))
     admin=context.get('portal_can_administer_motivation');personal=context.get('portal_reports_only');finance=context.get('portal_financier')
     calc=[]
-    if admin:calc.append(link('Основной расчёт · 2026 / 2027','motivation_main_calculations',route in ('motivation_main_calculations','motivation_shareholders','motivation_staff_plan','motivation_staff_plan_result')))
+    if admin:calc.append(link('Основной расчёт · 2026 / 2027','motivation_main_calculations',route in ('motivation_main_calculations','motivation_calculations','motivation_shareholders','motivation_staff_plan','motivation_staff_plan_result')))
     if not admin and context.get('portal_can_edit_motivation'):
         item=link('Плановый расчёт · 2027','motivation_main_calculations',route=='motivation_main_calculations');item['url']+='?year=2027';calc.append(item)
     if not personal and not finance:calc.append(link('Планы продаж','motivation_sales_plans',route.startswith('motivation_sales_plan')))
@@ -45,14 +45,12 @@ def menu(context):
     item=link('2027','motivation_reports',route=='motivation_main_plan_report' or report_route and report_year=='2027')
     item['url']+='?year=2027';reports.append(item)
     from .shareholder_access import can_view
-    moscow=[]
     can_moscow=not personal
     if personal and request is not None and getattr(request.user,'is_authenticated',False):
         from base.report_access import politician_scope
         from .subdivision_aliases import canonical,mapping
         scope=politician_scope(request.user) or {};branches=scope.get('subdivision',[]);branches=[branches] if isinstance(branches,str) else branches
         can_moscow='Д-Москва' in [canonical(n,mapping()) for n in branches]
-    if admin:moscow.append(link('Расчёт · IV квартал и год','motivation_calculations',route=='motivation_calculations'))
     if can_moscow:
         report_active=route in ('motivation_moscow_reports','motivation_report_next')
         children=[]
@@ -63,6 +61,5 @@ def menu(context):
             children.extend(dict(label=title[0],url=reverse('motivation_report_next',args=[kind]),
                 active=route=='motivation_report_next' and current_kind==kind) for kind,title in available(request.user).items())
         reports.append(link('Д-Москва 2026','motivation_moscow_reports',report_active,children=children))
-    group('moscow_2026','Д-Москва 2026',moscow,any(i['active'] for i in moscow))
     group('reports','Отчёты',reports,any(i['active'] for i in reports))
     return groups

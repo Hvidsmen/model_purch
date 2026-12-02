@@ -15,7 +15,7 @@ class SidebarMenuTests(SimpleTestCase):
     @patch('admin_motivation.services.shareholder_access.can_view',return_value=True)
     def test_admin_groups_keep_workflow_labels_and_active_section(self,allowed):
         groups=menu(context('motivation_fao_review'))
-        self.assertEqual([g['label'] for g in groups],['Расчёт','Коэффициенты','Проверка и выплаты','Д-Москва 2026','Отчёты'])
+        self.assertEqual([g['label'] for g in groups],['Расчёт','Коэффициенты','Проверка и выплаты','Отчёты'])
         self.assertEqual([g['key'] for g in groups if g['active']],['payments'])
         labels=[i['label'] for g in groups for i in g['items']]
         for label in ['Основной расчёт · 2026 / 2027','Планы продаж','Выгрузка в DWH','Кураторы']:self.assertIn(label,labels)
@@ -39,7 +39,7 @@ class SidebarMenuTests(SimpleTestCase):
     @patch('admin_motivation.services.shareholder_access.can_view',return_value=True)
     def test_server_opens_current_group_and_branch_search_is_retained(self,allowed):
         from django.template import Context,Template
-        for route,key in [('motivation_calculations','moscow_2026'),('motivation_main_calculations','calculation'),('motivation_curator_rates','coefficients'),('motivation_shareholder_report','reports')]:
+        for route,key in [('motivation_calculations','calculation'),('motivation_main_calculations','calculation'),('motivation_curator_rates','coefficients'),('motivation_shareholder_report','reports')]:
             self.assertEqual([g['key'] for g in menu(context(route)) if g['active']],[key])
         with patch('admin_motivation.templatetags.motivation_navigation.navigation_subdivisions',return_value=[]):
             html=render_to_string('admin_motivation/_sidebar_menu.html',context('motivation_fao_review'))
@@ -59,7 +59,7 @@ class SidebarMenuTests(SimpleTestCase):
         self.assertTrue(group['active']);self.assertTrue(reports['active'])
         self.assertEqual([i['label'] for i in reports['children']],['Все отчёты','Премии команды','Детальный расчёт'])
         self.assertEqual([i['label'] for i in reports['children'] if i['active']],['Премии команды'])
-        self.assertFalse(next(g for g in groups if g['key']=='moscow_2026')['active'])
+        self.assertFalse(any(g['key']=='moscow_2026' for g in groups))
         with patch('admin_motivation.templatetags.motivation_navigation.navigation_subdivisions',return_value=[]):
             html=render_to_string('admin_motivation/_sidebar_menu.html',ctx)
         self.assertIn('motivation-menu-subgroup" open',html)
