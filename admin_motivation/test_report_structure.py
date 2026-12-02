@@ -19,7 +19,7 @@ class MainStructureTests(TestCase):
         response=self.client.get(reverse('motivation_reports'))
         self.assertContains(response,'Отчёты основного расчёта · 2026')
         self.assertContains(response,reverse('motivation_shareholder_report',args=[self.run.pk,'team']))
-        self.assertNotContains(response,reverse('motivation_report_next',args=['team'])+'"')
+        self.assertNotIn(reverse('motivation_report_next',args=['team']),[card['url'] for card in response.context['cards']])
         legacy=self.client.get(reverse('motivation_moscow_reports'))
         self.assertContains(legacy,'Д-Москва 2026 · Отчёты')
         self.assertContains(legacy,reverse('motivation_report_next',args=['team']))
@@ -143,3 +143,33 @@ class LegacyMoscowModeTests(SimpleTestCase):
     def test_legacy_mode_cannot_be_reexpanded_by_old_switches(self):
         from .services.main_quarter_mode import enabled,all_subdivisions,periods
         self.assertFalse(enabled());self.assertFalse(all_subdivisions());self.assertEqual(periods(),('4','5'))
+
+
+class LatestMainReportTests(TestCase):
+    setUp=fixture.SnapshotTests.setUp
+    plan=MainStructureTests.plan
+    def test_latest_completed_unarchived_2026_is_used_even_with_old_selection(self):
+        from .models import ShareholderCalculation
+        def create(**changes):
+            return ShareholderCalculation.objects.create(name='New main',as_of=date(2026,12,1),
+                scenario='combined',quarters=[1,2,3,4],source_job=self.run.source_job,
+                created_by=self.user,**changes)
+        latest=create(state='completed')
+        create(state='completed',is_archived=True)
+        create(state='running')
+        for snapshot in (str(self.run.pk),'invalid'):
+            page=self.client.get(reverse('motivation_reports'),{'snapshot':snapshot})
+            self.assertEqual(page.context['run'],latest)
+            self.assertContains(page,reverse('motivation_shareholder_report',args=[latest.pk,'team']))
+            self.assertNotContains(page,'name="snapshot"')
+            self.assertContains(page,'Последний сохранённый расчёт')
+
+    def test_latest_saved_2027_is_used_even_with_old_selection(self):
+        old=self.plan()
+        latest=StaffPlanCalculation.objects.create(plan=old.plan,version=old.version,created_by=self.user,
+            inputs=old.inputs,result=old.result)
+        page=self.client.get(reverse('motivation_reports'),{'year':'2027','snapshot':old.pk})
+        self.assertEqual(page.context['run'],latest)
+        self.assertContains(page,reverse('motivation_main_plan_report',args=[latest.pk]))
+        self.assertNotContains(page,'name="snapshot"')
+        self.assertEqual(self.client.get(reverse('motivation_main_plan_report',args=[old.pk])).status_code,200)

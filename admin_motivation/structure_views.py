@@ -12,17 +12,6 @@ from base.access import can_access
 from .services.shareholder_scope import scoped_request,current,report_kinds
 
 
-def selected_run(runs,value,uuid=False):
-    if not value:return runs.first()
-    try:
-        if uuid:
-            from uuid import UUID
-            value=UUID(value)
-        else:value=int(value)
-    except (ValueError,TypeError,AttributeError):raise Http404('Некорректный расчёт.')
-    return get_object_or_404(runs,pk=value)
-
-
 def year(request):
     value=request.GET.get('year','2026')
     if value not in ('2026','2027'):raise Http404('Доступны 2026 и 2027 годы.')
@@ -39,14 +28,14 @@ def reports(request):
         if selected!=2027:raise PermissionDenied
     if selected==2026:
         runs=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=2026).order_by('-created_at','-pk')
-        run=selected_run(runs,request.GET.get('snapshot'),uuid=True)
+        run=runs.first()
         from .services.shareholder_reports import TITLES
         cards=[{'title':TITLES[k],'url':reverse('motivation_shareholder_report',args=[run.pk,k])} for k in TITLES if k in report_kinds(request.user)] if run else []
     else:
         runs=StaffPlanCalculation.objects.select_related('plan','version').order_by('-created_at','-pk')
-        run=selected_run(runs,request.GET.get('snapshot'))
+        run=runs.first()
         cards=[{'title':'Плановая премия сотрудников · 100% плана','url':reverse('motivation_main_plan_report',args=[run.pk])}] if run else []
-    return render(request,'admin_motivation/main_reports.html',{'year':selected,'runs':runs[:50],'run':run,'cards':cards,'skip_motivation_workflow':True,'can_calculate':can_start(request.user)})
+    return render(request,'admin_motivation/main_reports.html',{'year':selected,'run':run,'cards':cards,'skip_motivation_workflow':True,'can_calculate':can_start(request.user)})
 
 
 @require_http_methods(['GET','POST'])
