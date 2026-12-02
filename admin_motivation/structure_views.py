@@ -30,11 +30,11 @@ def reports(request):
         runs=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=2026).order_by('-created_at','-pk')
         run=runs.first()
         from .services.shareholder_reports import TITLES
-        cards=[{'title':TITLES[k],'url':reverse('motivation_shareholder_report',args=[run.pk,k])} for k in TITLES if k in report_kinds(request.user)] if run else []
+        cards=[{'key':k,'title':TITLES[k],'url':reverse('motivation_shareholder_report',args=[run.pk,k])} for k in TITLES if k in report_kinds(request.user)] if run else []
     else:
         runs=StaffPlanCalculation.objects.select_related('plan','version').order_by('-created_at','-pk')
         run=runs.first()
-        cards=[{'title':'Плановая премия сотрудников · 100% плана','url':reverse('motivation_main_plan_report',args=[run.pk])}] if run else []
+        cards=[{'key':'plan','title':'Плановая премия сотрудников · 100% плана','url':reverse('motivation_main_plan_report',args=[run.pk])}] if run else []
     return render(request,'admin_motivation/main_reports.html',{'year':selected,'run':run,'cards':cards,'skip_motivation_workflow':True,'can_calculate':can_start(request.user)})
 
 

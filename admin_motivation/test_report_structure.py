@@ -162,7 +162,8 @@ class LatestMainReportTests(TestCase):
             self.assertEqual(page.context['run'],latest)
             self.assertContains(page,reverse('motivation_shareholder_report',args=[latest.pk,'team']))
             self.assertNotContains(page,'name="snapshot"')
-            self.assertContains(page,'Последний сохранённый расчёт')
+            self.assertNotContains(page,'Последний сохранённый расчёт')
+            self.assertContains(page,'report-illustrations/team.svg')
 
     def test_latest_saved_2027_is_used_even_with_old_selection(self):
         old=self.plan()
