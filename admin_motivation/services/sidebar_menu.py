@@ -46,7 +46,16 @@ def menu(context):
         scope=politician_scope(request.user) or {};branches=scope.get('subdivision',[]);branches=[branches] if isinstance(branches,str) else branches
         can_moscow='Д-Москва' in [canonical(n,mapping()) for n in branches]
     if admin:moscow.append(link('Расчёт · IV квартал и год','motivation_calculations',route=='motivation_calculations'))
-    if can_moscow:moscow.append(link('Отчёты','motivation_moscow_reports',route in ('motivation_moscow_reports','motivation_report_next')))
+    if can_moscow:
+        report_active=route in ('motivation_moscow_reports','motivation_report_next')
+        children=[]
+        if request is not None and getattr(request.user,'is_authenticated',False):
+            from .reports_next import available
+            current_kind=getattr(request.resolver_match,'kwargs',{}).get('kind')
+            children=[link('Все отчёты','motivation_moscow_reports',route=='motivation_moscow_reports')]
+            children.extend(dict(label=title[0],url=reverse('motivation_report_next',args=[kind]),
+                active=route=='motivation_report_next' and current_kind==kind) for kind,title in available(request.user).items())
+        moscow.append(link('Отчёты','motivation_moscow_reports',report_active,children=children))
     group('moscow_2026','Д-Москва 2026',moscow,any(i['active'] for i in moscow))
     group('reports','Отчёты',reports,any(i['active'] for i in reports))
     return groups
