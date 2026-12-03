@@ -93,6 +93,7 @@
    const count = Number(matrix.dataset.matrixPeriods);
    const forecast = Number(matrix.dataset.forecastColumns)||0;
    matrix.dataset.mode = matrixDetails.checked ? 'detail' : 'basic';
+   if (matrix.hasAttribute('data-premium-schema')) return;
    matrix.style.setProperty('--nr-matrix-metrics', count * ((matrixDetails.checked ? 4 : 2)+forecast) + (matrixDetails.checked ? 6 : 4)+forecast);
   });
  });

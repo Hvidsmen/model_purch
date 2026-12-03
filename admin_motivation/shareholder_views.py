@@ -213,6 +213,8 @@ def report(request,pk,kind):
                 if kind=='mine':
                     from .services.minimum_plan_premium import enrich as enrich_minimum
                     enrich_minimum(display,data)
+                    from .services.personal_matrix_premiums import enrich as enrich_matrix_premiums
+                    enrich_matrix_premiums(display,data)
                     from .services.personal_period_explanations import failed_conditions
                     context['personal_failed_conditions']=failed_conditions(data)
                 if kind=='today':

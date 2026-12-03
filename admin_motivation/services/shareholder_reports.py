@@ -190,7 +190,9 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         performance.extend(presentation_rows(perf,kind));department.extend(presentation_rows(dept,DEPARTMENT))
         sections.append({'kind':kind,'data':data})
         annual=defaultdict(lambda:ZERO)
-        for row in multipliers.apply([row for row in records(run,'annual_'+tag) if matching(row)]):
+        annual_source=multipliers.apply([row for row in records(run,'annual_'+tag) if matching(row)])
+        if include_minimum:data['_annual_rows']=annual_source
+        for row in annual_source:
             annual[(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',str(row['Квартал']))]+=Decimal(str(row.get('AnnualRUB' if currency=='RUB' else 'AnnualUSD') or 0))
         potential=defaultdict(lambda:ZERO)
         for row in filtered:
