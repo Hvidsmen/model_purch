@@ -27,7 +27,7 @@ class TodayBrowserTests(TestCase):
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.set_content(html)
                 feature=page.locator('.sh-page').evaluate('el=>el.outerHTML')
-                page.set_content('<style>body{margin:20px;background:#f5f6fa;font:14px system-ui,sans-serif;color:#243650}*{box-sizing:border-box}a{color:#7560be}'+css+'</style>'+feature)
+                page.set_content('<style>body{margin:20px;background:#f5f6fa;font:14px system-ui,sans-serif;color:#243650}*{box-sizing:border-box}a{color:#7560be}'+css+'</style>'+'<div class="content-wrapper">'+feature+'</div>')
                 page.add_script_tag(content=(static/'shareholder_today.js').read_text())
                 expect(page.get_by_role('tab',name='Мои результаты')).to_have_attribute('aria-selected','true')
                 expect(page.locator('#today-fact')).to_be_visible()
@@ -43,6 +43,8 @@ class TodayBrowserTests(TestCase):
                 for width in (1440,390):
                     page.set_viewport_size({'width':width,'height':1000})
                     self.assertTrue(page.locator('.today-shell').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
+                    self.assertTrue(page.locator('#today-fact .nr-personal-cards').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
+                    self.assertTrue(page.locator('#today-fact .nr-personal-cards>.nr-period').evaluate_all('els=>els.every(e=>e.getBoundingClientRect().right<=e.parentElement.getBoundingClientRect().right+1)'))
                     page.locator('.today-shell').screenshot(path=f'/workspace/shareholder-today-{width}.png')
                 self.assertEqual(errors,[])
             finally:browser.close()
