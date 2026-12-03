@@ -5,6 +5,7 @@ from django.http import QueryDict
 from . import test_shareholders as fixtures
 from . import test_shareholder_role_access as access_fixtures
 from .services.shareholder_today import progress
+from .services.reports_next import period_code
 from base.access import POLITICIAN
 
 
@@ -52,6 +53,16 @@ class TodayReportTests(TestCase):
             self.assertNotContains(response,'name="period"')
         self.assertContains(self.client.get(self.url('team'),query),'name="period"')
 
+    def test_type_plan_card_uses_complete_coefficient_basis(self):
+        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD'})
+        ledger=response.context['ledger']
+        source=ledger['sections'][0]['data']['coefficient_performance']
+        expected=max((m for m in source if m['period']!='Итого'),key=lambda m:period_code(m['period']))
+        actual=response.context['today_department'][0]
+        for field in ('plan','fact','ratio'):self.assertEqual(actual[field],expected[field])
+        self.assertContains(response,'План вида · Политики · Д-Москва')
+        self.assertNotContains(response,'Подразделение · Д-Москва · Политики')
+
     def test_multiple_authors_require_selection_instead_of_mixed_personal_metrics(self):
         chunk=self.run.chunks.get(dataset='report_pol')
         chunk.payload += [{**r,'АвторСделки':'Другой'} for r in chunk.payload];chunk.save()
@@ -85,6 +96,16 @@ class TodayReportAccessTests(TestCase):
 
 
 class TodayProgressTests(SimpleTestCase):
+    def test_general_department_values_cannot_replace_coefficient_basis(self):
+        from types import SimpleNamespace
+        from .services.shareholder_today import enrich
+        ledger={'rows':[],'payout_threshold':D('.8'),'sections':[{'kind':'Политики','data':{'coefficient_performance':[{'subdivision':'A','year':2026,'period':'Год','plan':D(150),'fact':D(100),'ratio':D(2)/3}]}}]}
+        display={'goals':[],'period_cards':[],'product_sections':[{'kind':'Политики','periods':['Год'],'groups':[{'branch':'A','execution_rows':[{'total_metrics':{'plan':D(200),'fact':D(180),'ratio':D('.9')}}]}]}]}
+        context={};enrich(context,ledger,display,QueryDict('author=One'),SimpleNamespace())
+        self.assertEqual(context['today_department'][0]['plan'],150)
+        self.assertEqual(context['today_department'][0]['fact'],100)
+        self.assertEqual(context['today_department'][0]['ratio'],D(2)/3)
+
     def test_progress_is_bounded_and_missing_values_stay_empty(self):
         self.assertEqual(progress(None),0)
         self.assertEqual(progress(D(-1)),0)
