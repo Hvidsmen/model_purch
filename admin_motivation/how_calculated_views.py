@@ -50,3 +50,16 @@ def report(request,pk):
     selected={field:query.getlist(field)[0] if len(query.getlist(field))==1 else '' for field in ('subdivision','author','type')}
     return render(request,'admin_motivation/how_calculated.html',dict(selected=selected,run=run,people=page.object_list,page=page,page_query=target.urlencode(),mode=mode,query=query,choices=choices,kinds=available_kinds,tab_links=links,
         reports_url=reverse('motivation_reports')+'?year=2026',skip_motivation_workflow=True))
+
+
+@require_GET
+@scoped_request
+def guide(request,pk):
+    if not can_view(request.user):raise PermissionDenied
+    run=get_object_or_404(ShareholderCalculation,pk=pk,as_of__year=2026)
+    from .services.shareholder_regions import GATE_VERSION,gate_version
+    return render(request,'admin_motivation/calculation_guide_2026.html',{
+        'run':run,'policy_three_gates':gate_version(run)==GATE_VERSION,
+        'reports_url':reverse('motivation_reports')+'?year=2026',
+        'details_url':reverse('motivation_how_calculated',args=[run.pk]),
+        'skip_motivation_workflow':True})
