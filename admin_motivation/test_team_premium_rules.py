@@ -30,7 +30,7 @@ class TeamPremiumRuleTests(TestCase):
             self.assertNotIn(POTENTIAL,[m['label'] for m in cards['5']['premium_fields']])
             employee=section['rows'][0]
             for cell in employee['shareholder_premium_cells']:
-                if cell['code'] not in ('1','2','3','4','annual'):continue
+                if cell['code'] not in ('1','2','3','4'):continue
                 card=cards['5' if cell['code']=='annual' else cell['code']]
                 actual=[(m['label'],m['value']) for m in cell['metrics'] if not (cell['code']=='annual' and m['label']==POTENTIAL)]
                 expected=[(m['label'],m['value']) for m in card['premium_fields'] if not (cell['code']=='annual' and m['label']==POTENTIAL)]
@@ -85,3 +85,17 @@ class TeamPremiumRuleTests(TestCase):
                 self.assertEqual(next(m['value'] for m in cells['total']['metrics'] if m['label']==ACCRUED),1250*fx)
             total={m['label']:m['value'] for m in display['premium_fields']}
             self.assertEqual(total[POTENTIAL],potential_total(rows))
+
+    def test_annual_column_contains_quarter_accrual_after_minimum_without_bonus_line(self):
+        self.prepare()
+        for currency,fx in [('USD',D(1)),('RUB',D(90))]:
+            for periods in (['1','2','3','4','5'],['5']):
+                display=self.page(currency=currency,period=periods).context['presentation']
+                section=display['team_sections'][0]
+                for group in (section,section['rows'][0]):
+                    cell=next(c for c in group['shareholder_premium_cells'] if c['code']=='annual')
+                    labels=[m['label'] for m in cell['metrics']]
+                    self.assertEqual(labels[labels.index(MINIMUM)+1],'В годовую за кварталы')
+                    self.assertNotIn(BONUS,labels)
+                    value=next(m['value'] for m in cell['metrics'] if m['label']=='В годовую за кварталы')
+                    self.assertEqual(value,250*fx)
