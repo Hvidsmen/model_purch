@@ -70,6 +70,24 @@ class PlanTypeReportTests(TestCase):
         self.assertEqual(rows[1],['A','80','100','100','100'])
         self.assertEqual(rows[-1],['Итого','80','100','100','100'])
 
+    def test_excel_button_and_export_preserve_filters_numbers_zero_and_unknown(self):
+        from openpyxl import load_workbook
+        row=self.scenario.lines.get(subdivision='B');row.calculation=calculation(policy='0');row.calculation.pop('Кураторы');row.save(update_fields=['calculation'])
+        page=self.client.get(self.url,{'scope':'types','subdivision':'B','brand':'Brand'})
+        self.assertContains(page,'Скачать Excel')
+        link=page.context['excel_url']
+        self.assertIn('subdivision=B',link);self.assertIn('brand=Brand',link)
+        response=self.client.get(self.url+link)
+        self.assertEqual(response.status_code,200)
+        self.assertIn('.xlsx',response['Content-Disposition'])
+        book=load_workbook(io.BytesIO(b''.join(response.streaming_content)));self.addCleanup(book.close);response.close()
+        sheet=book.active
+        self.assertEqual(list(sheet.values)[1],('B',0,100,100,'—'))
+        self.assertEqual(list(sheet.values)[2],('Итого',0,100,100,'—'))
+        self.assertEqual(sheet['B2'].data_type,'n')
+        self.assertEqual(sheet.freeze_panes,'B2')
+
+
 
 class CalculatedTypeReportTests(TestCase):
     from .test_sales_plans import SalesPlanTests as _fixture
