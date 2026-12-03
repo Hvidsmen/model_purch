@@ -1,8 +1,9 @@
 """Shared personal-report premium fields for team summaries and employee cells."""
 from .minimum_plan_premium import enrich as minimum
 from .shareholder_team_columns import known
-from .premium_field_rules import fields,POTENTIAL
+from .premium_field_rules import fields,POTENTIAL,BONUS
 from .shareholder_original_rules import potential_total
+from .plan_premium_forecast import number
 
 
 def enrich(display,ledger):
@@ -16,7 +17,7 @@ def enrich(display,ledger):
             item['premium_fields']=fields(item['total'],item.get('minimum_plan'),item.get('annual_accrual'),known(row.get('potential_bonus') for row in rows),known(row['bonus'] for row in rows),code=card['code'],original=display['premium_original_rules'])
     display['premium_fields']=fields(display['total'],display['minimum_plan'],display.get('annual_accrual'),summary=True)
     add_potential(display['premium_fields'],display.get('potential_bonus'),display['premium_original_rules'])
-    employee_columns(display)
+    employee_columns(display,ledger)
 
 
 def add_potential(metrics,value,original):
@@ -24,7 +25,19 @@ def add_potential(metrics,value,original):
         metrics.append(dict(label=POTENTIAL,value=value))
 
 
-def employee_columns(display):
+def employee_columns(display,ledger):
+    annual_by_person={}
+    currency=ledger.get('currency','USD')
+    for section in ledger.get('sections',[]):
+        for row in section.get('data',{}).get('_annual_rows',[]):
+            key=(section['kind'],row.get('Подразделение') or '—',row.get('АвторСделки') or '—')
+            annual_by_person.setdefault(key,[]).append(number(row.get('AnnualRUB' if currency=='RUB' else 'AnnualUSD')))
+    def annual_for(raw):
+        keys={(r['kind'],r['subdivision'],r['author']) for r in raw}
+        if keys and all(key in annual_by_person for key in keys):
+            return known(known(annual_by_person[key]) for key in keys)
+        return known(r.get('annual_accrual') for r in raw if r['code']!='5')
+
     codes=[c['code'] for c in display['period_columns']];quarters=[c for c in codes if c!='5']
     columns=[dict(code=c,label=f'Премия за {c} кв.') for c in quarters]
     if quarters:columns.append(dict(code='quarters',label='Итого за кварталы'))
@@ -43,6 +56,9 @@ def employee_columns(display):
             metrics=fields(accrued,min_value,known(r.get('annual_accrual') for r in selected if r['code']!='5'),
                 known(r.get('potential_bonus') for r in selected),known(r['bonus'] for r in selected),code=code,
                 original=display.get('premium_original_rules'),summary=key in ('quarters','total'))
+            if key=='annual':
+                metrics=[m for m in metrics if m['label']!=BONUS]
+                metrics.insert(2,dict(label='В годовую за кварталы',value=annual_for(raw)))
             if key in ('quarters','annual','total'):
                 add_potential(metrics,potential_total(selected),display.get('premium_original_rules'))
             for i,metric in enumerate(metrics):
