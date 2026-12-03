@@ -101,3 +101,7 @@
 #manager-detail-report[data-show-catchup="false"] .report-period-header{grid-template-columns:280px repeat(calc(var(--report-blocks) - 1),calc((var(--report-columns) - 2)*112px)) calc((var(--report-columns) - 1)*112px)}
 
 #manager-detail-report .manager-period-end{border-right:3px solid #7861b3!important}
+
+#manager-detail-report[data-premium-schema]{min-width:max-content;--manager-label-width:240px}
+#manager-detail-report[data-premium-schema] .division-report-grid{width:max-content;min-width:100%;grid-template-columns:var(--manager-label-width) repeat(calc(var(--report-blocks)*var(--report-columns)),120px)}
+#manager-detail-report[data-premium-schema] .report-period-header>strong{grid-column:span var(--report-columns)}

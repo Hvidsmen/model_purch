@@ -16,6 +16,9 @@ PERCENT = '0.00%'
 def report_excel(data, parameters, scope='all', *, provenance=None,allocation_rows=None):
     if scope not in ('all', 'summary', 'detail'):
         raise ValidationError('Неизвестная таблица для выгрузки.')
+    if data.get('premium_schema'):
+        from .detail_premium_excel import workbook
+        return workbook(data,scope,provenance)
     book = Workbook(write_only=True)
     book.properties.title = 'Мотивация. Детально'
     book.properties.creator = 'Рабочий портал'
