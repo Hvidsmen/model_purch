@@ -36,7 +36,7 @@ class DealSingleScrollTests(TestCase):
             page.wait_for_function("!document.querySelector('.deal-floating-header').hidden")
             self.assertEqual(page.locator('.deal-floating-header').bounding_box()['y'],0)
             page.locator('.deal-floating-header [data-deal-column="6"]').click()
-            self.assertTrue(page.get_by_role('dialog').is_visible())
+            self.assertTrue(page.get_by_role('dialog').is_visible(),page.evaluate("[...document.querySelectorAll('[role=dialog]')].map(e=>({html:e.outerHTML.slice(0,200),rect:e.getBoundingClientRect().toJSON(),display:getComputedStyle(e).display,visibility:getComputedStyle(e).visibility}))"))
             page.get_by_role('button',name='Закрыть',exact=True).click()
             page.evaluate("document.querySelector('#deal-detail-toggle').checked=true;document.querySelector('#deal-detail-toggle').dispatchEvent(new Event('change',{bubbles:true}))")
             page.evaluate("document.querySelector('#deal-scroll').scrollLeft=300")
@@ -52,4 +52,45 @@ class DealSingleScrollTests(TestCase):
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
             page.evaluate("const space=document.createElement('div');space.style.height='1200px';document.body.append(space);window.scrollTo(0,document.body.scrollHeight)");page.wait_for_timeout(100)
             self.assertTrue(page.locator('.deal-floating-header').evaluate('(e)=>e.hidden'))
+            self.assertEqual(errors,[]);browser.close()
+
+    def test_partner_header_outside_layout_and_expanded_rows_have_one_scroll(self):
+        from playwright.sync_api import sync_playwright
+        self.prepare()
+        self.save([dict(self.row,Партнер='P001',Номер='extra'+str(i)) for i in range(55)],sequence=1)
+        response=self.client.get(self.url,self.query('&deal_view=partners'))
+        html=response.content.decode();group=response.context['data']['partner_groups'][0]
+        details=self.client.get(self.url+group['details_url']).json()
+        options=self.client.get(self.url,self.query('&deal_view=partners&_partner_column_choices=0')).json()
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+            page=browser.new_page(viewport=dict(width=1440,height=900));errors=[]
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            def serve(route):
+                path=urlparse(route.request.url).path
+                if path.startswith('/static/'):
+                    file=finders.find(path[len('/static/'):])
+                    route.fulfill(path=file) if file else route.fulfill(status=404)
+                elif '_partner_column_choices=' in route.request.url:route.fulfill(body=json.dumps(options),content_type='application/json')
+                elif '_partner_rows=' in route.request.url:route.fulfill(body=json.dumps(details),content_type='application/json')
+                else:route.fulfill(body=html,content_type='text/html')
+            page.route('**/*',serve);page.goto('http://testserver'+self.url+'?'+self.query('&deal_view=partners').urlencode())
+            # Layout containers may establish their own fixed-position coordinate system.
+            page.evaluate("document.querySelector('.content-wrapper').style.transform='translateZ(0)'")
+            page.evaluate("window.scrollTo(0,document.querySelector('[data-deal-partners]').getBoundingClientRect().top+window.scrollY+100)")
+            page.wait_for_function("!document.querySelector('.deal-floating-header').hidden")
+            self.assertEqual(page.locator('.deal-floating-header').bounding_box()['y'],0)
+            self.assertTrue(page.evaluate("document.querySelector('[data-deal-partners]').scrollHeight<=document.querySelector('[data-deal-partners]').clientHeight+1"))
+            page.locator('.deal-floating-header [data-column-group="partner"]').first.click()
+            self.assertTrue(page.get_by_role('dialog').is_visible(),page.evaluate("[...document.querySelectorAll('[role=dialog]')].map(e=>({html:e.outerHTML.slice(0,200),rect:e.getBoundingClientRect().toJSON(),display:getComputedStyle(e).display,visibility:getComputedStyle(e).visibility}))"))
+            page.get_by_role('button',name='Закрыть',exact=True).click()
+            page.evaluate("document.querySelector('.nr-deal-partner').open=true")
+            page.wait_for_function("document.querySelector('.nr-deal-partner .nr-deal-table')!==null")
+            self.assertTrue(page.evaluate("""() => {
+              const frame=document.querySelector('.nr-deal-partner .nr-table-wrap');
+              return frame.clientHeight>620 && frame.scrollHeight<=frame.clientHeight+1;
+            }"""))
+            page.evaluate("window.scrollTo(0,document.querySelector('.nr-deal-partner .nr-deal-table').getBoundingClientRect().top+window.scrollY+100)")
+            page.wait_for_function("document.querySelector('.deal-floating-header .nr-deal-table')!==null")
+            self.assertEqual(page.locator('.deal-floating-header').bounding_box()['y'],0)
             self.assertEqual(errors,[]);browser.close()

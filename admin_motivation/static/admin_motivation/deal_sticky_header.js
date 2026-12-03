@@ -1,7 +1,7 @@
 /* Keep horizontal scrolling local, and vertical scrolling on the page. */
 (() => {
  const page=document.querySelector('.nr-deals-page');if(!page)return;
- const floating=document.createElement('div');floating.className='deal-floating-header';floating.hidden=true;page.append(floating);
+ const floating=document.createElement('div');floating.className='nr-page nr-deals-page deal-floating-header';floating.hidden=true;document.body.append(floating);
  const sources=new Map();let pending=false,current=null,copy=null,dirty=true;
  function register(){
   page.querySelectorAll('.nr-deal-table,.nr-partner-head').forEach(element=>{
@@ -33,9 +33,9 @@
   if(active.element.matches('table')){
    copy.style.tableLayout='fixed';
    [...active.head.rows[0].cells].forEach((cell,i)=>{
-    const width=cell.getBoundingClientRect().width+'px';Object.assign(copy.tHead.rows[0].cells[i].style,{width,minWidth:width,maxWidth:width,transform:getComputedStyle(cell).position==='sticky'?`translateX(${active.frame.scrollLeft}px)`:''});
+    const computed=getComputedStyle(cell),width=cell.getBoundingClientRect().width+'px';Object.assign(copy.tHead.rows[0].cells[i].style,{width,minWidth:width,maxWidth:width,font:computed.font,padding:computed.padding,lineHeight:computed.lineHeight,transform:getComputedStyle(cell).position==='sticky'?`translateX(${active.frame.scrollLeft}px)`:''});
    });
-  }else copy.style.gridTemplateColumns=getComputedStyle(active.head).gridTemplateColumns;
+  }else{const computed=getComputedStyle(active.head);Object.assign(copy.style,{gridTemplateColumns:computed.gridTemplateColumns,font:computed.font,padding:computed.padding,gap:computed.gap});}
  }
  function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
  window.addEventListener('scroll',schedule,{passive:true,capture:true});window.addEventListener('resize',schedule);
