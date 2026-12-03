@@ -37,7 +37,7 @@ def create(configuration,user):
     return ShareholderCalculation.objects.create(name=configuration['name'],as_of=configuration['as_of'],scenario=configuration['scenario'],
         quarters=sorted(int(v) for v in configuration['quarters']),threshold_percent=0,source_job=job,created_by=user,
         configuration={**parameters,'author_allocation':'original-v1','fao_reviews':vector(job.fact_year),'payout_threshold_timeline':timeline(),'rule':RULE,'source_job_key':str(job.key),
-            'regional_rule':regions.RULE,'regional_rates':regions.approved_rates(),'planning_group_rules':frozen(),
+            'regional_rule':regions.RULE,'regional_gate_version':regions.GATE_VERSION,'regional_rates':regions.approved_rates(),'planning_group_rules':frozen(),
             'forecast_usd_rub':str(configuration['forecast_usd_rub']) if configuration.get('forecast_usd_rub') is not None else None})
 
 
@@ -148,13 +148,13 @@ def execute(run,connector=None):
                   'closed_deals_version':'closed-deals-v1',
                   'quarter_rule':('Q1 always paid; Q2 eligibility Q1+Q2; Q3 Q3; Q4 and year Q1–Q4; annual contributions Q1–Q4; year-end catch-up' if enabled(run) else 'I–III separate if selected; IV and annual Moscow+TT combined')}
         if regions.enabled(run):
-            metadata.update(regional_rule=regions.RULE,regional_gate_version=regions.GATE_VERSION,branches=list(regions.BRANCHES),regional_plan_basis='positive named original-author turnover through cutoff; per subdivision' if config.get('author_allocation')=='original-v1' else 'all 2026 through cutoff, after reassignment; per subdivision',regional_rate_source='approved portal versions frozen at creation')
+            metadata.update(regional_rule=regions.RULE,regional_gate_version=regions.gate_version(run),branches=list(regions.BRANCHES),regional_plan_basis='positive named original-author turnover through cutoff; per subdivision' if config.get('author_allocation')=='original-v1' else 'all 2026 through cutoff, after reassignment; per subdivision',regional_rate_source='approved portal versions frozen at creation')
         from .plan_premium_forecast import HISTORY_SQL,VERSION as FORECAST_VERSION,plan_sql
         progress(run,'Сохранение статистики ступеней скидки за 2025 год для прогноза')
         save_query(run,cursor,'combined','forecast_history',HISTORY_SQL)
         metadata['plan_forecast_version']=FORECAST_VERSION
         for mode,definition in definitions.items():
-            batch=private_sql(definition,mode,run.pk,original_rules=enabled(run),regional_policy=regions.enabled(run),original_authors=config.get('author_allocation')=='original-v1',planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules',[])))
+            batch=private_sql(definition,mode,run.pk,original_rules=enabled(run),regional_policy=regions.enabled(run),regional_gates=regions.gate_version(run),original_authors=config.get('author_allocation')=='original-v1',planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules',[])))
             from .version_thresholds import patch as patch_thresholds,TABLE as THRESHOLD_TABLE
             if config.get('payout_threshold_timeline'):batch=patch_thresholds(batch,table='#share_payout_thresholds',required=True)
             batch=batch.replace(THRESHOLD_TABLE,'#share_payout_thresholds')
@@ -197,7 +197,7 @@ def execute(run,connector=None):
                 counts['report']+=report_count;counts['eligibility']+=eligibility_count
                 query=performance_sql(source,coefficient_type=kind).replace('DataWH.motivation.PlanFactAll2026','#share_plan_fact')
                 if enabled(run):query=original_performance_sql(query)
-                if regions.enabled(run) and kind=='Политики':query=regions.performance_sql(query)
+                if regions.enabled(run) and kind=='Политики':query=regions.performance_sql(query,gate_version=regions.gate_version(run))
                 counts['performance']+=save_query(run,cursor,mode,'perf_'+tag,query,kind=kind)
                 query=department_sql(source).replace('DataWH.motivation.PlanFactAll2026','#share_plan_fact')
                 if enabled(run):query=original_performance_sql(query)

@@ -7,12 +7,17 @@ from .pilot_formula import mask_sql
 
 RULE='rostov-piter-policy-plans-2026-v1'
 KEY_FORMAT='portal-goods-v2'
-GATE_VERSION='four-checks-v1'
+GATE_VERSION='policy-personal-formula-v2'
+LEGACY_GATE_VERSION='four-checks-v1'
 REGIONS=('Д-Ростов','Д-Питер')
 BRANCHES=('Д-Москва','ТЕРМОТРЕЙД',*REGIONS)
 REGION_SQL="N'Д-Ростов',N'Д-Питер'"
 BRANCH_SQL="N'Д-Москва',N'ТЕРМОТРЕЙД',"+REGION_SQL
 FIELDS=('DateFrom','DateTo','Subdivision','PGSales','Group_','Brand','TypeCoeff','K0','K1','K2','K3','K4','VariationCalculate')
+
+
+def gate_version(run):
+    return getattr(run,'configuration',{}).get('regional_gate_version') or getattr(run,'metadata',{}).get('regional_gate_version') or LEGACY_GATE_VERSION
 
 
 def enabled(run):return getattr(run,'configuration',{}).get('regional_rule')==RULE
@@ -196,7 +201,7 @@ def _query_branch_end(code, start):
     return len(code)
 
 
-def patch(source,*,original_authors=False):
+def patch(source,*,original_authors=False,gate_version=GATE_VERSION):
     """Applied only to a new shareholder batch; Moscow's native expressions stay."""
     mask=mask_sql(source)
     fact=re.search(r';\s*WITH\s+fact\s+AS\s*\(',mask,re.I)
@@ -289,7 +294,7 @@ IF EXISTS(SELECT 1 FROM #share_transformed s JOIN dbo.Subdivisions b ON b.Subdiv
         split_sql=split_sql.replace("CASE WHEN p.[ГруппаПлановПродаж] IN(N'1. RAC',N'2. VRF',N'3. PROF') THEN p.[ГруппаТоваров] ELSE N'*' END",'DataWH.motivation.fn_CoeffGroupERP(p.[ГруппаПлановПродаж],p.[ГруппаТоваров])')
         split_sql=split_sql.replace("CASE WHEN p.[ГруппаТоваров] IN(N'Бытовые кондиционеры',N'Полупромышленные кондиционеры',N'Системы мульти-сплит',N'Системы VRF') THEN p.[Марка] ELSE N'' END",'DataWH.motivation.fn_CoeffBrand(p.[ГруппаТоваров],p.[Марка])')
     source=source[:point.start()]+split_sql+source[point.start():]
-    return triple_gates(fallback_formulas(source))
+    return triple_gates(fallback_formulas(source),gate_version=gate_version)
 
 
 DEPARTMENT_GATES_SQL='''
@@ -313,8 +318,8 @@ GROUP BY p.[Подразделение],p.[Год],w.Period_;
 '''
 
 
-def triple_failure(period, qualifier='#pf_base'):
-    """Branch, policy base, employee total and configured formula must all pass."""
+def triple_failure(period, qualifier='#pf_base',*,gate_version=GATE_VERSION):
+    """Policy base, employee total and configured formula; legacy branch gate stays frozen."""
     if str(period) not in ('2','3','4','5'):raise ValueError('Q1 is unconditional')
     department="COALESCE((SELECT MAX(d.Execution_) FROM #share_region_department d WHERE d.[Подразделение]="+qualifier+".[Подразделение] AND d.[Год]="+qualifier+".[Год] AND d.Period_="+str(period)+'),0)'
     policy="COALESCE((SELECT MAX(c.Execution_) FROM #share_region_policy c WHERE c.[Подразделение]="+qualifier+".[Подразделение] AND c.[Год]="+qualifier+".[Год] AND c.Period_="+str(period)+'),0)'
@@ -326,11 +331,11 @@ def triple_failure(period, qualifier='#pf_base'):
     formula+=" WHEN VariationCalculate=N'Группа товаров' THEN "+ratio(('ГруппаПлановПродаж','ГруппаТоваров'))
     formula+=" WHEN VariationCalculate=N'Группа планов продаж' THEN "+ratio(('ГруппаПлановПродаж',))
     formula+=" WHEN VariationCalculate=N'Подразделение' THEN "+personal
-    formula+=" WHEN VariationCalculate=N'Подразделение(Глобально)' THEN "+department+' ELSE 0 END'
-    return '('+department+'<@PayoutThreshold OR '+policy+'<@PayoutThreshold OR '+personal+'<@PayoutThreshold OR ('+formula+')<@PayoutThreshold)'
+    formula+=" WHEN VariationCalculate=N'Подразделение(Глобально)' THEN "+(department if gate_version==LEGACY_GATE_VERSION else policy)+' ELSE 0 END'
+    return '('+(department+'<@PayoutThreshold OR ' if gate_version==LEGACY_GATE_VERSION else '')+policy+'<@PayoutThreshold OR '+personal+'<@PayoutThreshold OR ('+formula+')<@PayoutThreshold)'
 
 
-def triple_gates(source):
+def triple_gates(source,*,gate_version=GATE_VERSION):
     from .pilot_formula import closing
     labels=list(re.finditer(r"N?'(?P<period>[1-4]\s+Квартал[^']*|Год)'\s+(?:AS\s+)?\[?КварталМотивации\]?",source,re.I))
     if len(labels)!=6:raise ValidationError('Не распознаны периоды тройной проверки.')
@@ -356,12 +361,12 @@ def triple_gates(source):
             original=source[opening+1:comma]
             from .shareholder_original_rules import payout_relation
             _,qualifier=payout_relation(source,stop+1)
-            replacement='(('+region+' AND '+triple_failure(index+1,qualifier)+') OR (NOT '+region+' AND ('+original+')))'
+            replacement='(('+region+' AND '+triple_failure(index+1,qualifier,gate_version=gate_version)+') OR (NOT '+region+' AND ('+original+')))'
             edits.append((opening+1,comma,replacement));found+=1
         if found!=2:raise ValidationError('Не найдены две валюты выплаты для тройной проверки периода '+str(index+1))
     for start,end,value in sorted(edits,reverse=True):source=source[:start]+value+source[end:]
     # Insert after all native base exclusions, before any payout projection.
-    source=source[:starts[0]]+DEPARTMENT_GATES_SQL+POLICY_GATES_SQL+source[starts[0]:]
+    source=source[:starts[0]]+(DEPARTMENT_GATES_SQL if gate_version==LEGACY_GATE_VERSION else '')+POLICY_GATES_SQL+source[starts[0]:]
     return source
 
 
@@ -400,9 +405,10 @@ def fallback_formulas(source):
     return source
 
 
-def performance_sql(source):
-    """A regional global formula uses the same whole-branch base as its gate."""
-    source=source.replace("LTRIM(RTRIM(pf.[ТипКоэф]))=N'Политики'", "LTRIM(RTRIM(pf.[ТипКоэф]))=CASE WHEN pf.[Подразделение] IN ("+REGION_SQL+") THEN N'Продажи' ELSE N'Политики' END")
+def performance_sql(source,*,gate_version=GATE_VERSION):
+    """Global policy formula uses the same frozen policy/legacy branch base as its gate."""
+    if gate_version==LEGACY_GATE_VERSION:
+        source=source.replace("LTRIM(RTRIM(pf.[ТипКоэф]))=N'Политики'", "LTRIM(RTRIM(pf.[ТипКоэф]))=CASE WHEN pf.[Подразделение] IN ("+REGION_SQL+") THEN N'Продажи' ELSE N'Политики' END")
     from .motivation_exclusions import sql_allowed
     condition=sql_allowed('Политики',group_expression='pf.[ГруппаПлановПродаж]',channel_expression='pf.[Канал]')
     return source.replace(condition,'(pf.[Подразделение] IN ('+REGION_SQL+') OR ('+condition+'))')
