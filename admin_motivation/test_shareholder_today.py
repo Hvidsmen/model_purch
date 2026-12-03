@@ -21,6 +21,8 @@ class TodayReportTests(TestCase):
                 self.assertEqual(today.status_code,200)
                 self.assertEqual(today.context['presentation']['total'],mine.context['presentation']['total'])
                 self.assertContains(today,'На сегодня')
+                self.assertNotContains(today,'Сделки учитываются по исходным авторам')
+                self.assertNotContains(today,'Фильтры применяются к показу и Excel')
                 self.assertContains(today,'20.11.2026')
                 self.assertContains(today,'Данные о фактических выплатах не представлены')
                 self.assertNotContains(today,'Иван Петров')
