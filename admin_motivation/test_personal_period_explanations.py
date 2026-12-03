@@ -98,3 +98,16 @@ class PersonalPeriodExplanationsTests(SimpleTestCase):
                 self.assertIn('Начислено до распределения',html)
             context['single_personal']=False
             self.assertIn('Возможная премия',render_to_string('admin_motivation/reports_next/_my_periods.html',context))
+
+
+    def test_potential_year_catchup_caption_is_shown_only_for_zero_personal_accrual(self):
+        for paid in (D(100),D(0),D(-10)):
+            display,ledger=self.display()
+            display['show_catchup']=True
+            for card in display['period_cards']:
+                card.update(total=paid,amount=paid,potential_bonus=D(25))
+            context=dict(presentation=display,ledger=ledger,single_personal=True,shareholder_original_rules=True)
+            html=render_to_string('admin_motivation/reports_next/_my_periods.html',context)
+            with self.subTest(paid=paid):
+                self.assertEqual(html.count('+ к годовой при вып. плана'),len(display['period_cards']) if paid==0 else 0)
+                self.assertNotIn('Возможная доплата за кварталы',html)
