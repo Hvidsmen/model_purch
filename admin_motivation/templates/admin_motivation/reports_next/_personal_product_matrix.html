@@ -2,7 +2,7 @@
 <div class="nr-section-title"><h2 id="my-premium-products" tabindex="-1">Из каких товаров сложилась премия</h2><span>Способ расчёта → группа планов → товарная группа → бренд</span></div>
 {% for section in presentation.product_sections %}{% for group in section.groups %}
 <div class="nr-product-box nr-matrix" data-premium-schema data-matrix-plan-toggle data-matrix-periods="{{ section.periods|length }}" style="--nr-matrix-columns:{{ section.periods|length }};--nr-matrix-metrics:{{ section.premium_metric_count }}">
-<div class="nr-product-heading"><strong>{{ group.branch }}</strong><span>{{ group.author }} · Валюта премии: {{ ledger.currency }}</span></div>
+<div class="nr-product-heading"><strong>{{ group.branch }}{% if show_matrix_kind %} · {{ section.kind }}{% endif %}</strong><span>{{ group.author }} · Валюта премии: {{ ledger.currency }}</span></div>
 <div class="nr-product-scroll"><div class="nr-matrix-inner"><div class="nr-matrix-head">
 <div class="nr-matrix-periods"><span></span>{% for column in section.premium_columns %}<strong data-period-heading="{{ column.key }}" style="grid-column:span {{ column.count }}">{{ column.label|shareholder_period_label }}</strong>{% endfor %}</div>
 <div class="nr-matrix-grid nr-matrix-header"><span>Товарная матрица</span>{% for cell in group.premium_cells %}
