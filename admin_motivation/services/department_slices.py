@@ -70,5 +70,5 @@ def cards(items,*,cumulative=False):
         row['display_targets'].append(dict(label=item['period'],code=period_code(item['period']),plan=plan,fact=fact,ratio=ratio,
             remaining=max(plan-fact,Decimal(0)) if plan is not None and plan>0 and fact is not None else None,
             progress=min(max(ratio*100,0),100) if ratio is not None else 0))
-    for row in groups.values():row['display_targets']=period_cards(row['display_targets'],cumulative=cumulative)
+    for row in groups.values():row['display_targets']=period_cards(row['display_targets'],cumulative=cumulative,merge_unknown=cumulative)
     return list(groups.values())

@@ -1,7 +1,7 @@
 """Group goal cards by department/year/period so columns share row heights."""
 
 
-def period_cards(targets,cumulative=False):
+def period_cards(targets,cumulative=False,*,merge_unknown=False):
     """Merge equivalent IV/year goals after every coefficient basis is known."""
     from ..templatetags.report_format import report_cash,report_percent
     cards=[dict(target) for target in targets]
@@ -13,7 +13,8 @@ def period_cards(targets,cumulative=False):
         if conditions:
             values=[signature(item) for item in conditions]
             return tuple(values) if all(value is not None for value in values) else None
-        if card.get('plan') is None or card.get('fact') is None:return None
+        if card.get('plan') is None or card.get('fact') is None:
+            return ('unknown',card.get('formula'),card.get('scope_author')) if merge_unknown and card.get('plan') is None and card.get('fact') is None else None
         return (card.get('formula'),card.get('scope_author'),
                 *(report_cash(card.get(field)) for field in ('plan','fact','remaining')),report_percent(card.get('ratio')))
     fourth=next((card for card in cards if code(card)=='4'),None)

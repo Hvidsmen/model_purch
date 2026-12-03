@@ -82,6 +82,24 @@ class DepartmentSliceTests(TestCase):
 
 
 class DepartmentSliceSQLTests(SimpleTestCase):
+    def test_unknown_fourth_and_year_slices_merge_without_an_extra_layout_row(self):
+        items=[dict(kind=kind,subdivision='A',year=2026,period=period,plan=None,fact=None,diagnostic=True)
+            for kind in ('Канал ДПП','Товары HEAT') for period in ('1 Квартал','2 Квартал','3 Квартал','4 Квартал','Год')]
+        targets=service.cards(items,cumulative=True)
+        self.assertTrue(all(len(row['display_targets'])==4 for row in targets))
+        self.assertTrue(all(row['display_targets'][-1]['label']=='IV квартал и годовая часть' for row in targets))
+        result=layout({'team_sections':[],'department_slice_targets':targets})
+        self.assertEqual(len(result),4)
+        self.assertTrue(all(cell['cards'] for row in result for cell in row['cells']))
+
+    def test_different_or_single_slice_periods_are_not_hidden(self):
+        base=dict(kind='Канал ДПП',subdivision='A',year=2026,diagnostic=True)
+        targets=service.cards([{**base,'period':'4 Квартал','plan':D(10),'fact':D(5)},
+                               {**base,'period':'Год','plan':D(20),'fact':D(5)}],cumulative=True)
+        self.assertEqual(len(targets[0]['display_targets']),2)
+        targets=service.cards([{**base,'period':'Год','plan':None,'fact':None}],cumulative=True)
+        self.assertEqual(targets[0]['display_targets'][0]['label'],'Год')
+
     def test_sql_keeps_real_first_quarter_plan_and_nonreplicated_sales_base(self):
         from .services.shareholder_original_rules import performance_sql
         for name in ('dpp','heat'):
