@@ -88,6 +88,9 @@ def build(run, query, *, load=True):
         matched=[r for r in matched if (r.get('Партнер') or '')==query.get('_partner','')]
     matched.sort(key=lambda r: (-r['ДатаЗакрытияСделки'].toordinal(), str(r.get('Номер') or ''),
                                 str(r.get('Модель') or ''), str(r.get('АвторСделки') or '')))
+    from .deal_column_filters import apply,choices
+    if '_column_choices' in query:return dict(column_choices=choices(matched,query)),filters
+    matched=apply(matched,query)
     amounts = {'shipments': 'СуммаОтгрузокUSD', 'quarterly': 'СуммаКвМотивацииUSD', 'annual': 'СуммаМотивацииUSDГод'}
     authors = defaultdict(lambda: dict(count=0, shipments=Decimal(0), quarterly=Decimal(0), annual=Decimal(0)))
     for row in matched:
@@ -99,8 +102,15 @@ def build(run, query, *, load=True):
     if view=='partners' and query.get('_partner_rows')!='1':
         from .deal_partners import paginate
         data=paginate(matched,dict(summary=summary,totals=totals),query.get('page',1))
+        if query.get('export')=='xlsx':data['all_details']=matched
         return prepare(data,query),filters
     page = Paginator(matched, 50).get_page(query.get('page', 1))
     data = dict(summary=summary, totals=totals, details=list(page), page=page.number,
                 pages=page.paginator.num_pages, offset=(page.number-1)*50)
-    return prepare(data, query), filters
+    if query.get('export')=='xlsx':data['all_details']=matched
+    result=prepare(data,query)
+    selected={i:query.getlist('col_'+str(i)) for i in range(len(COLUMNS))}
+    result['column_filters']=True
+    for i,column in enumerate(result['columns']):
+        column.update(filter_index=i,filter_active=bool(selected[i]),sort_direction=query.get('col_dir','asc') if query.get('col_sort')==str(i) else '')
+    return result,filters
