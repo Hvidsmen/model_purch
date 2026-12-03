@@ -45,19 +45,29 @@ class ShareholderAuthorFilterTests(TestCase):
         self.assertEqual(response.context['query'].getlist('author'),[])
         data.assert_not_called()
 
-    def test_personal_report_accepts_multiple_authors_and_keeps_product_groups_separate(self):
-        params={'subdivision':'Д-Питер','author':['Питерский сотрудник','Общий сотрудник'],
-                'type':'Политики','period':'1'}
-        response=self.client.get(self.url('mine'),params)
+    def test_personal_report_requires_one_author_kind_and_branch_including_export(self):
+        from unittest.mock import patch
+        valid={'subdivision':'Д-Питер','author':'Питерский сотрудник','type':'Политики','period':'1'}
+        choices={'subdivision':['Д-Питер','Д-Ростов'],'author':['Питерский сотрудник','Общий сотрудник'],'type':['Политики','Продажи']}
+        for field in choices:
+            for value in (None,choices[field]):
+                query=dict(valid)
+                if value is None:query.pop(field)
+                else:query[field]=value
+                with self.subTest(field=field,value=value),patch.object(reports,'data_for') as calculate:
+                    response=self.client.get(self.url('mine'),query)
+                    self.assertEqual(response.status_code,200)
+                    self.assertTrue(response.context['needs_author'])
+                    calculate.assert_not_called()
+                    self.assertNotIn('ledger',response.context)
+                    self.assertEqual(self.client.get(self.url('mine'),{**query,'export':'xlsx'}).status_code,400)
+                    calculate.assert_not_called()
+        response=self.client.get(self.url('mine'),valid)
         self.assertEqual(response.status_code,200)
         self.assertFalse(response.context['needs_author'])
-        self.assertTrue(response.context['multiple_authors'])
-        self.assertEqual(response.context['ledger']['total'],180)
-        groups=response.context['presentation']['product_sections'][0]['groups']
-        self.assertEqual({group['author'] for group in groups},{'Питерский сотрудник','Общий сотрудник'})
-        self.assertNotContains(response,'<select name="author"')
-        self.assertContains(response,'Найти сотрудника')
-        self.assertContains(response,'Премии выбранных сотрудников по периодам')
-        exported=self.client.get(self.url('mine'),{**params,'export':'xlsx'})
-        self.assertEqual(exported.status_code,200)
-        exported.close()
+        self.assertEqual(response.context['ledger']['total'],90)
+        for field in ('author','type','subdivision'):
+            self.assertContains(response,'<select name="'+field+'" required')
+            self.assertNotContains(response,'type="checkbox" name="'+field+'"')
+        exported=self.client.get(self.url('mine'),{**valid,'export':'xlsx'})
+        self.assertEqual(exported.status_code,200);exported.close()
