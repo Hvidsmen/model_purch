@@ -25,7 +25,7 @@ def report(run,query,mode,kinds):
         person=people.setdefault(identity,dict(branch=identity[0],author=identity[1],kind=identity[2],products={}))
         key=tuple(row.get(field) or '—' for field in PRODUCT)
         position=person['products'].setdefault(key,dict(planning=key[0],goods=key[1],brand=key[2],native=[]))
-        estimate=minimum_estimate(row,quarter,annual,fx)
+        estimate=minimum_estimate(row,quarter,annual,fx) if mode=='discounts' else row
         position['native'].append(dict(row=row,minimum=estimate,part='annual' if row['code']=='5' else 'quarter'))
     result=[]
     for person in people.values():
@@ -48,7 +48,20 @@ def report(run,query,mode,kinds):
                 if all(v is not None and v>=0 for v in values):position['min_rates'].append(min(values))
             position['minimum_rate_low']=min(position['min_rates']) if len(position['min_rates'])==len(native) else None
             position['minimum_rate_high']=max(position['min_rates']) if len(position['min_rates'])==len(native) else None
-            position['details']=[dict(date=item['row'].get('ДатаЗакрытияСделки'),code=item['row']['code'],plan=number(item['row'].get('СуммаПланUSD')),rates=[number(item['row'].get(f'K{i}')) for i in range(5)],part=item['part'],premium=item['minimum'][item['part']]) for item in native]
+            position.pop('min_rates')
+            details={}
+            for item in native:
+                row=item['row'];rates=tuple(number(row.get(f'K{i}')) for i in range(5))
+                key=(item['part'],row['code'],rates)
+                detail=details.setdefault(key,dict(dates=[],plans=[],premiums=[],rates=rates,part=item['part'],code=row['code']))
+                if row.get('ДатаЗакрытияСделки'):detail['dates'].append(str(row['ДатаЗакрытияСделки']))
+                detail['plans'].append(number(row.get('СуммаПланUSD')))
+                detail['premiums'].append(item['minimum'][item['part']])
+            position['details']=[]
+            for detail in details.values():
+                dates=detail.pop('dates');plans=detail.pop('plans');premiums=detail.pop('premiums')
+                detail.update(date=min(dates) if dates else None,date_to=max(dates) if dates else None,count=len(plans),plan=total(plans),premium=total(premiums))
+                position['details'].append(detail)
             if mode=='discounts':
                 position['discounts']=[]
                 for i in range(5):
@@ -82,3 +95,41 @@ def report(run,query,mode,kinds):
         if mode=='discounts':person['forecast']=total(p['forecast'] for p in positions)
         result.append(person)
     return sorted(result,key=lambda p:(p['branch'],p['author'],p['kind']))
+
+
+def cached_plan(run,label,selection,build):
+    """Small, scoped caches for immutable plans only; never actual payroll."""
+    if run.state!='completed' or not run.completed_at:return build()
+    import hashlib,json,pickle
+    from django.core.cache import cache
+    from .shareholder_scope import current
+    scope=current.get()
+    identity=[str(run.pk),str(run.completed_at),run.scenario,run.metadata.get('plan_forecast_version'),
+        {key:run.configuration.get(key) for key in ('quarter_share','year_share','forecast_usd_rub','regional_rule')},
+        scope.cache_identity() if scope else 'unrestricted',selection]
+    key='how-plan-v2:'+label+':'+hashlib.sha256(json.dumps(identity,sort_keys=True,default=str).encode()).hexdigest()
+    value=cache.get(key)
+    if value is not None:return value
+    value=build()
+    if len(pickle.dumps(value))<=262144:cache.set(key,value,600)
+    return value
+
+
+def employee_links(run,kinds):
+    def build():
+        from .shareholder_reports import KINDS
+        from .shareholder_scope import permits
+        links={}
+        for kind in kinds:
+            for chunk in run.chunks.filter(dataset='forecast_plan_'+KINDS[kind]).only('payload').iterator():
+                for row in chunk.payload:
+                    if not permits(row,kind=kind,run=run):continue
+                    branch=row.get('Подразделение');author=row.get('АвторСделки')
+                    if branch and author:links.setdefault(branch,{}).setdefault(kind,set()).add(author)
+        return {branch:{kind:sorted(authors) for kind,authors in groups.items()} for branch,groups in links.items()}
+    return cached_plan(run,'employees',list(kinds),build)
+
+
+def selected_report(run,query,kinds):
+    selection=[sorted((key,query.getlist(key)) for key in ('subdivision','author','type','currency')),list(kinds)]
+    return cached_plan(run,'coefficients',selection,lambda:report(run,query,'coefficients',kinds))
