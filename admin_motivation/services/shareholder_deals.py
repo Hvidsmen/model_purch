@@ -91,6 +91,19 @@ def build(run, query, *, load=True):
     from .deal_column_filters import apply,choices
     if '_column_choices' in query:return dict(column_choices=choices(matched,query)),filters
     matched=apply(matched,query)
+    from .deal_partners import aggregate
+    from .partner_column_filters import COLUMNS as PARTNER_COLUMNS,headers
+    partner_items=None
+    if view=='partners' or any(key.startswith('partner_col_') for key in query) or '_partner_column_choices' in query:
+        partner_items=aggregate(matched)
+        if '_partner_column_choices' in query:
+            return dict(column_choices=choices(partner_items,query,columns=PARTNER_COLUMNS,prefix='partner_col_',endpoint='_partner_column_choices')),filters
+        partner_items=apply(partner_items,query,columns=PARTNER_COLUMNS,prefix='partner_col_')
+        permitted={group['partner'] for group in partner_items}
+        matched=[row for row in matched if (row.get('Партнер') or '') in permitted]
+        if view=='partners' and query.get('export')=='xlsx':
+            rank={group['partner']:index for index,group in enumerate(partner_items)}
+            matched.sort(key=lambda row:rank[row.get('Партнер') or ''])
     amounts = {'shipments': 'СуммаОтгрузокUSD', 'quarterly': 'СуммаКвМотивацииUSD', 'annual': 'СуммаМотивацииUSDГод'}
     authors = defaultdict(lambda: dict(count=0, shipments=Decimal(0), quarterly=Decimal(0), annual=Decimal(0)))
     for row in matched:
@@ -101,7 +114,8 @@ def build(run, query, *, load=True):
     totals = {key: sum((r[key] for r in summary), Decimal(0)) for key in ('count', *amounts, 'possible')}
     if view=='partners' and query.get('_partner_rows')!='1':
         from .deal_partners import paginate
-        data=paginate(matched,dict(summary=summary,totals=totals),query.get('page',1))
+        data=paginate(matched,dict(summary=summary,totals=totals),query.get('page',1),items=partner_items)
+        data['partner_columns']=headers(query)
         if query.get('export')=='xlsx':data['all_details']=matched
         return prepare(data,query),filters
     page = Paginator(matched, 50).get_page(query.get('page', 1))

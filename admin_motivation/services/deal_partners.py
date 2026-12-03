@@ -16,13 +16,18 @@ def mode(query):
     return value
 
 
-def paginate(rows, data, page):
+def aggregate(rows):
     partners=defaultdict(lambda: dict(count=0,shipments=Decimal(0),quarterly=Decimal(0),annual=Decimal(0)))
     for row in rows:
         result=partners[row.get('Партнер') or ''];result['count']+=1
         for key,column in AMOUNTS.items():
             result[key]+=Decimal(str(row.get(column) or 0))
     items=[dict(partner=key,**values,possible=values['quarterly']+values['annual']) for key,values in sorted(partners.items())]
+    return items
+
+
+def paginate(rows, data, page,*,items=None):
+    if items is None:items=aggregate(rows)
     selected=Paginator(items,50).get_page(page)
     data.update(deal_view='partners',partner_groups=list(selected),partner_count=len(items),details=[],
                 page=selected.number,pages=selected.paginator.num_pages,offset=(selected.number-1)*50)

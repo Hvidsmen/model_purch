@@ -20,14 +20,14 @@ def report(request, run):
     query.setdefault('start', run.as_of.replace(month=1, day=1).isoformat())
     query.setdefault('end', run.as_of.isoformat())
     data, filters, errors = None, [], []
-    load = not choices_only and (query.get('run') == '1' or bool(query.get('export')) or '_column_choices' in query)
+    load = not choices_only and (query.get('run') == '1' or bool(query.get('export')) or '_column_choices' in query or '_partner_column_choices' in query)
     try:
         data, filters = shareholder_deals.build(run, query, load=load)
         if load and (not query.get('type') or not query.get('subdivision')):
             raise ValidationError('Выберите тип коэффициента и подразделение.')
     except ValidationError as exc:
         errors = exc.messages
-    if '_column_choices' in query:
+    if '_column_choices' in query or '_partner_column_choices' in query:
         return JsonResponse({'errors':errors},status=400) if errors else JsonResponse((data or {}).get('column_choices',{'options':[],'more':False}))
     if choices_only:
         return JsonResponse({'errors': errors}, status=400) if errors else JsonResponse({
@@ -51,7 +51,7 @@ def report(request, run):
         for field in ('run', 'export', 'page', 'start', 'end', 'deal_view', '_partner', '_partner_rows'):
             target.pop(field, None)
         for field in list(target):
-            if field.startswith('col_') or field.startswith('_column_'):target.pop(field,None)
+            if field.startswith('col_') or field.startswith('_column_') or field.startswith('partner_col_') or field.startswith('_partner_column_'):target.pop(field,None)
         navigation.append(dict(title=title, active=key == 'deals', url=reverse(
             'motivation_shareholder_report', args=[run.pk, key]) + '?' + target.urlencode()))
     csv_query = query.copy(); csv_query['export'] = 'csv'; csv_query['run'] = '1'
@@ -60,7 +60,7 @@ def report(request, run):
     return render(request, 'admin_motivation/reports_next/deals.html', {
         'kind': 'deals', 'title': 'Факт закрытых сделок', 'shareholder_report': True,
         'skip_motivation_workflow': True, 'run': run, 'navigation': navigation,
-        'column_query':[(key,value) for key in query if key.startswith('col_') for value in query.getlist(key)],
+        'column_query':[(key,value) for key in query if key.startswith(('col_','partner_col_')) for value in query.getlist(key)],
         'query': query, 'filters': filters, 'data': data, 'errors': errors,
         'csv_url': '?' + csv_query.urlencode(), 'export_url': '?' + excel_query.urlencode(),
         'audit_url': reverse('motivation_shareholder_report', args=[run.pk, 'detail']) + '?' + audit_query.urlencode(),
