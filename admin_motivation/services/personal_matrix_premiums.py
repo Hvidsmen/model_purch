@@ -17,7 +17,6 @@ def total(values):
 
 def enrich(display,ledger):
     currency=ledger['currency'];suffix='RUR' if currency=='RUB' else 'USD'
-    cards={card['code']:card for card in display['period_cards']}
     original=ledger.get('original_rules',False)
     for section in display.get('product_sections',[]):
         kind=section['kind'];codes=[period_code(label) for label in section['periods']]
@@ -92,7 +91,7 @@ def enrich(display,ledger):
             fields=[('minimum','Мин. премия при 100% плана'),('remaining','Осталось до 100%, USD'),
                     ('ratio','Выполнение мотивации'),('accrued','Начислено до распределения')]
             if original and code!='5':fields.append(('annual','В годовую премию'))
-            if original and cards[code]['total']==0:fields.append(('potential','+ к годовой при вып. плана'))
+            if original and total(r['total'] for r in ledger['rows'] if r['kind']==kind and r['code']==code)==0:fields.append(('potential','+ к годовой при вып. плана'))
             if original and code=='5':fields.append(('bonus','Доплата к выплате'))
             columns.append(dict(code=code,label=label,key=str(len(columns)),fields=fields,count=len(fields)))
         fields=[('minimum','Мин. премия при 100% плана'),('remaining','Осталось до 100%, USD'),
