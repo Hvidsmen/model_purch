@@ -16,7 +16,8 @@ class HowCalculatedTests(TestCase):
         response=self.client.get(url)
         self.assertContains(response,'Как считается премия · кратко')
         self.assertContains(response,'максимум на 10%')
-        self.assertContains(response,'прежние условия')
+        self.assertIn('configuration',response.context['run'].get_deferred_fields())
+        self.assertContains(response,'Квартальная и годовая доли задаются в настройках расчёта')
         self.run.configuration['regional_gate_version']='policy-personal-formula-v2'
         self.run.save(update_fields=['configuration'])
         self.assertContains(self.client.get(url),'Общий план подразделения для них не является условием')
@@ -69,7 +70,10 @@ class HowCalculatedTests(TestCase):
         self.assertTrue(all(step['plan'] is None for step in discounts['positions'][0]['discounts']))
 
     def test_page_default_buttons_filters_catalog_and_scoped_reader(self):
-        page=self.client.get(self.url())
+        with patch('admin_motivation.how_calculated_views.how_calculated.report',side_effect=AssertionError('No forecast before selection')):
+            page=self.client.get(self.url())
+            self.assertEqual(self.client.get(self.url(),{'subdivision':'A','type':'Политики'}).context['people'],[])
+        self.assertEqual(self.client.get(self.url(),{'author':['One','Two']}).status_code,400)
         self.assertEqual(page.status_code,200);self.assertEqual(page.context['mode'],'coefficients')
         self.assertContains(page,'Коэффициенты');self.assertContains(page,'Скидки')
         self.assertContains(self.client.get(reverse('motivation_reports'),{'year':'2026'}),'Как считается')
@@ -79,6 +83,8 @@ class HowCalculatedTests(TestCase):
         self.assertEqual(filtered.status_code,200);self.assertEqual(filtered.context['people'],[])
         self.assertEqual(self.client.get(self.url(),{'view':'invalid'}).status_code,404)
         full=self.client.get(self.url(),{'period':'1','planning':'Missing','search':'Nobody'})
+        self.assertEqual(full.context['people'],[])
+        full=self.client.get(self.url(),{'subdivision':'A','type':'Политики','author':'One','period':'1','planning':'Missing','search':'Nobody'})
         self.assertEqual(len(full.context['people']),1)
         self.assertEqual(full.context['people'][0]['minimum'],D(2700))
 
@@ -110,7 +116,7 @@ class HowCalculatedScopeTests(TestCase):
             ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_'+tag,sequence=0,payload=[fixtures.plan(Подразделение=branch,АвторСделки=author,ТипКоэф=kind) for branch in ('A','B') for author in (OWN,OTHER)])
         self.login_role(POLITICIAN)
         url=reverse('motivation_how_calculated',args=[self.run.pk])
-        page=self.client.get(url)
+        page=self.client.get(url,{'subdivision':'A','type':'Политики','author':OWN})
         self.assertEqual(page.status_code,200)
         self.assertEqual([(p['branch'],p['author'],p['kind']) for p in page.context['people']],[('A',OWN,'Политики')])
         self.assertNotContains(page,OTHER)
