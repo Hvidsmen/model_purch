@@ -15,7 +15,7 @@ class PersonalFailedConditionsTests(SimpleTestCase):
         reasons.get('Д-Питер','Иванов',2026,'2',D(0))
         conditions=reasons.failures_for('Д-Питер','Иванов',2026,'2')
         self.assertEqual(len(conditions),1)
-        self.assertEqual(conditions[0]['label'],'Общая база мотивации')
+        self.assertEqual(conditions[0]['label'],'План отдела')
         self.assertEqual(conditions[0]['remaining'],D('8.44'))
         banner=failed_conditions({'rows':[{'failed_conditions':conditions}]})
         html=render_to_string('admin_motivation/reports_next/_personal_failed_conditions.html',{'personal_failed_conditions':banner})
@@ -31,7 +31,7 @@ class PersonalFailedConditionsTests(SimpleTestCase):
         reasons.get('Д-Питер','Иванов',2026,'2',D(0))
         conditions=reasons.failures_for('Д-Питер','Иванов',2026,'2')
         self.assertEqual({c['label']:c['remaining'] for c in conditions},
-            {'План подразделения':D(10),'Общая база мотивации':D(9),'Личный план':D(40),'План по формуле «Группа планов продаж» (RAC)':D(30)})
+            {'План подразделения':D(10),'План отдела':D(9),'Личный план':D(40),'План по формуле «Группа планов продаж» (RAC)':D(30)})
 
     def test_passed_gates_q1_and_non_threshold_zero_do_not_produce_banner(self):
         raw=[fixtures.source(1,90),fixtures.source(2,96)]
@@ -66,7 +66,7 @@ class PersonalFailureBannerReportTests(TestCase):
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='report_pol',sequence=0,payload=shareholder_runner.serial(rows))
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='eligibility_pol',sequence=0,payload=[gate(r,False) for r in rows if r['КварталМотивации']=='Год'])
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='dept_pol',sequence=0,payload=[{'Подразделение':'Д-Питер','Год':2026,'КварталМотивации':'2 Квартал','Plan_':100,'Fact_':90}])
-        page=self.client.get(OriginalSnapshotTests.url(self,'mine'),{'period':'2','type':'Политики','subdivision':'Д-Питер','author':'Иванов'})
+        page=self.client.get(OriginalSnapshotTests.url(self,'mine'),{'currency':'USD','period':'2','type':'Политики','subdivision':'Д-Питер','author':'Иванов'})
         self.assertEqual(page.status_code,200)
         self.assertTrue(page.context['personal_failed_conditions'])
         text=page.content.decode()
