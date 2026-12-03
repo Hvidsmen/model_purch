@@ -99,3 +99,17 @@ class TeamPremiumRuleTests(TestCase):
                     self.assertNotIn(BONUS,labels)
                     value=next(m['value'] for m in cell['metrics'] if m['label']=='В годовую за кварталы')
                     self.assertEqual(value,250*fx)
+
+    def test_summary_catchup_card_uses_potential_amount_and_agreed_caption(self):
+        from django.template.loader import render_to_string
+        self.prepare()
+        response=self.page(period=['3'])
+        display=response.context['presentation']
+        self.assertEqual(display['potential_bonus'],300)
+        html=render_to_string('admin_motivation/reports_next/_team_summary_current.html',{'presentation':display,'ledger':response.context['ledger'],'shareholder_original_rules':True})
+        self.assertIn('+ к годовой при вып. плана',html)
+        self.assertNotIn('Доплата к выплате',html)
+        self.assertIn('300,00 USD',html)
+        display['potential_bonus']=D(0)
+        html=render_to_string('admin_motivation/reports_next/_team_summary_current.html',{'presentation':display,'ledger':response.context['ledger'],'shareholder_original_rules':True})
+        self.assertNotIn('+ к годовой при вып. плана',html)
