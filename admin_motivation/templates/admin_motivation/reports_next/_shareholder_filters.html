@@ -14,7 +14,7 @@
 {% for option in authors %}<label{% if option.disabled %} hidden{% endif %}><input type="checkbox" name="author" value="{{ option.value }}"{% if option.disabled %} disabled{% endif %}{% if option.selected %} checked{% endif %}> {{ option.value }}</label>{% endfor %}
 <small>Выберите одного или нескольких сотрудников.</small></div></details></div>{% endif %}
 {% endif %}
-<label>Валюта премии<select name="currency"><option{% if query.currency == 'USD' %} selected{% endif %}>USD</option><option{% if query.currency == 'RUB' %} selected{% endif %}>RUB</option></select></label>
+<label>Валюта премии<select name="currency">{% for currency in currencies %}<option value="{{ currency }}"{% if query.currency == currency %} selected{% endif %}>{{ currency }}</option>{% endfor %}</select></label>
 {% include 'admin_motivation/reports_next/_product_filters.html' %}
 <div class="nr-filter-actions"><button class="btn btn-primary">Показать</button><a href="?">Сбросить фильтры</a></div>
 </form></details>

@@ -27,6 +27,8 @@ def report(request,pk):
         values=[v for v in query.getlist(field) if v]
         query.setlist(field,values)
     if query.get('currency') not in ('USD','RUB'):query['currency']='RUB'
+    from .services.report_currency import apply as apply_currency
+    currencies=apply_currency(request.user,query)
     query=scoped_query(query)
     kinds=query.getlist('type') or list(KINDS)
     if any(kind not in KINDS for kind in kinds):raise PermissionDenied
@@ -60,7 +62,7 @@ def report(request,pk):
         target=query.copy();target['view']=tab;links[tab]='?'+target.urlencode()
     target=query.copy();target['view']=mode;target.pop('page',None)
     selected={field:query.getlist(field)[0] if len(query.getlist(field))==1 else '' for field in ('subdivision','author','type')}
-    return render(request,'admin_motivation/how_calculated.html',dict(employee_links=employee_links,ready=ready,selected=selected,run=run,people=page.object_list,page=page,page_query=target.urlencode(),mode=mode,query=query,choices=choices,kinds=available_kinds,tab_links=links,
+    return render(request,'admin_motivation/how_calculated.html',dict(currencies=currencies,employee_links=employee_links,ready=ready,selected=selected,run=run,people=page.object_list,page=page,page_query=target.urlencode(),mode=mode,query=query,choices=choices,kinds=available_kinds,tab_links=links,
         reports_url=reverse('motivation_reports')+'?year=2026',skip_motivation_workflow=True))
 
 

@@ -127,7 +127,8 @@ def report(request,pk,kind):
         query.setlist(field,[v for v in query.getlist(field) if v])
     query=scoped_query(query)
     personal_multiple=kind=='mine' and any(len(query.getlist(field))>1 for field in ('author','type','subdivision'))
-    if not query.get('currency'):query['currency']='RUB' if kind=='mine' else 'USD'
+    from .services.report_currency import apply as apply_currency
+    currencies=apply_currency(request.user,query)
     try:periods,kinds=reports.selection(run,query)
     except ValidationError as error:return HttpResponseBadRequest(' '.join(error.messages))
     available=reports.options(run) if run.state=='completed' else None
@@ -149,7 +150,7 @@ def report(request,pk,kind):
     from .services.shareholder_original_rules import enabled,enrich
     from .services.shareholder_regions import enabled as regional_enabled
     from .services.shareholder_regions import GATE_VERSION,gate_version
-    context={'policy_three_gates':gate_version(run)==GATE_VERSION,'shareholder_policy_gate':run.metadata.get('regional_gate_version')=='four-checks-v1','shareholder_regional_rules':regional_enabled(run),'shareholder_original_rules':enabled(run),'skip_motivation_workflow':True,'shareholder_report':True,'single_personal':kind=='mine','run':run,'kind':kind,'title':title,'query':query,'metadata':meta,'pending':run.state in ('queued','running'),
+    context={'currencies':currencies,'policy_three_gates':gate_version(run)==GATE_VERSION,'shareholder_policy_gate':run.metadata.get('regional_gate_version')=='four-checks-v1','shareholder_regional_rules':regional_enabled(run),'shareholder_original_rules':enabled(run),'skip_motivation_workflow':True,'shareholder_report':True,'single_personal':kind=='mine','run':run,'kind':kind,'title':title,'query':query,'metadata':meta,'pending':run.state in ('queued','running'),
         'status_url':reverse('motivation_shareholder_status',args=[run.pk]),'selected_types':kinds,
         'period_options':[{'code':code,'label':'Год' if code=='5' else code+' квартал','selected':code in periods} for code in [*map(str,run.quarters),'5']]}
     navigation=[]
