@@ -28,6 +28,12 @@ class TodayPersonalPerformanceTests(TestCase):
                 self.assertEqual(before['sections'][0]['data'][field],after['sections'][0]['data'][field])
             self.assertEqual(before['coefficient_plan_fact'],after['coefficient_plan_fact'])
 
+    def test_filtered_execution_does_not_read_unused_stored_global_bases(self):
+        def stored():
+            raise AssertionError('No global formula should mean no stored performance read')
+            yield
+        self.assertEqual(reports.filtered_performance([],stored()),[])
+
     def test_global_department_formula_still_uses_other_authors(self):
         chunk=self.run.chunks.get(dataset='report_pol')
         chunk.payload=[{**r,'VariationCalculate':'Подразделение(Глобально)'} for r in chunk.payload]
@@ -66,6 +72,21 @@ class ImmutableForecastCacheTests(TestCase):
     setUp=forecasts.PlanForecastSnapshotTests.setUp
 
     def tearDown(self):cache.clear();super().tearDown()
+
+    def test_minimum_summary_cache_is_compact_and_does_not_mix_with_weighted_forecast(self):
+        self.run.completed_at=timezone.now()
+        query=QueryDict('subdivision=A&author=One&currency=USD')
+        full=forecast.load_minimum(self.run,query,['1','5'],['Политики'])
+        compact=forecast.load_minimum(self.run,query,['1','5'],['Политики'],compact=True,cache_result=True)
+        self.assertEqual(sum(r['quarter'] for r in full),sum(r['quarter'] for r in compact))
+        self.assertEqual(sum(r['annual'] for r in full),sum(r['annual'] for r in compact))
+        with patch.object(forecast,'_load',side_effect=AssertionError('Minimum cache should avoid snapshot reads')):
+            self.assertEqual(forecast.load_minimum(self.run,query,['1','5'],['Политики'],compact=True,cache_result=True),compact)
+        with patch.object(forecast,'_load',wraps=forecast._load) as build:
+            forecast.load(self.run,query,['1','5'],['Политики'],audit=False,cache_result=True)
+            build.assert_called_once()
+        unknown=[dict(full[0],quarter=None),dict(full[0],quarter=Decimal(1))]
+        self.assertIsNone(forecast.compact_minimum(unknown)[0]['quarter'])
 
     def test_cache_reuses_only_frozen_forecast_with_all_filters_and_scope_in_key(self):
         self.run.completed_at=timezone.now()

@@ -114,11 +114,11 @@ def filtered_performance(source,stored):
         item=totals.setdefault(key[:5],{**dict(zip(dimensions,key[:4])),'ScopeAuthor':key[4],'Plan_':ZERO,'Fact_':ZERO})
         item['Plan_']+=values[0] or ZERO;item['Fact_']+=values[1] or ZERO
     result=list(totals.values())
-    result.extend(row for row in stored if tuple(str(row.get(key) or '') for key in dimensions) in global_contexts)
+    if global_contexts:result.extend(row for row in stored if tuple(str(row.get(key) or '') for key in dimensions) in global_contexts)
     return result
 
 
-def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False):
+def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False,minimum_summary=False):
     if run.state!='completed':raise ValidationError('Результаты доступны только после успешного завершения всего задания.')
     periods,kinds=selection(run,query);currency=query.get('currency','USD')
     from .closing_coefficient import ReportMultipliers
@@ -226,7 +226,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     from .plan_premium_forecast import load as load_forecast,VERSION as FORECAST_VERSION
     forecast_rows=load_forecast(run,query,periods,kinds,audit=forecast_audit,cache_result=personal) if include_forecast else []
     from .plan_premium_forecast import load_minimum
-    minimum_rows=load_minimum(run,query,periods,kinds) if include_minimum else []
+    minimum_rows=load_minimum(run,query,periods,kinds,cache_result=True,compact=minimum_summary) if include_minimum else []
     from .department_slices import read as read_slices,VERSION as SLICE_VERSION
     slices=read_slices(run,query,periods,kinds,rows) if include_slices else []
     return {'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('plan_forecast_version')==FORECAST_VERSION,

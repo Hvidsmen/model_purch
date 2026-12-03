@@ -19,6 +19,8 @@ class MainStructureTests(TestCase):
         response=self.client.get(reverse('motivation_reports'))
         self.assertContains(response,'Отчёты основного расчёта · 2026')
         self.assertContains(response,'Моя премия')
+        self.assertIn('configuration',response.context['run'].get_deferred_fields())
+        self.assertIn('metadata',response.context['run'].get_deferred_fields())
         self.assertContains(response,reverse('motivation_shareholder_report',args=[self.run.pk,'team']))
         self.assertNotIn(reverse('motivation_report_next',args=['team']),[card['url'] for card in response.context['cards']])
         legacy=self.client.get(reverse('motivation_moscow_reports'))

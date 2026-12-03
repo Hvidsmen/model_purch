@@ -27,7 +27,7 @@ def reports(request):
         if 'year' not in request.GET:return redirect(reverse('motivation_reports')+'?year=2027')
         if selected!=2027:raise PermissionDenied
     if selected==2026:
-        runs=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=2026).order_by('-created_at','-pk')
+        runs=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=2026).order_by('-created_at','-pk').only('id')
         run=runs.first()
         from .services.shareholder_reports import TITLES
         cards=[{'key':k,'title':TITLES[k],'url':reverse('motivation_shareholder_report',args=[run.pk,k])} for k in TITLES if k in report_kinds(request.user)] if run else []
