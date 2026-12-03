@@ -52,7 +52,7 @@ class PersonalFailedConditionsTests(SimpleTestCase):
 
 
 class PersonalFailureBannerReportTests(TestCase):
-    def test_failed_checks_are_above_goals_and_period_popovers_are_removed(self):
+    def test_failed_checks_are_inside_goal_cards_and_period_popovers_are_removed(self):
         from .test_shareholder_original_rules import OriginalSnapshotTests,gate
         from .test_shareholder_personal_targets import source_rows
         from .services import shareholder_runner
@@ -70,7 +70,29 @@ class PersonalFailureBannerReportTests(TestCase):
         self.assertEqual(page.status_code,200)
         self.assertTrue(page.context['personal_failed_conditions'])
         text=page.content.decode()
-        self.assertLess(text.index('Что осталось до выполнения условий выплаты'),text.index('id="my-premium-goals"'))
+        self.assertGreater(text.index('Что осталось до выполнения условий выплаты'),text.index('id="my-premium-goals"'))
+        import re
+        goals=re.findall(r'<article class="nr-period nr-goal[^"]*">(.*?)</article>',text,re.S)
+        self.assertTrue(any('Что осталось до выполнения условий выплаты' in goal for goal in goals))
         self.assertNotContains(page,'data-personal-explanation-trigger')
         self.assertNotContains(page,'при требуемых')
         self.assertEqual(page.context['ledger']['total'],0)
+
+
+class GoalConditionPlacementTests(SimpleTestCase):
+    def test_each_condition_is_below_its_own_goal_and_combined_year_once(self):
+        import re
+        base=dict(kind='Политики',branch='Д-Питер',author='Иванов',plan=D(100),fact=D(50),remaining=D(50))
+        goals=[{**base,'period':p} for p in ('1 квартал','2 квартал','3 квартал','4 квартал','Год')]+[{'is_total':True,'period':'Итого'}]
+        conditions=[{**base,'codes':['2'],'period':'2 квартал','label':'Условие второго','remaining':D(10)},
+                    {**base,'codes':['4','5'],'period':'4 квартал и год','label':'Годовое условие','remaining':D(20)}]
+        html=render_to_string('admin_motivation/reports_next/_my_goals.html',dict(presentation={'goals_with_total':goals},personal_failed_conditions=conditions,single_personal=True,shareholder_report=True))
+        cards=re.findall(r'<article[^>]*>(.*?)</article>',html,re.S)
+        self.assertEqual(len(cards),5)
+        self.assertNotIn('Условие второго',cards[0])
+        self.assertIn('Условие второго',cards[1])
+        self.assertNotIn('Годовое условие',cards[1])
+        self.assertNotIn('Что осталось до выполнения условий выплаты',cards[2])
+        self.assertIn('Годовое условие',cards[3])
+        self.assertEqual(html.count('Годовое условие'),1)
+        self.assertNotIn('Что осталось до выполнения условий выплаты',cards[4])

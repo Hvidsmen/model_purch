@@ -65,3 +65,14 @@ def without_kind_prefix(value):
         prefix=kind+' · '
         if text.startswith(prefix):return text[len(prefix):]
     return text
+
+
+@register.filter
+def goal_failed_conditions(goal,conditions):
+    """Place failed gates under their period, including the combined Q4/year card."""
+    from ..services.reports_next import period_code
+    if goal.get('is_total'):return []
+    codes={'4','5'} if goal.get('column_span')==2 else {period_code(goal.get('period',''))}
+    return [condition for condition in (conditions or [])
+            if codes.intersection(condition.get('codes') or [condition.get('code')])
+            and all(not goal.get(key) or goal[key]==condition.get(key) for key in ('kind','branch','author'))]
