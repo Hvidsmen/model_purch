@@ -74,7 +74,7 @@ class Reasons:
                 plan,fact=next(iter(pairs)) if len(pairs)==1 else (None,None)
                 remaining=max(plan*threshold-fact,ZERO) if plan is not None and plan>0 and fact is not None else None
                 title=('План подразделения' if label=='порог подразделения' else 'Личный план' if label=='порог личного плана'
-                       else 'План по формуле '+label.removeprefix('порог формулы ') if label.startswith('порог формулы') else 'Общая база мотивации')
+                       else 'План по формуле '+label.removeprefix('порог формулы ') if label.startswith('порог формулы') else 'План отдела')
                 failure_key=(title,plan,fact,threshold)
                 if failure_key not in failed_seen:
                     failed_seen.add(failure_key)

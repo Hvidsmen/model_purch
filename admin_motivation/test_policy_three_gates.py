@@ -44,7 +44,7 @@ class PolicyReasonRuleTests(SimpleTestCase):
         self.assertEqual(self.calculate(10,95,formula='Подразделение(Глобально)'),[])
         conditions=self.calculate(95,'71.56')
         self.assertEqual(len(conditions),1)
-        self.assertEqual(conditions[0]['label'],'Общая база мотивации')
+        self.assertEqual(conditions[0]['label'],'План отдела')
         self.assertEqual(conditions[0]['remaining'],D('8.44'))
 
     def test_old_frozen_rules_still_explain_actual_legacy_department_gate(self):
