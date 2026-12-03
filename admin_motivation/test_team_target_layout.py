@@ -17,3 +17,11 @@ class TargetLayoutTests(SimpleTestCase):
         result=layout({'department_remaining_targets':[self.row('Все',['IV квартал и годовая часть'])],'team_sections':[{'kind':'Политики','remaining_targets':[self.row('Политики',['4 кв.']),self.row('Политики',['4 кв.'])]}]})
         self.assertEqual(len(result),1)
         self.assertEqual(len(result[0]['cells'][1]['cards']),2)
+
+    def test_directors_precede_policies_and_sales_after_department_for_every_period(self):
+        kinds=['Политики','Продажи','Кураторы','Директора']
+        sections=[{'kind':kind,'remaining_targets':[self.row(kind,['1 кв.','2 кв.'])]} for kind in kinds]
+        result=layout({'department_remaining_targets':[self.row('Все',['1 кв.','2 кв.'])],'team_sections':sections})
+        for period in result:
+            self.assertEqual([cell['label'] for cell in period['cells']],['Всё подразделение','Директора','Политики','Продажи','Кураторы'])
+        self.assertEqual([section['kind'] for section in sections],kinds)
