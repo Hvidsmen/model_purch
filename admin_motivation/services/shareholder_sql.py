@@ -100,7 +100,12 @@ def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=Fa
     if re.search(r'\bMERGE\b',code,re.I):raise ValidationError('Неизвестная запись MERGE в установленной процедуре.')
     index_targets=re.findall(r'\bCREATE\s+(?:UNIQUE\s+)?(?:(?:CLUSTERED|NONCLUSTERED)\s+)?INDEX\s+\S+\s+ON\s+([#\w.\[\]]+)',code,re.I)
     if any(not target.startswith('#') for target in index_targets):raise ValidationError('Индекс вне временной таблицы не разрешён.')
-    calls=re.findall(r'\bEXEC(?:UTE)?\s+(?:@\w+\s*=\s*)?([\w.\[\]]+)',code,re.I)
+    # The portal's exact FAO XML overlay builds an INSERT into #fact from
+    # tempdb metadata. Recognize this known block, never arbitrary dynamic SQL.
+    from .fao_sql import OVERLAY as fao_overlay
+    trusted_fao=fao_overlay.replace('DataWH.motivation.PortalCalculationSubdivisions','#share_subdivisions')
+    call_code=mask_sql(source.replace(trusted_fao,''))
+    calls=re.findall(r'\bEXEC(?:UTE)?\s+(?:@\w+\s*=\s*)?([\w.\[\]]+)',call_code,re.I)
     if any(call.replace('[','').replace(']','').casefold() not in ('sys.sp_getapplock','sys.sp_releaseapplock','sys.sp_set_session_context') for call in calls):
         raise ValidationError('Неизвестный вызов процедуры в расчёте. Нужна проверка совместимости.')
     fact=re.search(r';\s*WITH\s+fact\s+AS\s*\(',mask_sql(source),re.I)
