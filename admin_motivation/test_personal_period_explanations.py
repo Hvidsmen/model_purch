@@ -76,7 +76,6 @@ class PersonalPeriodExplanationsTests(SimpleTestCase):
         self.assertNotIn(' · Политики',goals)
         self.assertNotIn('<span>Политики</span>',premium)
         self.assertIn('Начислено до распределения',premium)
-        self.assertIn('Возможная премия',premium)
         self.assertEqual(display,saved)
         reasons=render_to_string('admin_motivation/reports_next/_zero_premium_reasons.html',
             {'single_personal':True,'reasons':['Политики · Д-Питер · Иванов: порог не выполнен.']})
@@ -84,3 +83,18 @@ class PersonalPeriodExplanationsTests(SimpleTestCase):
         self.assertIn('Д-Питер · Иванов: порог не выполнен.',reasons)
         context['single_personal']=False
         self.assertIn(' · Политики',render_to_string('admin_motivation/reports_next/_my_goals.html',context))
+
+
+    def test_possible_premium_is_hidden_only_for_positive_personal_accrual(self):
+        for paid in (D(100),D(0),D(-10)):
+            display,ledger=self.display()
+            for card in display['period_cards']:
+                card.update(total=paid,amount=paid,type_totals=[{'kind':'Политики','total':paid}])
+            display.update(total=paid,type_totals=[{'kind':'Политики','total':paid}])
+            context=dict(presentation=display,ledger=ledger,single_personal=True)
+            with self.subTest(paid=paid):
+                html=render_to_string('admin_motivation/reports_next/_my_periods.html',context)
+                self.assertEqual(html.count('Возможная премия'),0 if paid>0 else len(display['period_cards'])+1)
+                self.assertIn('Начислено до распределения',html)
+            context['single_personal']=False
+            self.assertIn('Возможная премия',render_to_string('admin_motivation/reports_next/_my_periods.html',context))
