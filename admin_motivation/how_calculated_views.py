@@ -51,15 +51,17 @@ def report(request,pk):
     # Read identities for selectors, without building any forecasts or product tables.
     from .services.shareholder_scope import permits
     scope=current.get();available_kinds=[kind for kind in KINDS if scope is None or kind in scope.kinds]
-    choices={'subdivision':set(),'author':set()}
+    choices={'subdivision':set(),'author':set()};employee_links={}
     for kind in available_kinds:
         for chunk in run.chunks.filter(dataset='forecast_plan_'+KINDS[kind]).only('payload').iterator():
             for row in chunk.payload:
                 if not permits(row,kind=kind,run=run):continue
                 branch=row.get('Подразделение');author=row.get('АвторСделки')
                 if branch:choices['subdivision'].add(branch)
+                if branch and author:employee_links.setdefault(branch,{}).setdefault(kind,set()).add(author)
                 if query.get('subdivision')==branch and query.get('type')==kind and author:choices['author'].add(author)
     choices={key:sorted(value) for key,value in choices.items()}
+    employee_links={branch:{kind:sorted(authors) for kind,authors in groups.items()} for branch,groups in employee_links.items()}
     try:people=how_calculated.report(run,query,mode,kinds) if ready and run.state=='completed' else []
     except ValidationError as error:return HttpResponseBadRequest(' '.join(error.messages))
     from django.core.paginator import Paginator
@@ -69,7 +71,7 @@ def report(request,pk):
         target=query.copy();target['view']=tab;links[tab]='?'+target.urlencode()
     target=query.copy();target['view']=mode;target.pop('page',None)
     selected={field:query.getlist(field)[0] if len(query.getlist(field))==1 else '' for field in ('subdivision','author','type')}
-    return render(request,'admin_motivation/how_calculated.html',dict(ready=ready,selected=selected,run=run,people=page.object_list,page=page,page_query=target.urlencode(),mode=mode,query=query,choices=choices,kinds=available_kinds,tab_links=links,
+    return render(request,'admin_motivation/how_calculated.html',dict(employee_links=employee_links,ready=ready,selected=selected,run=run,people=page.object_list,page=page,page_query=target.urlencode(),mode=mode,query=query,choices=choices,kinds=available_kinds,tab_links=links,
         reports_url=reverse('motivation_reports')+'?year=2026',skip_motivation_workflow=True))
 
 

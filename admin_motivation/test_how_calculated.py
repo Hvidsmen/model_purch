@@ -44,6 +44,14 @@ class HowCalculatedTests(TestCase):
         self.assertContains(response,'>0</td>',html=False)
         self.assertContains(response,'>—</td>',html=False)
 
+    def test_employee_choices_link_branch_kind_and_author(self):
+        self.set_plans([fixtures.plan(),fixtures.plan(Подразделение='B',АвторСделки='Other')])
+        page=self.client.get(self.url())
+        self.assertEqual(page.context['employee_links'],{'A':{'Политики':['One']},'B':{'Политики':['Other']}})
+        self.assertEqual(page.context['people'],[])
+        chosen=self.client.get(self.url(),{'subdivision':'A','type':'Политики'})
+        self.assertEqual(chosen.context['choices']['author'],['One'])
+
     def set_plans(self,rows):
         self.run.chunks.filter(dataset='forecast_plan_pol').delete()
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=rows)
