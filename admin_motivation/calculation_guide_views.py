@@ -9,4 +9,5 @@ from .services.main_quarter_mode import enabled
 @require_safe
 def page(request):
     if not can_access(request.user,'motivation'):raise PermissionDenied
-    return render(request,'admin_motivation/calculation_guide.html',{'skip_motivation_workflow':True,'main_all_quarters':enabled()})
+    from .services.role_workflow_guide import context
+    return render(request,'admin_motivation/calculation_guide.html',{'skip_motivation_workflow':True,'main_all_quarters':enabled(),'role_workflow':context(request.user)})

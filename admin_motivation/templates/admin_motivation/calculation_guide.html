@@ -1,6 +1,8 @@
 {% extends 'admin_motivation/base.html' %}{% block content %}
 <style>.cg{max-width:1120px;color:#25344c}.cg-intro{color:#64748b;max-width:850px}.cg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:22px 0}.cg-card{border:1px solid #e1dced;border-radius:12px;padding:20px;background:#fff}.cg-card h2{font-size:17px;margin:0 0 10px}.cg-card p{margin:8px 0;line-height:1.6}.cg-number{display:inline-block;margin-right:8px;color:#6a50c1}.cg-note{padding:16px 20px;background:#f6f3ff;border-radius:10px;line-height:1.6}.cg-terms dt{font-weight:600;margin-top:12px}.cg-terms dd{margin:4px 0 0;line-height:1.6}@media(max-width:760px){.cg-grid{grid-template-columns:1fr}}</style>
 <section class="content cg"><h1>Как считается премия</h1><p class="cg-intro">Краткий путь от закрытой сделки до суммы после распределения. Доли, пороги и ставки берутся из параметров выбранного расчёта.</p>
+{% include 'admin_motivation/_role_workflow_guide.html' %}
+<h2>Как формируется сумма премии</h2>
 <div class="cg-note"><strong>Периоды.</strong> Основной расчёт: {% if main_all_quarters %}I–IV кварталы и год{% else %}IV квартал и год{% endif %}. Сценарий «Все кварталы 2026» и акционерный расчёт ведутся отдельно. В основном расчёте применяется правило «Подразделение(Глобально)», в акционерном — настроенные правила групп.</div>
 <div class="cg-grid">
 <article class="cg-card"><h2><span class="cg-number">1</span>Факт закрытых сделок</h2><p>В расчёт попадают отгрузки по закрытым ОЗС: подразделение, автор сделки и товары. Возвраты и корректировки могут давать отрицательные суммы.</p></article>
