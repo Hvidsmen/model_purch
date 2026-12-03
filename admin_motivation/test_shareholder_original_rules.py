@@ -153,12 +153,12 @@ class OriginalSnapshotTests(TestCase):
 
     def test_new_reports_and_exports_use_same_payable_total(self):
         for kind in ('team','mine','detail','registry','executive'):
-            response=self.client.get(self.url(kind),{'type':'Политики','author':'Иванов','subdivision':'Д-Москва'})
+            response=self.client.get(self.url(kind),{'currency':'USD','type':'Политики','author':'Иванов','subdivision':'Д-Москва'})
             self.assertEqual(response.status_code,200)
             self.assertEqual(response.context['ledger']['total'],1250)
             self.assertEqual(response.context['presentation']['bonus'],300)
             self.assertEqual(response.context['presentation']['potential_bonus'],300)
-            export=self.client.get(self.url(kind),{'type':'Политики','author':'Иванов','subdivision':'Д-Москва','export':'xlsx'})
+            export=self.client.get(self.url(kind),{'currency':'USD','type':'Политики','author':'Иванов','subdivision':'Д-Москва','export':'xlsx'})
             self.assertEqual(export.status_code,200)
             book=load_workbook(BytesIO(b''.join(export.streaming_content)),data_only=True)
             sheet=book['Доплаты и годовая часть']
@@ -185,7 +185,7 @@ class OriginalSnapshotTests(TestCase):
         static=Path(settings.BASE_DIR)/'admin_motivation/static/admin_motivation'
         css='\n'.join((static/name).read_text() for name in ('reports_next.css','reports_performance.css','shareholders.css','shareholder_cards.css'))
         js='\n'.join((static/name).read_text() for name in ('reports_next.js','report_team_tabs.js','product_filters.js','premium_overview.js'))
-        responses=[(kind,self.client.get(self.url(kind),{'type':'Политики','author':'Иванов','subdivision':'Д-Москва'})) for kind in ('team','mine','executive')]
+        responses=[(kind,self.client.get(self.url(kind),{'currency':'USD','type':'Политики','author':'Иванов','subdivision':'Д-Москва'})) for kind in ('team','mine','executive')]
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') or None,headless=True)
             try:
