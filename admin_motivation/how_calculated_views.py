@@ -39,7 +39,7 @@ def report(request,pk):
             end=versions[index+1].effective_from-timedelta(days=1) if index+1<len(versions) else date(2026,12,31)
             if end<date(2026,1,1):continue
             periods.append({'start':max(version.effective_from,date(2026,1,1)),'end':end,'version':version,
-                'rows':list(DiscountSegment.objects.filter(version=version).values('type_discount','o0','o1','o2','o3','o4'))})
+                'rows':list(DiscountSegment.objects.filter(version=version).exclude(o0__isnull=True,o1__isnull=True,o2__isnull=True,o3__isnull=True,o4__isnull=True).values('type_discount','o0','o1','o2','o3','o4'))})
         target=query.copy();target['view']='coefficients'
         return render(request,'admin_motivation/how_discount_segments.html',{
             'periods':periods,'people':[],'mode':mode,'coefficients_url':'?'+target.urlencode(),
