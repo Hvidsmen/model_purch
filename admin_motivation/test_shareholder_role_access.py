@@ -52,7 +52,7 @@ class ShareholderRoleAccessTests(TestCase):
         self.assertFalse(any(i['url'].split('?')[0]==self.url('executive') for i in response.context['navigation']))
         self.run.refresh_from_db();self.assertEqual(self.run.metadata[shareholder_reports.OPTIONS_KEY],self.global_options)
         self.assertContains(self.client.get(reverse('index_admin_motivation')),'Основные отчёты · 2026 / 2027')
-        self.assertContains(self.client.get(reverse('motivation_shareholders')),self.url('today'))
+        self.assertContains(self.client.get(reverse('motivation_shareholders')),self.url('mine'))
 
     def test_tampered_author_branch_type_and_global_report_are_denied(self):
         self.login_role(POLITICIAN)

@@ -43,7 +43,7 @@ def available(user):
 
 
 def visible_catalog(user):
-    return {key:value for key,value in available(user).items() if key!='mine'}
+    return available(user)
 
 
 def period_code(label):

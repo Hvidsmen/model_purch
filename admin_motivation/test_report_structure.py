@@ -18,12 +18,12 @@ class MainStructureTests(TestCase):
     def test_default_reports_use_frozen_main_and_legacy_catalog_is_separate(self):
         response=self.client.get(reverse('motivation_reports'))
         self.assertContains(response,'Отчёты основного расчёта · 2026')
-        self.assertNotContains(response,'Моя премия')
+        self.assertContains(response,'Моя премия')
         self.assertContains(response,reverse('motivation_shareholder_report',args=[self.run.pk,'team']))
         self.assertNotIn(reverse('motivation_report_next',args=['team']),[card['url'] for card in response.context['cards']])
         legacy=self.client.get(reverse('motivation_moscow_reports'))
         self.assertContains(legacy,'Д-Москва 2026 · Отчёты')
-        self.assertNotContains(legacy,'Моя премия')
+        self.assertContains(legacy,'Моя премия')
         self.assertContains(legacy,reverse('motivation_report_next',args=['team']))
         self.assertEqual(self.client.get(reverse('motivation_reports'),{'year':'2028'}).status_code,404)
 
