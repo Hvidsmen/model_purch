@@ -238,8 +238,6 @@ def report(request,pk,kind):
                 from .services.detail_premium_schema import enrich as enrich_detail_premiums
                 enrich_detail_premiums(detail,data)
                 detail['hide_plan_targets']=True
-                from .services.detail_execution import enrich as enrich_execution
-                enrich_execution(detail,data)
                 detail['excel_urls']={name:'?'+dict_query(query,export='xlsx',table=name).urlencode() for name in ('all','summary','detail')}
                 context['data']=detail
             if kind=='executive':

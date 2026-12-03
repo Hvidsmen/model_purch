@@ -23,6 +23,7 @@ class DetailPremiumSchemaTests(TestCase):
             page=self.page(currency=currency);self.assertEqual(page.status_code,200)
             detail=page.context['data'];ledger=page.context['ledger']
             self.assertTrue(detail['premium_schema'])
+            self.assertNotContains(page,'manager-division-execution')
             self.assertEqual(detail['detail_totals'][-1][17],ledger['total'])
             self.assertEqual(detail['detail_totals'][-1][13],80*fx)
             self.assertEqual(detail['detail_totals'][-1][19],250*fx)
@@ -51,6 +52,7 @@ class DetailPremiumSchemaTests(TestCase):
             try:
                 sheet=book['Итого по мотивации' if table=='summary' else 'Расширенная мотивация']
                 rows=list(sheet.values);headers=rows[1]
+                self.assertFalse(any(str(row[0]).startswith('% выполнения') for row in rows))
                 self.assertTrue(any(MINIMUM in str(h) for h in headers))
                 self.assertTrue(any(ACCRUED in str(h) for h in headers))
                 self.assertFalse(any('Возможная премия' in str(h) for h in headers))
