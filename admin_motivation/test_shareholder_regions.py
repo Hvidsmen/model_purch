@@ -47,6 +47,37 @@ class RegionalSQLTests(TestCase):
             self.assertIn('PARTITION BY Подразделение,АвторСделки,Год,ТипКоэф',annual)
             self.assertIn("VariationCalculate=N'Марка(Бренд)'",annual)
 
+    def test_fact_duplicate_check_materializes_keys_without_changing_detection(self):
+        sql=private_sql(self.compiled('all_2026'),'combined','keys',original_rules=True,regional_policy=True)
+        self.assertIn('#share_region_fact_keys',temporary_tables(sql))
+        start=sql.index('SELECT DISTINCT b.SubdivisionName,s.ClosedDealDate,p.PlanningGroupSalesErp,p.GroupERP,p.BrandName')
+        end=sql.index('IF EXISTS(SELECT 1 FROM #share_region_fact_keys p',start)
+        build=sql[start:end].strip().rstrip(';').replace('INTO #share_region_fact_keys','')
+        check=re.search(r'IF EXISTS\((SELECT 1 FROM #share_region_fact_keys p[\s\S]*?)\)\s*THROW 50083',sql[end:])[1]
+        native=check.replace('FROM #share_region_fact_keys p\n WHERE',"FROM #share_transformed s JOIN dbo.Subdivisions b ON b.SubdivisionKey=s.Subdivision JOIN dbo.Product p ON p.ProductCode=s.ProductCode AND p.[Тип номенклатуры]=N'Товар' WHERE b.SubdivisionName IN ("+regions.REGION_SQL+") AND EXISTS(SELECT 1 FROM dbo.Customer x WHERE x.CustomerKey=s.CustomerKey) AND")
+        native=native.replace('c.Subdivision=p.SubdivisionName','c.Subdivision=b.SubdivisionName').replace('p.ClosedDealDate','s.ClosedDealDate')
+        def compatible(text):return text.replace('dbo.','').replace('#','').replace("N'", "'")
+        db=sqlite3.connect(':memory:');self.addCleanup(db.close)
+        db.executescript('CREATE TABLE Subdivisions(SubdivisionKey text,SubdivisionName text); CREATE TABLE Product(ProductCode text,[Тип номенклатуры] text,PlanningGroupSalesErp text,GroupERP text,BrandName text); CREATE TABLE Customer(CustomerKey text); CREATE TABLE share_transformed(Subdivision text,ClosedDealDate text,ProductCode text,CustomerKey text); CREATE TABLE share_region_coefficients(Subdivision text,DateFrom text,DateTo text,PGSales text,Group_ text,Brand text);')
+        db.execute("INSERT INTO Subdivisions VALUES('A','Д-Питер')")
+        db.execute("INSERT INTO Product VALUES('P','Товар','2. VRF','Системы VRF','MIDEA')")
+        db.execute("INSERT INTO Customer VALUES('C')")
+        db.executemany("INSERT INTO share_transformed VALUES('A','2026-01-01','P','C')",[()]*1000)
+        rate=('Д-Питер','2026-01-01','2026-12-31','2. VRF','Системы VRF','MIDEA')
+        db.execute('INSERT INTO share_region_coefficients VALUES(?,?,?,?,?,?)',rate)
+        def compare(expected):
+            db.execute('DROP TABLE IF EXISTS share_region_fact_keys')
+            db.execute('CREATE TABLE share_region_fact_keys AS '+compatible(build))
+            self.assertEqual(bool(db.execute(compatible(check)).fetchone()),expected)
+            self.assertEqual(bool(db.execute(compatible(native)).fetchone()),expected)
+        compare(False)
+        self.assertEqual(db.execute('SELECT COUNT(*) FROM share_region_fact_keys').fetchone()[0],1)
+        db.execute('INSERT INTO share_region_coefficients VALUES(?,?,?,?,?,?)',rate)
+        compare(True)
+        db.execute("UPDATE share_transformed SET ClosedDealDate='2027-01-01'");compare(False)
+        db.execute("UPDATE share_transformed SET ClosedDealDate='2026-12-31'");compare(True)
+        db.execute('DELETE FROM Customer');compare(False)
+
     def test_installed_join_formatting_and_alternate_type_filters_are_supported(self):
         definition=self.compiled('all_2026')
         bracketed=re.sub(r'\bsc\.(\w+)',r'[sc].[\1]',definition)
