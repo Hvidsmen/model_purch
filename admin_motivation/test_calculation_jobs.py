@@ -330,3 +330,13 @@ class CalculationPagePerformanceTests(TestCase):
             actual = observe(job, connector=lambda *args: (connection, cursor))
         self.assertEqual(actual.pk, execution.pk)
 
+
+
+class BusyCalculationMessageTests(TestCase):
+    def test_busy_lock_is_explained_without_leaking_server_exception(self):
+        import pyodbc
+        error=jobs.JobOperationError('Блокировка параллельного расчёта',pyodbc.Error('42000','private connection info (50001)'))
+        text=jobs.failure_message(error,'example')
+        self.assertIn('Дождитесь завершения операции',text)
+        self.assertNotIn('private connection info',text)
+        self.assertIn('SQL 50001',text)
