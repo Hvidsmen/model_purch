@@ -87,8 +87,10 @@ class Reasons:
         kind_inputs=matching(self.kind_base)
         department=unique_ratio(department_inputs,zero=regional)
         kind_base=unique_ratio(kind_inputs,zero=regional)
-        if regional:add('порог подразделения',department,inputs=department_inputs)
-        if native_base_known and (not regional or self.run.metadata.get('regional_gate_version')=='four-checks-v1'):
+        from .shareholder_regions import GATE_VERSION,gate_version
+        policy_three=gate_version(self.run)==GATE_VERSION
+        if regional and not policy_three:add('порог подразделения',department,inputs=department_inputs)
+        if native_base_known and (not regional or self.run.metadata.get('regional_gate_version')=='four-checks-v1' or policy_three):
             add('порог '+NAMES.get(self.kind,self.kind.casefold()),kind_base,inputs=kind_inputs)
         if (key,code) not in self.personal:
             original=self.run.configuration.get('rule')=='shareholder-original-2026-v2'
@@ -104,7 +106,7 @@ class Reasons:
             if formula in FORMULAS:
                 scope=tuple(r.get(f) or '—' for f in FORMULAS[formula]);scopes[formula,scope].append(r)
             elif formula=='Подразделение(Глобально)':
-                add('порог формулы «Подразделение(Глобально)»',department if regional else kind_base if native_base_known else None,True,inputs=department_inputs if regional else kind_inputs if native_base_known else [])
+                add('порог формулы «Подразделение(Глобально)»',department if regional and not policy_three else kind_base if native_base_known else None,True,inputs=department_inputs if regional and not policy_three else kind_inputs if native_base_known else [])
         for (formula,scope),items in scopes.items():
             values=[{'plan':r.get('СуммаПланUSD'),'fact':r.get('СуммаОтгрузокUSD')} for r in items]
             add('порог формулы «'+formula+'»'+(' ('+' / '.join(scope)+')' if scope else ''),unique_ratio(values,zero=regional),True,inputs=values)

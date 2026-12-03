@@ -30,11 +30,11 @@ class RegionalSQLTests(TestCase):
             self.assertIn('COALESCE(sc.VariationCalculate,CASE WHEN',sql)
             self.assertIn("[АвторСделки] IN(N'Политики',N'Продажи')",sql)
             self.assertIn("s.SubdivisionName NOT IN ("+regions.REGION_SQL+") AND",sql)
-            self.assertIn("p.[ТипКоэф]))=N'Продажи'",sql)
+            self.assertIn("p.[ТипКоэф]))=N'Политики'",sql)
             self.assertIn('w.Period_',sql)
             self.assertIn('#share_plan_weights',temporary_tables(sql))
-            self.assertIn('#share_region_department',temporary_tables(sql))
-            self.assertLess(sql.index('INTO #share_region_department'),re.search(r"'1 Квартал'\s+КварталМотивации",sql).start())
+            self.assertNotIn('#share_region_department',temporary_tables(sql))
+            self.assertLess(sql.index('INTO #share_region_policy'),re.search(r"'1 Квартал'\s+КварталМотивации",sql).start())
             self.assertIn('СуммаМотивацииUSDГод',sql)
             self.assertNotIn('INTO DataWH.motivation.',sql)
             self.assertIn('THROW 50084',sql)
@@ -42,7 +42,7 @@ class RegionalSQLTests(TestCase):
             self.assertLess(sql.index('INTO #share_region_policy'),re.search(r"'1 Квартал'\s+КварталМотивации",sql).start())
             # Annual eligibility includes all four gates, even for global mode.
             annual=sql[sql.index('SELECT DISTINCT [Подразделение]'):]
-            self.assertIn('d.Period_=5',annual)
+            self.assertIn('c.Period_=5',annual)
             self.assertIn('c.Period_=5',annual)
             self.assertIn('PARTITION BY Подразделение,АвторСделки,Год,ТипКоэф',annual)
             self.assertIn("VariationCalculate=N'Марка(Бренд)'",annual)
@@ -57,7 +57,7 @@ class RegionalSQLTests(TestCase):
             self.assertGreaterEqual(sql.count('FROM #share_region_coefficients'),4)
             self.assertIn("OR LTRIM(RTRIM(TypeCoeff))<>N'Политики'",sql)
             self.assertIn('FROM #share_region_defaults',sql)
-            self.assertIn('d.Period_=5',sql)
+            self.assertIn('c.Period_=5',sql)
         self.assertIn('LTRIM(RTRIM([sc].[TypeCoeff]))',private_sql(bracketed,'combined','new',original_rules=True,regional_policy=True))
 
     def test_nested_select_before_type_predicate_does_not_hide_join(self):
@@ -77,7 +77,7 @@ class RegionalSQLTests(TestCase):
         self.assertEqual(definition.count(view),1)
         sql=private_sql(definition,'combined','new',original_rules=True,regional_policy=True)
         self.assertEqual(sql.count('UNION ALL SELECT '+','.join(regions.FIELDS)+' FROM #share_region_coefficients'),4)
-        self.assertIn('d.Period_=5',sql)
+        self.assertIn('c.Period_=5',sql)
 
     def test_single_view_read_into_cache_still_patches_fact_and_plan(self):
         definition=self.compiled('all_2026')
@@ -126,7 +126,7 @@ class RegionalSQLTests(TestCase):
         sql=private_sql(definition,'combined','new',original_rules=True,regional_policy=True)
         self.assertEqual(sql.count('shared_inputs LEFT JOIN'),4)
         self.assertEqual(sql.count('FROM #share_region_coefficients)'),2)
-        self.assertIn('d.Period_=5',sql)
+        self.assertIn('c.Period_=5',sql)
 
     def test_shared_fact_plan_default_projections_need_both_contexts_not_four_copies(self):
         source="SELECT COALESCE(sc.VariationCalculate,N'Подразделение') AS Formula FROM fact LEFT JOIN rates sc ON s.ClosedDealDate BETWEEN sc.DateFrom AND sc.DateTo; SELECT COALESCE(sc.VariationCalculate,N'Подразделение') AS Formula FROM plan LEFT JOIN rates sc ON t.Date_ BETWEEN sc.DateFrom AND sc.DateTo;"
@@ -218,9 +218,15 @@ class TripleGateTests(SimpleTestCase):
         values=db.execute('SELECT Подразделение,Марка,'+condition+' AS Failed FROM pf_base',{'PayoutThreshold':.8}).fetchall()
         db.close();return {(r,b):failed for r,b,failed in values}
 
-    def test_department_failure_blocks_even_when_employee_and_formula_pass(self):
+    def test_department_failure_does_not_block_when_policy_employee_and_formula_pass(self):
         values=self.failures(.7,50,50,50,50)
-        self.assertTrue(all(values.values()))
+        self.assertFalse(any(values.values()))
+
+    def test_global_policy_formula_does_not_use_department_gate(self):
+        self.assertFalse(any(self.failures(.2,50,50,50,50,'Подразделение(Глобально)',policy=.9).values()))
+        self.assertTrue(all(self.failures(.99,50,50,50,50,'Подразделение(Глобально)',policy=.7).values()))
+        self.assertNotIn('#share_region_department',regions.triple_failure(3))
+        self.assertIn('#share_region_department',regions.triple_failure(3,gate_version=regions.LEGACY_GATE_VERSION))
 
     def test_policy_base_failure_blocks_even_when_all_other_checks_pass(self):
         self.assertTrue(all(self.failures(.95,50,50,50,50,policy=.7156).values()))
