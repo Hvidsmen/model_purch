@@ -64,3 +64,22 @@ class PersonalPeriodExplanationsTests(SimpleTestCase):
         enrich({})  # No empty explanation header/panels.
         html=render_to_string('admin_motivation/reports_next/_personal_period_explanations.html',dict(presentation={}))
         self.assertNotIn('Пояснения по периодам',html)
+
+
+    def test_single_personal_view_hides_redundant_kind_labels_without_changing_values(self):
+        display,ledger=self.display();enrich(display)
+        saved=deepcopy(display)
+        context=dict(presentation=display,ledger=ledger,single_personal=True,
+            shareholder_report=True,combine_personal_explanations=True)
+        goals=render_to_string('admin_motivation/reports_next/_my_goals.html',context)
+        premium=render_to_string('admin_motivation/reports_next/_my_periods.html',context)
+        self.assertNotIn(' · Политики',goals)
+        self.assertNotIn('<span>Политики</span>',premium)
+        self.assertIn('Возможная премия',premium)
+        self.assertEqual(display,saved)
+        reasons=render_to_string('admin_motivation/reports_next/_zero_premium_reasons.html',
+            {'single_personal':True,'reasons':['Политики · Д-Питер · Иванов: порог не выполнен.']})
+        self.assertNotIn('Политики · ',reasons)
+        self.assertIn('Д-Питер · Иванов: порог не выполнен.',reasons)
+        context['single_personal']=False
+        self.assertIn(' · Политики',render_to_string('admin_motivation/reports_next/_my_goals.html',context))
