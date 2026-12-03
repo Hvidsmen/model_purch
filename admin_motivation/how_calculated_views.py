@@ -48,21 +48,10 @@ def report(request,pk):
     if any(len(request.GET.getlist(field))>1 for field in fields):
         return HttpResponseBadRequest('Выберите одно подразделение, один вид коэффициента и одного сотрудника.')
     ready=all(len(query.getlist(field))==1 and query.get(field) and request.GET.get(field) for field in fields)
-    # Read identities for selectors, without building any forecasts or product tables.
-    from .services.shareholder_scope import permits
     scope=current.get();available_kinds=[kind for kind in KINDS if scope is None or kind in scope.kinds]
-    choices={'subdivision':set(),'author':set()};employee_links={}
-    for kind in available_kinds:
-        for chunk in run.chunks.filter(dataset='forecast_plan_'+KINDS[kind]).only('payload').iterator():
-            for row in chunk.payload:
-                if not permits(row,kind=kind,run=run):continue
-                branch=row.get('Подразделение');author=row.get('АвторСделки')
-                if branch:choices['subdivision'].add(branch)
-                if branch and author:employee_links.setdefault(branch,{}).setdefault(kind,set()).add(author)
-                if query.get('subdivision')==branch and query.get('type')==kind and author:choices['author'].add(author)
-    choices={key:sorted(value) for key,value in choices.items()}
-    employee_links={branch:{kind:sorted(authors) for kind,authors in groups.items()} for branch,groups in employee_links.items()}
-    try:people=how_calculated.report(run,query,mode,kinds) if ready and run.state=='completed' else []
+    employee_links=how_calculated.employee_links(run,available_kinds)
+    choices={'subdivision':sorted(employee_links),'author':employee_links.get(query.get('subdivision'),{}).get(query.get('type'),[])}
+    try:people=how_calculated.selected_report(run,query,kinds) if ready and run.state=='completed' else []
     except ValidationError as error:return HttpResponseBadRequest(' '.join(error.messages))
     from django.core.paginator import Paginator
     page=Paginator(people,10).get_page(1)

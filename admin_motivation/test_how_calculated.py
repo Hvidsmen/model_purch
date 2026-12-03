@@ -55,6 +55,38 @@ class HowCalculatedTests(TestCase):
         chosen=self.client.get(self.url(),{'subdivision':'A','type':'Политики'})
         self.assertEqual(chosen.context['choices']['author'],['One'])
 
+    def test_scoped_plan_cache_avoids_reloading_and_details_are_grouped(self):
+        from django.core.cache import cache
+        from django.utils import timezone
+        cache.clear()
+        self.run.completed_at=timezone.now()
+        self.run.save(update_fields=['completed_at'])
+        self.set_plans([fixtures.plan(СуммаПланUSD=100,ДатаЗакрытияСделки='2026-01-01'),fixtures.plan(СуммаПланUSD=200,ДатаЗакрытияСделки='2026-01-02')])
+        query=QueryDict('subdivision=A&type=Политики&author=One&currency=USD')
+        result=service.selected_report(self.run,query,['Политики'])
+        details=result[0]['positions'][0]['details']
+        self.assertEqual(len(details),2) # quarter and annual, two dates each
+        self.assertEqual(details[0]['count'],2)
+        self.assertEqual(details[0]['plan'],D(300))
+        with patch.object(service,'report',side_effect=AssertionError('Cached plan should not reload')):
+            self.assertEqual(service.selected_report(self.run,query,['Политики']),result)
+        from types import SimpleNamespace
+        from .services.shareholder_scope import current
+        token=current.set(SimpleNamespace(cache_identity=lambda:'different-permissions'))
+        try:
+            with patch.object(service,'report',return_value=[]) as build:
+                self.assertEqual(service.selected_report(self.run,query,['Политики']),[])
+                build.assert_called_once()
+        finally:current.reset(token)
+        links=service.employee_links(self.run,['Политики'])
+        with self.assertNumQueries(0):self.assertEqual(service.employee_links(self.run,['Политики']),links)
+        other=QueryDict('subdivision=A&type=Политики&author=Nobody&currency=USD')
+        self.assertEqual(service.selected_report(self.run,other,['Политики']),[])
+        self.run.configuration['forecast_usd_rub']='100'
+        rub=QueryDict('subdivision=A&type=Политики&author=One&currency=RUB')
+        self.assertEqual(service.selected_report(self.run,rub,['Политики'])[0]['minimum'],D(300))
+        cache.clear()
+
     def set_plans(self,rows):
         self.run.chunks.filter(dataset='forecast_plan_pol').delete()
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=rows)
