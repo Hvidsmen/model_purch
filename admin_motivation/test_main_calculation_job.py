@@ -75,6 +75,22 @@ class MainJobTests(TestCase):
             run=service.tick();self.assertIsNotNone(run);self.terminal(run)
             self.assertIsNone(service.tick())
 
+    def test_save_while_active_is_rejected_before_touching_sql_or_saved_settings(self):
+        with patch.object(service.runner,'launch'):
+            run=service.start(self.user)
+        for state in ('queued','running'):
+            ShareholderCalculation.objects.filter(pk=run.pk).update(state=state)
+            self.job.refresh_from_db()
+            form=MainJobForm({'source_job':self.source.pk,'scenario':'combined','mode':'daily','enabled':'on'},instance=self.job)
+            self.assertTrue(form.is_valid(),form.errors)
+            with patch('admin_motivation.services.calculation_jobs.sync_job') as sync:
+                with self.assertRaisesMessage(ValidationError,'Дождитесь его завершения'):
+                    service.save(form,self.user)
+                sync.assert_not_called()
+            self.job.refresh_from_db()
+            self.assertEqual(self.job.mode,'manual')
+            run.refresh_from_db();self.assertEqual(run.state,state)
+
     def test_save_installs_source_and_never_uses_moscow_procedure(self):
         data={'source_job':self.source.pk,'scenario':'combined','threshold_percent':'1','mode':'daily','enabled':'on'}
         form=MainJobForm(data,instance=self.job);self.assertTrue(form.is_valid(),form.errors)

@@ -31,6 +31,8 @@ def validate(job):
 
 def save(form,user):
     """Install the existing full-year source before enabling the snapshot schedule."""
+    if MainCalculationJob.objects.filter(pk=1,last_run__state__in=('queued','running')).exists():
+        raise ValidationError('Основной расчёт уже выполняется или ожидает запуска. Дождитесь его завершения перед сохранением параметров.')
     job=form.save(commit=False)
     job.owner=user
     job.threshold_percent=0
