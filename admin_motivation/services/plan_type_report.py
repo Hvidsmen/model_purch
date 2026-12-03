@@ -71,4 +71,4 @@ def type_report(scenario,params):
         if value:lines=lines.filter(subdivision__in=expand(value,aliases)) if field=='subdivision' else lines.filter(**{field:value})
     return dict(type_rows=rows,type_totals=amounts(selected),type_pending=sum(any(v is None for v in r['bases'].values()) for r in selected),
         common_plan=sum((r['common_plan'] for r in selected),ZERO),filters=filters,filter_choices=choices,
-        scope_links=links,export_url='?'+urlencode({**query,'export':'csv'}),report_lines=lines)
+        excel_url='?'+urlencode({**query,'export':'xlsx'}),scope_links=links,export_url='?'+urlencode({**query,'export':'csv'}),report_lines=lines)

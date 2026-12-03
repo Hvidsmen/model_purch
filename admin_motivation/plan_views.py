@@ -3,7 +3,7 @@ import json
 import logging
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse
+from django.http import HttpResponse, FileResponse
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -67,6 +67,9 @@ def sales_plans(request, scenario_id=None):
     scope = request.GET.get('scope') if request.GET.get('scope') in ('subdivisions','types') else 'global'
     from .services.plan_type_report import type_report
     report = (type_report(scenario,request.GET) if scope=='types' else period_report(scenario, scope, request.GET, include_details=request.GET.get('export')=='details')) if scenario else {}
+    if scenario and scope=='types' and request.GET.get('export')=='xlsx':
+        from .services.plan_type_excel import workbook
+        return FileResponse(workbook(report),as_attachment=True,filename=f'plan-by-types-{scenario.pk}.xlsx')
     lines = report.get('report_lines')
     if scenario and request.GET.get('export') in ['csv', 'details']:
         response = HttpResponse(content_type='text/csv; charset=utf-8')

@@ -1,4 +1,5 @@
 {% load i18n %}
+<div class="plan-actions mb-3"><a class="btn btn-primary" href="{{ excel_url }}">Скачать Excel</a></div>
 <p>Общий план: <strong>{{ common_plan|floatformat:'0g' }} USD</strong>.</p>
 <p class="small text-muted">План, участвующий в каждом виде мотивации, по сохранённому расчёту. Один и тот же план может участвовать в нескольких видах — столбцы не складываются. Назначение нескольких сотрудников не умножает план подразделения.</p>
 <form method="get" class="plan-actions mb-3"><input type="hidden" name="scope" value="types">
