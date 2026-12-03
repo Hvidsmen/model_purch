@@ -154,3 +154,10 @@
 .nr-target-missing{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px dashed #e3e6ef;border-radius:10px;color:#718096;font-size:12px}
 @media(max-width:1100px){.nr-target-matrix-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.nr-target-matrix-row{grid-template-columns:minmax(0,1fr)}}
+
+/* Goal rows stretch equally, including completed and unavailable slices. */
+.nr-target-matrix-row{align-items:stretch}
+.nr-target-matrix-cell{align-content:stretch;align-items:stretch;grid-auto-rows:1fr}
+.nr-target-matrix .nr-target-card{display:flex;flex-direction:column;height:100%}
+.nr-target-matrix .nr-target-card>.nr-target-progress-label{margin-top:auto}
+.nr-target-matrix .nr-target-track{flex-shrink:0}
