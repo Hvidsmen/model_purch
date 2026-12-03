@@ -18,7 +18,7 @@
 {% include 'admin_motivation/reports_next/_product_filters.html' %}
 <div class="nr-filter-actions"><button class="btn btn-primary">Показать</button><a href="?">Сбросить фильтры</a></div>
 </form></details>
-{% if not single_personal and kind != 'team' %}<p class="nr-muted">Фильтры применяются к показу и Excel. {% if run.configuration.author_allocation == 'original-v1' %}Дата среза и кварталы расчёта зафиксированы в запуске.{% else %}Дата среза, кварталы расчёта и доли перераспределения зафиксированы в запуске.{% endif %}</p>{% endif %}
+{% if not single_personal and kind != 'team' and kind != 'today' %}<p class="nr-muted">Фильтры применяются к показу и Excel. {% if run.configuration.author_allocation == 'original-v1' %}Дата среза и кварталы расчёта зафиксированы в запуске.{% else %}Дата среза, кварталы расчёта и доли перераспределения зафиксированы в запуске.{% endif %}</p>{% endif %}
 
 {{ author_subdivisions|json_script:"shareholder-author-subdivisions" }}
 <script src="{% static 'admin_motivation/shareholder_author_filter.js' %}?v=single-personal-selection-v1" defer></script>
