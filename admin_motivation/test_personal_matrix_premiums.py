@@ -90,6 +90,29 @@ class PersonalMatrixPremiumTests(TestCase):
         columns=display['product_sections'][0]['premium_columns']
         self.assertIn('potential',dict(next(c for c in columns if c['code']=='5')['fields']))
 
+    def test_quarter_catchup_is_visible_without_selecting_year_and_never_added_to_total(self):
+        self.prepare()
+        chunk=self.run.chunks.get(dataset='report_pol')
+        for row in chunk.payload:
+            if row['КварталМотивации']=='2 Квартал':
+                row['СуммаМотивацииUSDУчетПроцента']='0'
+                row['СуммаМотивацииRURУчетПроцента']='0'
+        chunk.save(update_fields=['payload'])
+        for currency,expected,paid in [('USD',D(200),D(100)),('RUB',D(18000),D(9000))]:
+            page=self.page(period=['1','2'],currency=currency)
+            display=page.context['presentation'];section=display['product_sections'][0]
+            self.assertFalse(display['show_catchup'])
+            self.assertEqual(display['period_cards'][1]['potential_bonus'],expected)
+            self.assertEqual(display['total'],paid)
+            self.assertContains(page,'+ к годовой при вып. плана')
+            cards_html=page.content.decode().split('id="my-premium-periods"',1)[1].split('id="my-premium-products"',1)[0]
+            self.assertEqual(cards_html.count('+ к годовой при вып. плана'),1)
+            columns={c['code']:dict(c['fields']) for c in section['premium_columns']}
+            self.assertIn('potential',columns['2'])
+            self.assertNotIn('potential',columns['1'])
+            self.assertEqual(section['groups'][0]['premium_periods'][1]['potential'],expected)
+            self.assertEqual(section['groups'][0]['premium_summary']['accrued'],paid)
+
     @skipUnless(os.environ.get('RUN_BROWSER_TESTS')=='1','Browser checks are opt-in')
     def test_browser_columns_align_when_details_toggle_and_bases_expand(self):
         from playwright.sync_api import sync_playwright

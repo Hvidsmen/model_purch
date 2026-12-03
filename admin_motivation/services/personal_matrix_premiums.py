@@ -92,7 +92,7 @@ def enrich(display,ledger):
             fields=[('accrued','Начислено до распределения'),('minimum','Мин. премия при 100% плана'),
                     ('remaining','Осталось до 100%, USD'),('ratio','Выполнение мотивации')]
             if original and code!='5':fields.append(('annual','В годовую премию'))
-            if original and display.get('show_catchup') and cards[code]['total']==0:fields.append(('potential','+ к годовой при вып. плана'))
+            if original and cards[code]['total']==0:fields.append(('potential','+ к годовой при вып. плана'))
             if original and code=='5':fields.append(('bonus','Доплата к выплате'))
             columns.append(dict(code=code,label=label,key=str(len(columns)),fields=fields,count=len(fields)))
         fields=[('accrued','Начислено до распределения'),('minimum','Мин. премия при 100% плана'),
