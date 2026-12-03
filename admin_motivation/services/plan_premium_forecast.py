@@ -107,7 +107,18 @@ def estimate(row,history,quarter_share,year_share,fx=Decimal(1),*,audit=True):
     return {**result,'quarter':premium*quarter_share,'annual':premium*year_share}
 
 
-def _load(run,query,periods,kinds,*,audit=True):
+def minimum_estimate(row,quarter_share,year_share,fx=Decimal(1)):
+    """Plan times the lowest frozen K0–K4, including zero; no sales history."""
+    plan=number(row.get('СуммаПланUSD'))
+    rates=[number(row.get(f'K{i}')) for i in range(5)]
+    value=None
+    if plan is not None and plan>=0 and fx is not None and fx>0 and all(r is not None and r>=0 for r in rates):
+        value=plan*min(rates)*fx
+    return {**row,'quarter':None if value is None else value*quarter_share,
+            'annual':None if value is None else value*year_share}
+
+
+def _load(run,query,periods,kinds,*,audit=True,minimum_only=False):
     """Read immutable forecast snapshots only; no live DWH/coefficients on GET."""
     from .shareholder_reports import matcher,KINDS
     from .shareholder_regions import enabled,REGIONS
@@ -130,6 +141,8 @@ def _load(run,query,periods,kinds,*,audit=True):
                     mode='separate' if run.scenario=='separate' and code in ('1','2','3') else 'combined'
                     if enabled(run) and row.get('Подразделение') in REGIONS:mode='combined'
                     if chunk.mode!=mode:continue
+                    if item is None and minimum_only:
+                        item=minimum_estimate(row,quarter_share,year_share,fx)
                     if item is None:
                         if history_rows is None:
                             history_rows=[r for chunk in run.chunks.filter(dataset='forecast_history',mode='combined').only('payload').order_by('sequence') for r in chunk.payload]
@@ -139,6 +152,10 @@ def _load(run,query,periods,kinds,*,audit=True):
                         item=estimate(row,histories[mode],quarter_share,year_share,fx,audit=audit)
                     result.append({**item,'kind':kind,'code':code,'quarter':ZERO if code=='5' else item['quarter']})
     return result
+
+
+def load_minimum(run,query,periods,kinds):
+    return _load(run,query,periods,kinds,audit=False,minimum_only=True)
 
 
 def load(run,query,periods,kinds,*,audit=True,cache_result=False):

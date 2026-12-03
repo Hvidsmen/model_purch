@@ -118,7 +118,7 @@ def filtered_performance(source,stored):
     return result
 
 
-def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False):
+def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False):
     if run.state!='completed':raise ValidationError('Результаты доступны только после успешного завершения всего задания.')
     periods,kinds=selection(run,query);currency=query.get('currency','USD')
     from .closing_coefficient import ReportMultipliers
@@ -223,7 +223,9 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         apply_distribution(rows,main_execution(run),kind,{'Currency':currency,'Subdivision':query.getlist('subdivision'),'DealAuthor':query.getlist('author')},periods,product_filtered=any(query.getlist(f) for f in ('planning','goods','brand')),shareholder_run=run)
     from .plan_premium_forecast import load as load_forecast,VERSION as FORECAST_VERSION
     forecast_rows=load_forecast(run,query,periods,kinds,audit=forecast_audit,cache_result=personal) if include_forecast else []
-    return {'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('plan_forecast_version')==FORECAST_VERSION,
+    from .plan_premium_forecast import load_minimum
+    minimum_rows=load_minimum(run,query,periods,kinds) if include_minimum else []
+    return {'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('plan_forecast_version')==FORECAST_VERSION,
         'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
         'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
         'currency':currency,'payout_threshold_year':2026,'payout_threshold_as_of':str(run.as_of),'payout_threshold_timeline':run.configuration.get('payout_threshold_timeline',[]),'payout_threshold':for_date(run.configuration.get('payout_threshold_timeline',[]),run.as_of,run.configuration['payout_threshold'])}
