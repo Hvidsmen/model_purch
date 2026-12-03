@@ -22,3 +22,23 @@ def enrich(display):
         panel['global_scope']=any(g.get('global_scope') for g in panel['goals'])
         panel['first_quarter']=any(g.get('first_quarter') for g in panel['goals'])
     display['personal_explanations']=panels
+
+
+def failed_conditions(ledger):
+    """Only proven failed gates; repeated bases are displayed once per window."""
+    labels={'1':'1 квартал','2':'2 квартал(1-2 кв)','3':'3 квартал','4':'4 квартал(1-4 кв)','5':'Год'}
+    result=[];seen={}
+    for row in ledger.get('rows',[]):
+        for condition in row.get('failed_conditions',[]):
+            code=condition['code']
+            # Q4 and year often refer to the same full-year execution gate.
+            key=tuple(condition.get(k) for k in ('label','plan','fact','threshold','branch','kind','author'))+('annual' if code in ('4','5') else code,)
+            if key in seen:
+                existing=result[seen[key]]
+                if code not in existing['codes']:
+                    existing['codes'].append(code)
+                    existing['period']='4 квартал(1-4 кв) и год'
+                continue
+            seen[key]=len(result)
+            result.append({**condition,'period':labels.get(code,code),'codes':[code]})
+    return result

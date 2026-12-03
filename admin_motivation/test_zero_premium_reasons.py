@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal as D
 from types import SimpleNamespace
 from copy import deepcopy
@@ -19,7 +20,7 @@ def base(fact):
 
 
 def run():
-    return SimpleNamespace(configuration={'payout_threshold':'.8','rule':'shareholder-original-2026-v2'},
+    return SimpleNamespace(as_of=date(2026,12,31),configuration={'payout_threshold':'.8','rule':'shareholder-original-2026-v2'},
         metadata={'regional_rule':'rostov-piter-policy-plans-2026-v1','regional_gate_version':'four-checks-v1'})
 
 

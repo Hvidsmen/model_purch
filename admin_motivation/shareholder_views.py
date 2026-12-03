@@ -207,6 +207,9 @@ def report(request,pk,kind):
                 display.update(rewrite_links(personal_details({**data,'shareholder_forecast':False} if kind=='today' else data,query,period_codes=periods),run))
                 from .services.personal_period_explanations import enrich as enrich_personal_explanations
                 enrich_personal_explanations(display)
+                if kind=='mine':
+                    from .services.personal_period_explanations import failed_conditions
+                    context['personal_failed_conditions']=failed_conditions(data)
                 if kind=='today':
                     from .services.shareholder_today import enrich as enrich_today
                     enrich_today(context,data,display,query,run)

@@ -4,7 +4,7 @@
 {% for card in presentation.period_cards %}
 <article class="nr-period"><div class="nr-period-head"><span>{% if card.label == "Год" %}Годовая премия{% else %}Премия за {{ card.label }}{% endif %}</span><span class="nr-status">Рассчитано</span></div>
 <strong>{{ card.amount|report_cash }} {{ ledger.currency }}</strong>
-{% if combine_personal_explanations %}{% include 'admin_motivation/reports_next/_personal_period_explanations.html' with explanation_code=card.code %}{% endif %}
+{% if combine_personal_explanations and not single_personal %}{% include 'admin_motivation/reports_next/_personal_period_explanations.html' with explanation_code=card.code %}{% endif %}
 {% if not combine_personal_explanations %}{% include 'admin_motivation/reports_next/_zero_premium_reasons.html' with reasons=card.zero_reasons %}{% endif %}
 {% for item in card.type_totals %}{% if item.total != None %}<div class="nr-period-line"><span>{% if single_personal %}Начислено до распределения{% else %}{{ item.kind }}{% endif %}</span><b>{{ item.total|report_cash }} {{ ledger.currency }}</b></div>{% if card.amount != 0 and not combine_personal_explanations %}{% include 'admin_motivation/reports_next/_zero_premium_reasons.html' with reasons=item.zero_reasons %}{% endif %}{% endif %}{% endfor %}
 {% if not single_personal or card.total <= 0 %}<div class="nr-period-line" title="Премия по текущим отгрузкам до условий выполнения плана"><span>Возможная премия</span><b>{{ card.possible|report_cash }} {{ ledger.currency }}</b></div>{% endif %}
@@ -16,7 +16,7 @@
 {% empty %}<div class="nr-empty"><strong>Начислений не найдено</strong>Проверьте период и параметры личного доступа.</div>{% endfor %}
 {% if presentation.period_cards %}<article class="nr-period nr-summary-card" aria-label="Итого за выбранные периоды"><div class="nr-period-head"><span>Итого за выбранные периоды</span><span class="nr-status">Итого</span></div>
 <strong class="next-total">{{ presentation.total|report_cash }} {{ ledger.currency }}</strong>
-{% if combine_personal_explanations %}{% include 'admin_motivation/reports_next/_personal_period_explanations.html' with explanation_code="total" %}{% endif %}
+{% if combine_personal_explanations and not single_personal %}{% include 'admin_motivation/reports_next/_personal_period_explanations.html' with explanation_code="total" %}{% endif %}
 {% if not combine_personal_explanations %}{% include 'admin_motivation/reports_next/_zero_premium_reasons.html' with reasons=presentation.zero_reasons %}{% endif %}
 {% for item in presentation.type_totals %}{% if item.total != None %}<div class="nr-period-line"><span>{% if single_personal %}Начислено до распределения{% else %}{{ item.kind }}{% endif %}</span><b>{{ item.total|report_cash }} {{ ledger.currency }}</b></div>{% endif %}{% endfor %}
 {% if not single_personal or presentation.total <= 0 %}<div class="nr-period-line" title="За выбранные периоды до условий выполнения плана, без годовой доплаты"><span>Возможная премия</span><b>{{ presentation.possible|report_cash }} {{ ledger.currency }}</b></div>{% endif %}
