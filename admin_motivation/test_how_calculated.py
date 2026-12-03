@@ -1,0 +1,107 @@
+from decimal import Decimal as D
+from unittest.mock import patch
+from django.test import TestCase
+from django.http import QueryDict
+from django.urls import reverse
+from . import test_plan_premium_forecast as fixtures
+from .models import ShareholderSnapshot
+from .services import how_calculated as service
+
+
+class HowCalculatedTests(TestCase):
+    setUp=fixtures.PlanForecastSnapshotTests.setUp
+
+    def set_plans(self,rows):
+        self.run.chunks.filter(dataset='forecast_plan_pol').delete()
+        ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=rows)
+
+    def url(self):return reverse('motivation_how_calculated',args=[self.run.pk])
+
+    def test_minimum_full_period_uses_each_native_rate_and_never_doubles_year_plan(self):
+        self.set_plans([fixtures.plan(СуммаПланUSD=100),fixtures.plan(Квартал=2,СуммаПланUSD=200,K0='.02')])
+        result=service.report(self.run,QueryDict('currency=USD'),'coefficients',['Политики'])
+        person=result[0]
+        self.assertEqual(person['plan'],300)
+        self.assertEqual(person['minimum'],D(5))
+        self.assertEqual(person['quarter'],D(4));self.assertEqual(person['annual'],D(1))
+        self.assertEqual(person['positions'][0]['minimum_rate_low'],D('.01'))
+        self.assertEqual(person['positions'][0]['minimum_rate_high'],D('.02'))
+        rub=service.report(self.run,QueryDict('currency=RUB'),'coefficients',['Политики'])[0]
+        self.assertEqual(rub['minimum'],D(450))
+
+    def test_top_five_is_total_position_premium_and_excludes_unknown_and_zero(self):
+        rows=[fixtures.plan(Марка=str(i),СуммаПланUSD=100*i) for i in range(1,8)]
+        rows += [fixtures.plan(Марка='Unknown',K0=None),fixtures.plan(Марка='Zero',K0=0)]
+        self.set_plans(rows)
+        person=service.report(self.run,QueryDict('currency=USD'),'coefficients',['Политики'])[0]
+        self.assertIsNone(person['minimum'])
+        ranked=[p for p in person['positions'] if p['rank']]
+        self.assertEqual([p['brand'] for p in ranked],['7','6','5','4','3'])
+        self.assertEqual([p['rank'] for p in ranked],[1,2,3,4,5])
+
+    def test_discount_distribution_and_forecast_do_not_double_quarter_and_annual(self):
+        self.set_plans([fixtures.plan(СуммаПланUSD=100)])
+        result=service.report(self.run,QueryDict('currency=USD'),'discounts',['Политики'])[0]
+        self.assertEqual(result['forecast'],D('2.5')) # 25% K0 + 75% K2.
+        steps=result['positions'][0]['discounts']
+        self.assertEqual(sum(r['plan'] for r in steps),100)
+        self.assertEqual(sum(r['quarter'] for r in steps),D(2))
+        self.assertEqual(sum(r['annual'] for r in steps),D('.5'))
+        self.assertEqual(sum(r['total'] for r in steps),result['forecast'])
+
+    def test_coefficients_need_no_history_and_unknown_discounts_remain_unknown(self):
+        self.set_plans([fixtures.plan()]);self.run.chunks.filter(dataset='forecast_history').delete()
+        with patch('admin_motivation.services.plan_premium_forecast.History',side_effect=AssertionError('No history for minimum')):
+            self.assertEqual(service.report(self.run,QueryDict('currency=USD'),'coefficients',['Политики'])[0]['minimum'],D(10))
+        discounts=service.report(self.run,QueryDict('currency=USD'),'discounts',['Политики'])[0]
+        self.assertIsNone(discounts['forecast'])
+        self.assertTrue(all(step['plan'] is None for step in discounts['positions'][0]['discounts']))
+
+    def test_page_default_buttons_filters_catalog_and_scoped_reader(self):
+        page=self.client.get(self.url())
+        self.assertEqual(page.status_code,200);self.assertEqual(page.context['mode'],'coefficients')
+        self.assertContains(page,'Коэффициенты');self.assertContains(page,'Скидки')
+        self.assertContains(self.client.get(reverse('motivation_reports'),{'year':'2026'}),'Как считается')
+        with patch('admin_motivation.services.shareholder_scope.permits',return_value=False):
+            self.assertEqual(service.report(self.run,QueryDict('currency=USD'),'coefficients',['Политики']),[])
+        filtered=self.client.get(self.url(),{'author':'Nobody','view':'discounts'})
+        self.assertEqual(filtered.status_code,200);self.assertEqual(filtered.context['people'],[])
+        self.assertEqual(self.client.get(self.url(),{'view':'invalid'}).status_code,404)
+        full=self.client.get(self.url(),{'period':'1','planning':'Missing','search':'Nobody'})
+        self.assertEqual(len(full.context['people']),1)
+        self.assertEqual(full.context['people'][0]['minimum'],D(2700))
+
+    def test_finance_can_read_but_cannot_write_and_modeler_is_not_granted_2026_access(self):
+        from django.contrib.auth.models import User,Group
+        from base.access import ensure_roles,FINANCIER,MODELER
+        ensure_roles()
+        for role,expected in [(FINANCIER,200),(MODELER,403)]:
+            user=User.objects.create_user('how-'+role)
+            user.groups.add(Group.objects.get(name=role));self.client.force_login(user)
+            self.assertEqual(self.client.get(self.url()).status_code,expected)
+            self.assertIn(self.client.post(self.url(),{}).status_code,(403,405))
+
+
+
+class HowCalculatedScopeTests(TestCase):
+    from . import test_shareholder_role_access as _fixtures
+    setUp=_fixtures.ShareholderRoleAccessTests.setUp
+    login_role=_fixtures.ShareholderRoleAccessTests.login_role
+
+    def test_scoped_employee_cannot_see_other_author_branch_or_kind(self):
+        from .test_shareholder_role_access import OWN,OTHER
+        from .services.plan_premium_forecast import VERSION
+        from base.access import POLITICIAN
+        self.run.metadata['plan_forecast_version']=VERSION
+        self.run.configuration.update(quarter_share='80',year_share='20',forecast_usd_rub='90')
+        self.run.save(update_fields=['metadata','configuration'])
+        for kind,tag in [('Политики','pol'),('Продажи','sales')]:
+            ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_'+tag,sequence=0,payload=[fixtures.plan(Подразделение=branch,АвторСделки=author,ТипКоэф=kind) for branch in ('A','B') for author in (OWN,OTHER)])
+        self.login_role(POLITICIAN)
+        url=reverse('motivation_how_calculated',args=[self.run.pk])
+        page=self.client.get(url)
+        self.assertEqual(page.status_code,200)
+        self.assertEqual([(p['branch'],p['author'],p['kind']) for p in page.context['people']],[('A',OWN,'Политики')])
+        self.assertNotContains(page,OTHER)
+        self.assertEqual(page.context['choices']['author'],[OWN])
+        for query in ({'author':OTHER},{'subdivision':'B'},{'type':'Продажи'}):self.assertEqual(self.client.get(url,query).status_code,403)

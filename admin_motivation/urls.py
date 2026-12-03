@@ -17,7 +17,10 @@ from . import premium_distribution_views, sales_employee_views, closing_details_
 from . import staff_plan_views
 from . import employee_import_views
 
+from . import how_calculated_views
+
 urlpatterns = [
+    path('reports-next/how-calculated/<uuid:pk>/',how_calculated_views.report,name='motivation_how_calculated'),
     path('main-calculations/',structure_views.calculations,name='motivation_main_calculations'),
     path('reports/moscow-2026/',structure_views.moscow_reports,name='motivation_moscow_reports'),
     path('reports/main-plan-2027/<int:pk>/',structure_views.plan_report,name='motivation_main_plan_report'),

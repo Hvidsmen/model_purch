@@ -34,7 +34,7 @@ class PortalAccessMiddleware:
             name = match.url_name if match else None
             account_pages = {'index_base', 'portal_login', 'portal_logout', 'portal_windows_login'}
             personal = name in ('index_admin_motivation', 'motivation_reports', 'motivation_reports_next', 'motivation_moscow_reports', 'motivation_main_plan_report', 'motivation_report_all_2026') or (name == 'motivation_report_next' and (view_kwargs.get('kind') in ('mine', 'team', 'detail', 'deals') or view_kwargs.get('kind') == 'registry' and role_for(request.user, 'motivation') in (BRANCH_DIRECTOR, DEPUTY_DIRECTOR, POLITICIAN))) or (name == 'motivation_report' and view_kwargs.get('kind') in report_kinds(request.user))
-            shareholder = role_for(request.user,'motivation') in REPORT_ROLES and name in {'motivation_shareholders','motivation_shareholder_report','motivation_shareholder_status'}
+            shareholder = role_for(request.user,'motivation') in REPORT_ROLES and name in {'motivation_shareholders','motivation_shareholder_report','motivation_shareholder_status','motivation_how_calculated'}
             personal = personal or shareholder
             branch_tasks = role_for(request.user,'motivation') == BRANCH_DIRECTOR and name in {'motivation_distributions','motivation_distribution_detail','motivation_sales_employees'}
             information = name=='motivation_calculation_guide' and request.method in ('GET','HEAD','OPTIONS')
