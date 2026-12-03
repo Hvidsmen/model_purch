@@ -72,7 +72,7 @@ class DepartmentSliceTests(TestCase):
         cells=page.context['presentation']['team_target_rows'][0]['cells']
         self.assertEqual([c['label'] for c in cells][-2:],['Канал ДПП','Товары HEAT'])
         self.assertEqual(cells[-2]['cards'][0]['target']['remaining'],20)
-        self.assertContains(page,'не являются условиями выплаты')
+        self.assertNotContains(page,'ДПП и HEAT — отдельные справочные срезы')
         from io import BytesIO
         from openpyxl import load_workbook
         export=self.client.get(self.url('team'),{'period':'2','type':'Политики','subdivision':'Д-Москва','export':'xlsx'})
