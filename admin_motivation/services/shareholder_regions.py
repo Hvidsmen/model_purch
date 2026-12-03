@@ -265,11 +265,15 @@ def patch(source,*,original_authors=False,gate_version=GATE_VERSION):
     # Check every regional transaction against the approved matrix before defaults.
     at=re.search(r';\s*WITH\s+fact\s+AS\s*\(',mask_sql(source),re.I).start()
     validation='''
-IF EXISTS(SELECT 1 FROM #share_transformed s JOIN dbo.Subdivisions b ON b.SubdivisionKey=s.Subdivision
+-- Check each identical coefficient lookup once, without changing transaction rows.
+SELECT DISTINCT b.SubdivisionName,s.ClosedDealDate,p.PlanningGroupSalesErp,p.GroupERP,p.BrandName
+INTO #share_region_fact_keys
+FROM #share_transformed s JOIN dbo.Subdivisions b ON b.SubdivisionKey=s.Subdivision
  JOIN dbo.Product p ON p.ProductCode=s.ProductCode AND p.[Тип номенклатуры]=N'Товар'
- WHERE b.SubdivisionName IN ('''+REGION_SQL+''') AND EXISTS(SELECT 1 FROM dbo.Customer x WHERE x.CustomerKey=s.CustomerKey)
- AND (SELECT COUNT(*) FROM #share_region_coefficients c WHERE c.Subdivision=b.SubdivisionName
- AND s.ClosedDealDate BETWEEN c.DateFrom AND c.DateTo AND c.PGSales=p.PlanningGroupSalesErp
+ WHERE b.SubdivisionName IN ('''+REGION_SQL+''') AND EXISTS(SELECT 1 FROM dbo.Customer x WHERE x.CustomerKey=s.CustomerKey);
+IF EXISTS(SELECT 1 FROM #share_region_fact_keys p
+ WHERE (SELECT COUNT(*) FROM #share_region_coefficients c WHERE c.Subdivision=p.SubdivisionName
+ AND p.ClosedDealDate BETWEEN c.DateFrom AND c.DateTo AND c.PGSales=p.PlanningGroupSalesErp
  AND c.Group_=CASE WHEN p.PlanningGroupSalesErp IN(N'1. RAC',N'2. VRF',N'3. PROF') THEN p.GroupERP ELSE N'*' END
  AND c.Brand=CASE WHEN p.GroupERP IN(N'Бытовые кондиционеры',N'Полупромышленные кондиционеры',N'Системы мульти-сплит',N'Системы VRF') THEN p.BrandName ELSE N'' END)>1)
  THROW 50083,N'Для факта Ростова/Питера найдены повторяющиеся утверждённые настройки коэффициентов.',1;
