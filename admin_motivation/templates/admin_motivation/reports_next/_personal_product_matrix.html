@@ -1,0 +1,16 @@
+{% load report_format %}
+<div class="nr-section-title"><h2 id="my-premium-products" tabindex="-1">Из каких товаров сложилась премия</h2><span>Способ расчёта → группа планов → товарная группа → бренд</span></div>
+<div class="nr-matrix-controls"><label><input type="checkbox" data-matrix-details checked> Показывать остаток и выполнение по товарам</label><span>Итоговые суммы видны в обоих режимах.</span></div>
+{% for section in presentation.product_sections %}{% for group in section.groups %}
+<div class="nr-product-box nr-matrix" data-premium-schema data-matrix-plan-toggle data-matrix-periods="{{ section.periods|length }}" style="--nr-matrix-columns:{{ section.periods|length }};--nr-matrix-metrics:{{ section.premium_metric_count }}">
+<div class="nr-product-heading"><strong>{{ group.branch }}</strong><span>{{ group.author }} · Валюта премии: {{ ledger.currency }}</span></div>
+<div class="nr-product-scroll"><div class="nr-matrix-inner"><div class="nr-matrix-head">
+<div class="nr-matrix-periods"><span></span>{% for column in section.premium_columns %}<strong data-period-heading="{{ column.key }}" style="grid-column:span {{ column.count }}">{{ column.label|shareholder_period_label }}</strong>{% endfor %}</div>
+<div class="nr-matrix-grid nr-matrix-header"><span>Товарная матрица</span>{% for cell in group.premium_cells %}
+<span data-period-column="{{ cell.period }}"{% if cell.execution %} class="nr-matrix-execution"{% endif %}>{% if cell.key == 'remaining' %}<button type="button" data-matrix-plan-button="{{ cell.period }}" aria-expanded="false">{{ cell.label }} ＋</button>{% elif cell.key == 'ratio' %}<button type="button" data-matrix-motivation-button="{{ cell.period }}" aria-expanded="false">{{ cell.label }} ＋</button>{% else %}{{ cell.label }}{% endif %}</span>
+{% if cell.key == 'remaining' %}<span hidden data-period-column="{{ cell.period }}" data-matrix-plan-cell="{{ cell.period }}">План сотрудника, USD</span><span hidden data-period-column="{{ cell.period }}" data-matrix-plan-cell="{{ cell.period }}">Факт сотрудника, USD</span>{% elif cell.key == 'ratio' %}<span hidden data-period-column="{{ cell.period }}" data-matrix-motivation-cell="{{ cell.period }}">План мотивационный, USD</span><span hidden data-period-column="{{ cell.period }}" data-matrix-motivation-cell="{{ cell.period }}">Факт мотивационный, USD</span>{% endif %}
+{% endfor %}</div></div>
+<div class="nr-matrix-grid nr-matrix-total"><span>Всего по расчёту</span>{% include 'admin_motivation/reports_next/_personal_product_cells.html' with row=group %}</div>
+{% include 'admin_motivation/reports_next/_personal_product_nodes.html' with nodes=group.formula_groups %}
+</div></div></div>
+{% endfor %}{% empty %}<p class="nr-note">Товарной детализации по выбранным условиям нет.</p>{% endfor %}

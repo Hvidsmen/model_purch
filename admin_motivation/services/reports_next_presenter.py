@@ -335,7 +335,7 @@ def personal_details(ledger, query, *, period_codes=None):
                 link['start'] = date(year, start, 1).isoformat()
                 link['end'] = date(year, end, monthrange(year, end)[1]).isoformat()
                 deal_links.append({'label': 'Год' if selected == '5' else selected + ' кв.', 'url': reverse('motivation_report_next', args=['deals']) + '?' + link.urlencode()})
-            return {'label': 'Остальное' if ledger.get('hide_plan_targets') and level == 1 and node['label'] == 'Подразделение' else node['label'], 'level': level,
+            return {'source_label':node['label'],'label': 'Остальное' if ledger.get('hide_plan_targets') and level == 1 and node['label'] == 'Подразделение' else node['label'], 'level': level,
                 'values': [block[19] for block in node['values']], **matrix_metrics(node['values']),
                 'detail_url': detail_url,
                 'deals_url': deal_links[0]['url'], 'deal_links': deal_links,

@@ -19,6 +19,9 @@
     matrix.querySelectorAll(`[data-matrix-${kind}-cell="${key}"]`).forEach(cell => { cell.hidden = !expanded; });
     if (expanded) span += 2;
    });
+   if (matrix.hasAttribute('data-premium-schema')) {
+    span = [...header.querySelectorAll(`[data-period-column="${key}"]`)].filter(cell => !cell.hidden && !(basic && cell.classList.contains('nr-matrix-execution'))).length;
+   }
    heading.style.gridColumn = `span ${span}`;
    columns += span;
   });
