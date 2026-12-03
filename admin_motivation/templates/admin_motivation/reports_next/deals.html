@@ -2,7 +2,7 @@
 {% block content %}
 <link rel="stylesheet" href="{% static 'admin_motivation/reports.css' %}?v=detail-fit-20261103"><link rel="stylesheet" href="{% static 'admin_motivation/reports_next.css' %}?v=deal-filters-20261103">
 {% if shareholder_report %}<link rel="stylesheet" href="{% static 'admin_motivation/shareholders.css' %}">{% endif %}
-<link rel="stylesheet" href="{% static 'admin_motivation/deal_views.css' %}?v=column-filters-v1">
+<link rel="stylesheet" href="{% static 'admin_motivation/deal_views.css' %}?v=partner-columns-v2">
 <section class="content native-report nr-page nr-deals-page">
 {% if shareholder_report %}<a class="nr-back" href="{% url 'motivation_shareholders' %}">← Расчёты для акционеров</a><nav class="sh-nav" aria-label="Отчёты одного расчёта">{% for item in navigation %}<a href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.title }}</a>{% endfor %}</nav>{% else %}{% include 'admin_motivation/reports_next/_tabs.html' with new_reports=True %}
 <a class="nr-back" href="{% url 'motivation_reports' %}">← Отчёты</a>
@@ -41,4 +41,4 @@
 <nav class="nr-pagination" aria-label="Страницы закрытых сделок"><span>Страница {{ data.page }} из {{ data.pages }} · {% if data.deal_view == "partners" %}{{ data.partner_count|report_money }} партнёров · {% endif %}{{ data.totals.count|report_money }} строк. Итоги — по всем страницам.</span><span>{% if data.page > 1 %}<a href="{{ data.previous_url }}">← Назад</a>{% endif %} {% if data.page < data.pages %}<a href="{{ data.next_url }}">Далее →</a>{% endif %}</span></nav>
 {% elif not errors %}<div class="nr-empty"><strong>Выберите подразделение и вид мотивации</strong>Укажите период закрытия сделок и нажмите «Показать».</div>{% endif %}
 </section>{% endblock %}
-{% block module_js %}{{ block.super }}{% if shareholder_report %}<script src="{% static 'admin_motivation/deal_column_filters.js' %}?v=1" defer></script>{% endif %}<script src="{% static 'admin_motivation/deal_views.js' %}?v=20261127" defer></script><script src="{% static 'admin_motivation/reports.js' %}?v=closed-deals-20261103" defer></script><script src="{% static 'admin_motivation/reports_next.js' %}?v=closed-deals-20261103" defer></script><script src="{% static 'admin_motivation/deal_filters.js' %}?v=auto-20261103" defer></script>{% endblock %}
+{% block module_js %}{{ block.super }}{% if shareholder_report %}<script src="{% static 'admin_motivation/deal_column_filters.js' %}?v=partner-v2" defer></script>{% endif %}<script src="{% static 'admin_motivation/deal_views.js' %}?v=20261127" defer></script><script src="{% static 'admin_motivation/reports.js' %}?v=closed-deals-20261103" defer></script><script src="{% static 'admin_motivation/reports_next.js' %}?v=closed-deals-20261103" defer></script><script src="{% static 'admin_motivation/deal_filters.js' %}?v=auto-20261103" defer></script>{% endblock %}
