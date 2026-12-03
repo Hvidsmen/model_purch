@@ -18,6 +18,18 @@ def report_percent(value):
 
 
 @register.filter
+def report_rate_percent(value):
+    """Readable coefficient percentage, with up to four decimal places."""
+    if value is None:return '—'
+    try:
+        amount=(Decimal(str(value))*100).quantize(Decimal('0.0001'),rounding=ROUND_HALF_UP)
+        if not amount.is_finite():return '—'
+        text=format(amount,'f').rstrip('0').rstrip('.')
+        return ('0' if amount==0 else text).replace('.',',')+'%'
+    except (InvalidOperation,ValueError,TypeError):return '—'
+
+
+@register.filter
 def report_raw_percent(value):
     if value is None: return '—'
     try: return f'{Decimal(str(value)):.2f}'.replace('.', ',')+'%'
