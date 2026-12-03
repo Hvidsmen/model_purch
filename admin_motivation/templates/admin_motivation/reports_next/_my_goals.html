@@ -15,6 +15,7 @@
 {% if goal.is_total %}<div class="nr-goal-basis"><strong>Как рассчитан итог</strong><p>{{ goal.basis_note }}</p></div>{% endif %}
 {% if goal.global_scope %}<p>Цель относится ко всему подразделению, не только к личным продажам. Будущие отгрузки могут изменить размер премии.</p>{% endif %}</details>
 {% endif %}
+{% if single_personal and personal_failed_conditions %}{% include 'admin_motivation/reports_next/_personal_failed_conditions.html' with personal_failed_conditions=goal|goal_failed_conditions:personal_failed_conditions %}{% endif %}
 </article>{% empty %}<p class="nr-note">Нет данных для определения цели за выбранные периоды.</p>{% endfor %}</div>
 
 {% endwith %}
