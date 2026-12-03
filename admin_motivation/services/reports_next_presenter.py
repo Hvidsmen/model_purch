@@ -156,6 +156,7 @@ def present(kind, data, ledger=None, period='all'):
     from .department_slices import cards as slice_cards
     result['department_slice_targets']=slice_cards(ledger.get('department_slice_plan_fact',[]),cumulative=ledger.get('original_rules',False))
     result['team_target_rows']=layout(result)
+    result['target_period_row']=bool(result['team_target_rows']) and all(len(line['cells'])==1 and len(line['cells'][0]['cards'])==1 for line in result['team_target_rows'])
     from .annual_accrual import enrich
     enrich(result, ledger)
     from .premium_forecast import enrich as enrich_forecast

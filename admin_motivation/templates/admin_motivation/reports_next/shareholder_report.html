@@ -1,6 +1,6 @@
 {% extends 'admin_motivation/base.html' %}{% load static report_format %}{% block content %}
 {% if kind == 'detail' %}<link rel="stylesheet" href="{% static 'admin_motivation/reports.css' %}?v=period-boundaries-20261128">{% endif %}
-<link rel="stylesheet" href="{% static 'admin_motivation/reports_next.css' %}?v=q4-year-span-v1"><link rel="stylesheet" href="{% static 'admin_motivation/reports_performance.css' %}?v=shareholder-target-rows-20261125"><link rel="stylesheet" href="{% static 'admin_motivation/shareholders.css' %}?v=employee-table-header-20261130">
+<link rel="stylesheet" href="{% static 'admin_motivation/reports_next.css' %}?v=q4-year-span-v1"><link rel="stylesheet" href="{% static 'admin_motivation/reports_performance.css' %}?v=target-period-row-v2"><link rel="stylesheet" href="{% static 'admin_motivation/shareholders.css' %}?v=employee-table-header-20261130">
 {% if kind == 'today' %}<link rel="stylesheet" href="{% static 'admin_motivation/shareholder_today.css' %}?v=period-wrap-v2">{% endif %}
 {% if kind == 'executive' %}<link rel="stylesheet" href="{% static 'admin_motivation/shareholder_cards.css' %}">{% endif %}
 <section class="content nr-page sh-page"><div class="nr-heading"><div><h1>{{ title }}</h1></div>{% if ledger %}<a class="btn btn-outline-primary" href="{{ export_url }}">Скачать Excel</a>{% endif %}</div>
