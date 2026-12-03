@@ -28,6 +28,28 @@ class DepartmentSliceTests(TestCase):
         self.assertEqual(self.read('brand=A')[0]['plan'],30)
         self.assertEqual(self.read('brand=Missing')[0]['plan'],0)
 
+    def test_sql_float_noise_does_not_hide_saved_slices_or_multiply_kinds(self):
+        for name in ('dpp','heat'):
+            self.snapshot(name,tag='pol',plan=2793320.7526048864,fact=2144628.3368895287)
+            self.snapshot(name,tag='sales',plan=2793320.752604887,fact=2144628.336889529)
+            self.snapshot(name,tag='dir',plan=2793320.752604886,fact=2144628.336889528)
+        rows=service.read(self.run,QueryDict(''),['2'],['Политики','Продажи','Директора'],[{'subdivision':'Д-Москва','period':'2 Квартал','code':'2'}])
+        for row in rows:
+            self.assertEqual(row['plan'],D('2793320.7526048864'))
+            self.assertEqual(row['fact'],D('2144628.3368895287'))
+        self.assertIsNotNone(self.read()[0]['plan'])
+        page=self.client.get(self.url('team'),{'period':'2','type':['Политики','Продажи','Директора'],'subdivision':'Д-Москва','currency':'USD'})
+        slices=page.context['ledger']['department_slice_plan_fact']
+        self.assertTrue(all(row['plan'] is not None and row['fact'] is not None for row in slices))
+
+    def test_real_disagreement_and_unknown_data_remain_unknown(self):
+        self.snapshot('dpp',tag='pol',plan=30,fact=10)
+        self.snapshot('dpp',tag='sales',plan=30.01,fact=10)
+        self.assertIsNone(self.read()[0]['plan'])
+        from .services.department_slices import same_totals
+        self.assertFalse(same_totals((D(0),D(0)),(None,None)))
+        self.assertTrue(same_totals((D(0),D(0)),(D(0),D(0))))
+
     def test_missing_legacy_or_source_base_is_unknown_and_never_live(self):
         self.assertTrue(all(r['plan'] is None for r in self.read()))
         self.snapshot('dpp',plan=None,fact=None)
