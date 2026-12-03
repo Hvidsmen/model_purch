@@ -69,7 +69,7 @@ def period_report(scenario, scope, params, *, include_details=True):
     materialize(root)
     query = {'scope': scope, **{field: value for field, value in filters.items() if value}}
     links = {}
-    for mode in ['global', 'subdivisions']:
+    for mode in ['global', 'subdivisions', 'types']:
         data = {**query, 'scope': mode}
         if mode == 'global':
             data.pop('subdivision', None)
