@@ -12,7 +12,15 @@ def enrich(display,ledger):
         items=list(items)
         return sum(items,Decimal(0)) if items and all(value is not None for value in items) else None
     def value(rows):
-        return total(value for row in rows for value in index.get((row['subdivision'],row['author'],row['kind'],row['code']),[None]))
+        values=[]
+        for row in rows:
+            key=(row['subdivision'],row['author'],row['kind'],row['code'])
+            # Original-author transactions without an assigned policy plan stay
+            # in actual payroll, but cannot invalidate other employees' plans.
+            if key not in index and ledger.get('original_rules') and row['kind']=='Политики' and row['author']=='—':
+                continue
+            values.extend(index.get(key,[None]))
+        return total(values)
     for card in display['period_cards']:
         card['minimum_plan']=value(row for row in ledger['rows'] if row['code']==card['code'])
         for item in card.get('type_totals',[]):
