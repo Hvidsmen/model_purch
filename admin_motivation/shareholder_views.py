@@ -157,6 +157,9 @@ def report(request,pk,kind):
         target=query.copy();target.pop('export',None);target.pop('audit',None);target.pop('page',None)
         if key=='executive':target.pop('author',None);target.pop('search',None)
         navigation.append({'title':label,'active':key==kind,'url':reverse('motivation_shareholder_report',args=[run.pk,key])+'?'+target.urlencode()})
+    how_query=query.copy()
+    for key in ('period','export','audit','page','view','search','planning','goods','brand'):how_query.pop(key,None)
+    navigation.append({'title':'Как считается','active':False,'url':reverse('motivation_how_calculated',args=[run.pk])+'?'+how_query.urlencode()})
     context['navigation']=navigation
     if run.state=='completed':
         context['filters']=[{'key':key,'label':label,'options':[{'value':v,'selected':v in query.getlist(key)} for v in available[key]]} for key,label in [('subdivision','Подразделения'),('planning','Группа планов продаж'),('goods','Группа товаров'),('brand','Бренд')]]
