@@ -210,6 +210,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
                 bonus=item['remainder'] if original_rules and code=='5' else ZERO
                 rows.append({'subdivision':item['subdivision'],'author':item['author'],'unallocated':item.get('unallocated',False),
                     'zero_reasons':zero_reasons.get(item['subdivision'],item['author'],run.configuration.get('fact_year',2026),code,amount),
+                    'failed_conditions':zero_reasons.failures_for(item['subdivision'],item['author'],run.configuration.get('fact_year',2026),code),
                     'kind':kind,'period':column['label'],'code':code,'amount':amount,'bonus':bonus,'total':amount+bonus,'currency':currency,
                     'potential_bonus':potential[(item['subdivision'],item['author'],code)],
                     'bonus_quarters':bonus_quarters.get((item['subdivision'],item['author']),{}) if code=='5' else {},
