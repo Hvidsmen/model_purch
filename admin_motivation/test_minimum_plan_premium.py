@@ -38,3 +38,24 @@ class MinimumPlanPremiumTests(SimpleTestCase):
         self.assertNotIn('Возможная премия',html)
         self.assertLess(html.index('Начислено до распределения'),html.index('Мин. премия при 100% плана'))
         self.assertIn('56,00',html)
+
+    def test_authorless_policy_actuals_without_plan_do_not_poison_assigned_plan_total(self):
+        from copy import deepcopy
+        base=dict(subdivision='A',kind='Политики')
+        rows=[dict(base,author=author,code=code,total=D(10)) for author in ('B','—') for code in ('4','5')]
+        ledger={'original_rules':True,'rows':rows,'minimum_plan_rows':[
+            dict(Подразделение='A',АвторСделки='B',kind='Политики',code=code,quarter=D(80),annual=D(20)) for code in ('4','5')]}
+        before=deepcopy(rows)
+        display={'period_cards':[{'code':'4'},{'code':'5'}],'type_totals':[{'kind':'Политики'}],
+                 'employees':[{'rows':rows[:2]},{'rows':rows[2:]}]}
+        enrich(display,ledger)
+        self.assertEqual(display['minimum_plan'],100)
+        self.assertEqual(display['type_totals'][0]['minimum_plan'],100)
+        self.assertIsNone(display['employees'][1]['minimum_plan'])
+        self.assertEqual(ledger['rows'],before)
+        # A missing named employee or an explicitly unknown saved plan is real unknown data.
+        ledger['rows'].append(dict(base,author='Missing',code='4'))
+        enrich(display,ledger);self.assertIsNone(display['minimum_plan'])
+        ledger['rows'].pop()
+        ledger['minimum_plan_rows'].append(dict(Подразделение='A',АвторСделки=None,kind='Политики',code='4',quarter=None,annual=None))
+        enrich(display,ledger);self.assertIsNone(display['minimum_plan'])
