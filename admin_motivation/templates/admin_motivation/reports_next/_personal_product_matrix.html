@@ -1,6 +1,5 @@
 {% load report_format %}
 <div class="nr-section-title"><h2 id="my-premium-products" tabindex="-1">Из каких товаров сложилась премия</h2><span>Способ расчёта → группа планов → товарная группа → бренд</span></div>
-<div class="nr-matrix-controls"><label><input type="checkbox" data-matrix-details checked> Показывать остаток и выполнение по товарам</label><span>Итоговые суммы видны в обоих режимах.</span></div>
 {% for section in presentation.product_sections %}{% for group in section.groups %}
 <div class="nr-product-box nr-matrix" data-premium-schema data-matrix-plan-toggle data-matrix-periods="{{ section.periods|length }}" style="--nr-matrix-columns:{{ section.periods|length }};--nr-matrix-metrics:{{ section.premium_metric_count }}">
 <div class="nr-product-heading"><strong>{{ group.branch }}</strong><span>{{ group.author }} · Валюта премии: {{ ledger.currency }}</span></div>
