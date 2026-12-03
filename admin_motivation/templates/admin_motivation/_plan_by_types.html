@@ -1,4 +1,5 @@
 {% load i18n %}
+<style>#plan-by-types th{text-transform:none;letter-spacing:normal}#plan-by-types tbody th{text-align:left}</style>
 <div class="plan-actions mb-3"><a class="btn btn-primary" href="{{ excel_url }}">Скачать Excel</a></div>
 <p>Общий план: <strong>{{ common_plan|floatformat:'0g' }} USD</strong>.</p>
 <p class="small text-muted">План, участвующий в каждом виде мотивации, по сохранённому расчёту. Один и тот же план может участвовать в нескольких видах — столбцы не складываются. Назначение нескольких сотрудников не умножает план подразделения.</p>
@@ -10,5 +11,5 @@
 <button class="btn btn-primary">Применить</button><a class="btn btn-outline-secondary" href="?scope=types">Сбросить</a></form>
 {% if type_pending %}<p class="alert alert-warning">В {{ type_pending }} строках нет полной сохранённой базы. Прочерк означает, что требуется расчёт мотивации сценария.</p>{% endif %}
 <div class="table-responsive"><table class="table plan-table" id="plan-by-types"><thead><tr><th>Подразделение</th>{% for item in type_totals %}<th class="text-end">{{ item.kind }} · план, USD</th>{% endfor %}</tr></thead><tbody>
-{% for row in type_rows %}<tr><th>{{ row.subdivision }}</th>{% for item in row.values %}<td class="text-end">{% if item.amount != None %}{{ item.amount|floatformat:'0g' }}{% else %}—{% endif %}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="5">Нет данных по выбранным фильтрам.</td></tr>{% endfor %}
+{% for row in type_rows %}<tr><th scope="row">{{ row.subdivision }}</th>{% for item in row.values %}<td class="text-end">{% if item.amount != None %}{{ item.amount|floatformat:'0g' }}{% else %}—{% endif %}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="5">Нет данных по выбранным фильтрам.</td></tr>{% endfor %}
 </tbody><tfoot><tr class="report-total"><th>Итого</th>{% for item in type_totals %}<th class="text-end">{% if item.amount != None %}{{ item.amount|floatformat:'0g' }}{% else %}—{% endif %}</th>{% endfor %}</tr></tfoot></table></div>
