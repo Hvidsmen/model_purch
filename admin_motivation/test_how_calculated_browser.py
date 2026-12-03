@@ -14,7 +14,7 @@ class HowCalculatedBrowserTests(TestCase):
 
     def test_default_coefficients_top_five_and_discount_switch(self):
         from playwright.sync_api import sync_playwright,expect
-        self.set_plans([plan(Марка=str(i),СуммаПланUSD=100*i) for i in range(1,8)])
+        self.set_plans([plan(Марка=str(i),СуммаПланUSD=100*i) for i in range(1,31)])
         response=self.client.get(self.url(),{'subdivision':'A','type':'Политики','currency':'USD','author':'One'})
         discount=self.client.get(self.url(),{'subdivision':'A','type':'Политики','currency':'USD','author':'One','view':'discounts'})
         def html(response):return re.sub(r'<(?:link|script)\b[^>]*(?:href|src)=[^>]*>(?:</script>)?','',response.content.decode())
@@ -24,6 +24,15 @@ class HowCalculatedBrowserTests(TestCase):
             try:
                 page=browser.new_page(viewport={'width':1500,'height':1000})
                 page.set_content(html(response));page.add_style_tag(content=css)
+                page.add_script_tag(path=str(Path(__file__).parent/'static/admin_motivation/how_calculated_header.js'))
+                self.assertEqual(page.locator('.how-person .nr-table-wrap').first.evaluate('e=>[e.scrollHeight,e.clientHeight]')[0],page.locator('.how-person .nr-table-wrap').first.evaluate('e=>e.clientHeight'))
+                page.locator('.how-person .how-table').first.evaluate('e=>window.scrollTo(0,e.getBoundingClientRect().top+window.scrollY+100)')
+                expect(page.locator('.how-floating')).to_be_visible()
+                self.assertAlmostEqual(page.locator('.how-floating').evaluate('e=>e.getBoundingClientRect().top'),0,delta=1)
+                source=page.locator('.how-person .how-table th').first.bounding_box()
+                mirror=page.locator('.how-floating th').first.bounding_box()
+                self.assertAlmostEqual(source['width'],mirror['width'],delta=1)
+                page.evaluate('window.scrollTo(0,0)')
                 expect(page.locator('.how-tabs [aria-current=page]')).to_have_text('Коэффициенты')
                 expect(page.locator('tr.how-best')).to_have_count(5)
                 page.locator('.how-table details').first.locator('summary').click()
@@ -31,7 +40,7 @@ class HowCalculatedBrowserTests(TestCase):
                 self.assertIn('author=One',page.locator('.how-tabs a').nth(1).get_attribute('href'))
                 page.set_content(html(discount));page.add_style_tag(content=css)
                 expect(page.locator('.how-tabs [aria-current=page]')).to_have_text('Скидки')
-                expect(page.locator('.how-position')).to_have_count(7)
+                expect(page.locator('.how-position')).to_have_count(30)
                 expect(page.locator('.how-position').first.locator('tbody tr')).to_have_count(5)
                 page.set_viewport_size({'width':390,'height':900})
                 width,viewport=page.locator('.how-page').evaluate('e=>[e.scrollWidth,e.clientWidth]')
