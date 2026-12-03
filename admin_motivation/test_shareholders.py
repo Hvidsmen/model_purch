@@ -71,6 +71,20 @@ class SQLTests(SimpleTestCase):
         for statement in ('INSERT INTO dbo.Sales SELECT 1;','UPDATE dbo.Sales SET Price=0;','CREATE TABLE dbo.Unexpected(id int);','EXEC dbo.MutateSales;','MERGE dbo.Sales USING x ON 1=1;'):
             with self.assertRaises(ValidationError):private_sql(self.definition()+';'+statement,'combined','test')
 
+    def test_standard_fao_overlay_is_supported_but_changed_dynamic_calls_fail_closed(self):
+        from .services.fao_sql import OVERLAY
+        source=self.definition().replace(' IF OBJECT_ID',OVERLAY+'\n IF OBJECT_ID',1)
+        result=private_sql(source,'combined','fao-test')
+        self.assertIn('EXEC sys.sp_executesql @faoInsert;',result)
+        self.assertIn("SET @faoInsert=N'INSERT INTO #fact('",result)
+        self.assertIn('#share_subdivisions scope',result)
+        for changed in (source.replace('INSERT INTO #fact(', 'INSERT INTO dbo.Sales('),
+                        source+';EXEC sys.sp_executesql @faoInsert;',
+                        source+';EXEC dbo.MutateSales;'):
+            with self.assertRaises(ValidationError):private_sql(changed,'combined','fao-test')
+        separate=source.replace('PortalCalcAll2026','PortalCalcSeparate2026').replace('All2026','Separate2026').replace('PortalCalculationSubdivisions','PortalSeparateSubdivisions')
+        self.assertIn('EXEC sys.sp_executesql @faoInsert;',private_sql(separate,'separate','fao-test'))
+
     def test_incompatible_procedures_fail_closed(self):
         for source in (None,'SELECT 1',self.definition().replace('FROM DataWH.motivation.PortalPreparedSales','FROM something'),self.definition().replace(';WITH fact AS',';WITH changed AS')):
             with self.assertRaises(ValidationError):private_sql(source,'combined','test')
