@@ -65,7 +65,8 @@ def layout(presentation):
     columns=[]
     department=presentation.get('department_remaining_targets',[])
     if any(r.get('display_targets') for r in department):columns.append(('Всё подразделение',department,False))
-    for section in presentation.get('team_sections',[]):
+    order={name:index for index,name in enumerate(('Директора','Политики','Продажи','Кураторы'))}
+    for section in sorted(presentation.get('team_sections',[]),key=lambda section:order.get(section['kind'],len(order))):
         rows=section.get('remaining_targets',[])
         if any(r.get('display_targets') for r in rows):columns.append((section['kind'],rows,True))
     groups={}
