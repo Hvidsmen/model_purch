@@ -17,7 +17,7 @@ class TodayReportTests(TestCase):
             for currency in ('USD','RUB'):
                 query={'author':'Иванов','type':'Политики','subdivision':'Д-Москва','period':['1','5'],'currency':currency}
                 today=self.client.get(self.url('today'),query)
-                mine=self.client.get(self.url('mine'),query)
+                mine=self.client.get(self.url('mine'),{**query,'period':['1','2','3','4','5']})
                 self.assertEqual(today.status_code,200)
                 self.assertEqual(today.context['presentation']['total'],mine.context['presentation']['total'])
                 self.assertContains(today,'На сегодня')
@@ -34,10 +34,20 @@ class TodayReportTests(TestCase):
         self.assertTrue(response.context['today_goals'])
         self.assertEqual({r['threshold'] for r in response.context['today_goals']},{D('.9')})
         self.assertNotContains(response,'Оба плана ≥ 80%')
-        for button in response.context['today_period_buttons']:
-            query=QueryDict(button['url'].split('?',1)[1])
-            self.assertEqual(query.getlist('author'),['Иванов'])
-        self.assertEqual(QueryDict(response.context['today_period_buttons'][-1]['url'][1:]).getlist('period'),['1','2','3','4','5'])
+        self.assertNotContains(response,'Период кабинета')
+        self.assertNotContains(response,'name="period"')
+        self.assertEqual(response.context['query'].getlist('period'),[])
+        self.assertNotIn('today_period_buttons',response.context)
+
+    def test_old_period_parameters_do_not_limit_current_snapshot(self):
+        query={'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD'}
+        expected=self.client.get(self.url('today'),query)
+        for periods in (['1'],['5'],['invalid']):
+            response=self.client.get(self.url('today'),{**query,'period':periods})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.context['ledger']['rows'],expected.context['ledger']['rows'])
+            self.assertNotContains(response,'name="period"')
+        self.assertContains(self.client.get(self.url('team'),query),'name="period"')
 
     def test_multiple_authors_require_selection_instead_of_mixed_personal_metrics(self):
         chunk=self.run.chunks.get(dataset='report_pol')

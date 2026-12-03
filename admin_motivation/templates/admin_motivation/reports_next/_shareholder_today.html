@@ -1,7 +1,6 @@
 {% load report_format %}
 <div class="today-shell" data-today-report>
 <header class="today-heading"><div><span class="today-eyebrow">Личный кабинет мотивации</span><h2>{{ today_author }}</h2><p>Данные по {{ run.as_of|date:'d.m.Y' }} включительно · {{ ledger.currency }} · сохранённый расчёт</p></div><a class="today-export" href="{{ export_url }}">Скачать Excel ↗</a></header>
-<nav class="today-periods" aria-label="Период кабинета">{% for button in today_period_buttons %}<a href="{{ button.url }}"{% if button.active %} aria-current="page"{% endif %}>{{ button.label }}</a>{% endfor %}</nav>
 <nav class="today-tabs" aria-label="Раздел кабинета" role="tablist"><button id="today-fact-tab" role="tab" aria-controls="today-fact" aria-selected="true" tabindex="0" data-today-tab="today-fact">Мои результаты</button><button id="today-forecast-tab" role="tab" aria-controls="today-forecast" aria-selected="false" tabindex="-1" data-today-tab="today-forecast">Прогноз премии</button></nav>
 <div id="today-fact" role="tabpanel" aria-labelledby="today-fact-tab" data-today-panel>
 <section class="today-section"><div class="today-section-heading"><h3>Премия на дату среза</h3><span class="today-badge">{% if presentation.total > 0 %}Есть начисление{% elif presentation.possible > 0 %}Проверьте условия выплаты{% else %}Начислений нет{% endif %}</span></div>
