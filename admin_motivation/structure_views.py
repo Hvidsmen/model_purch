@@ -32,6 +32,7 @@ def reports(request):
         from .services.shareholder_reports import TITLES
         cards=[{'key':k,'title':TITLES[k],'url':reverse('motivation_shareholder_report',args=[run.pk,k])} for k in TITLES if k in report_kinds(request.user)] if run else []
         if run:cards.append({'key':'how','title':'Как считается','url':reverse('motivation_how_calculated',args=[run.pk])})
+        if run:cards.append({'key':'how','title':'Как считается премия · кратко','url':reverse('motivation_calculation_guide_2026',args=[run.pk])})
     else:
         runs=StaffPlanCalculation.objects.select_related('plan','version').order_by('-created_at','-pk')
         run=runs.first()

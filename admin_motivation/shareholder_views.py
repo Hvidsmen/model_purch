@@ -160,6 +160,7 @@ def report(request,pk,kind):
     how_query=query.copy()
     for key in ('period','export','audit','page','view','search','planning','goods','brand'):how_query.pop(key,None)
     navigation.append({'title':'Как считается','active':False,'url':reverse('motivation_how_calculated',args=[run.pk])+'?'+how_query.urlencode()})
+    navigation.append({'title':'Как считается премия · кратко','active':False,'url':reverse('motivation_calculation_guide_2026',args=[run.pk])})
     context['navigation']=navigation
     if run.state=='completed':
         context['filters']=[{'key':key,'label':label,'options':[{'value':v,'selected':v in query.getlist(key)} for v in available[key]]} for key,label in [('subdivision','Подразделения'),('planning','Группа планов продаж'),('goods','Группа товаров'),('brand','Бренд')]]

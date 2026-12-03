@@ -20,6 +20,7 @@ from . import employee_import_views
 from . import how_calculated_views
 
 urlpatterns = [
+    path('reports-next/calculation-guide/<uuid:pk>/',how_calculated_views.guide,name='motivation_calculation_guide_2026'),
     path('reports-next/how-calculated/<uuid:pk>/',how_calculated_views.report,name='motivation_how_calculated'),
     path('main-calculations/',structure_views.calculations,name='motivation_main_calculations'),
     path('reports/moscow-2026/',structure_views.moscow_reports,name='motivation_moscow_reports'),

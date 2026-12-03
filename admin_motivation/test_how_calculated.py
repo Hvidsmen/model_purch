@@ -11,6 +11,17 @@ from .services import how_calculated as service
 class HowCalculatedTests(TestCase):
     setUp=fixtures.PlanForecastSnapshotTests.setUp
 
+    def test_short_guide_uses_saved_shares_and_policy_rules(self):
+        url=reverse('motivation_calculation_guide_2026',args=[self.run.pk])
+        response=self.client.get(url)
+        self.assertContains(response,'Как считается премия · кратко')
+        self.assertContains(response,'максимум на 10%')
+        self.assertContains(response,'прежние условия')
+        self.run.configuration['regional_gate_version']='policy-personal-formula-v2'
+        self.run.save(update_fields=['configuration'])
+        self.assertContains(self.client.get(url),'Общий план подразделения для них не является условием')
+        self.assertEqual(self.client.post(url).status_code,405)
+
     def set_plans(self,rows):
         self.run.chunks.filter(dataset='forecast_plan_pol').delete()
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=rows)
