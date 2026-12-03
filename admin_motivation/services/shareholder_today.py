@@ -21,19 +21,21 @@ def enrich(context,ledger,display,query,run):
         threshold=goal.get('threshold')
         goals.append({**goal,'heading':'Личный план' if goal.get('personal_plan') else 'План подразделения' if goal.get('global_scope') else 'База мотивации',
             'bar':progress(goal.get('ratio')),'threshold_bar':progress(threshold) if threshold is not None else None})
-    department=[];seen=set()
-    for section in display.get('product_sections',[]):
-        code=max((period_code(p) for p in section['periods']),default='1')
-        threshold=period_value(ledger,ledger.get('payout_threshold_year',2026),code)
-        for group in section['groups']:
-            for execution in group.get('execution_rows',[])[:1]:
-                metric=execution.get('total_metrics',{})
-                if metric.get('plan') is None and metric.get('fact') is None:continue
-                identity=(section['kind'],group['branch'],metric.get('plan'),metric.get('fact'))
-                if identity in seen:continue
-                seen.add(identity)
-                department.append({**metric,'kind':section['kind'],'branch':group['branch'],'threshold':threshold,
-                    'first_quarter':code=='1','bar':progress(metric.get('ratio')),'threshold_bar':progress(threshold) if threshold is not None else None})
+    # Use the complete branch/type basis, not the general department base
+    # or the selected employee's personal share.
+    latest_bases={}
+    for section in ledger.get('sections',[]):
+        for metric in section.get('data',{}).get('coefficient_performance',[]):
+            code=period_code(metric.get('period'))
+            if code not in ('1','2','3','4','5'):continue
+            key=(section['kind'],metric['subdivision'],metric.get('year'))
+            if key not in latest_bases or code>latest_bases[key][0]:latest_bases[key]=(code,metric)
+    department=[]
+    for (kind,branch,year),(code,metric) in latest_bases.items():
+        threshold=period_value(ledger,year or ledger.get('payout_threshold_year',2026),code)
+        department.append({**metric,'kind':kind,'branch':branch,'threshold':threshold,
+            'first_quarter':code=='1','bar':progress(metric.get('ratio')),
+            'threshold_bar':progress(threshold) if threshold is not None else None})
     from .premium_forecast import enrich as enrich_forecast
     enrich_forecast(display,ledger)
     forecast=display.pop('forecast_100',None)
