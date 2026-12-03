@@ -161,3 +161,9 @@
 .nr-target-matrix .nr-target-card{display:flex;flex-direction:column;height:100%}
 .nr-target-matrix .nr-target-card>.nr-target-progress-label{margin-top:auto}
 .nr-target-matrix .nr-target-track{flex-shrink:0}
+
+/* Summary breakdowns use full-width rows so money never splits across lines. */
+.nr-mockup-summary .nr-kpi-types{grid-template-columns:minmax(0,1fr);gap:6px}
+.nr-mockup-summary .nr-kpi-types>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 9px}
+.nr-mockup-summary .nr-kpi-types span{min-width:0;flex:1}
+.nr-mockup-summary .nr-kpi-types b{margin:0;flex-shrink:0;white-space:nowrap;overflow-wrap:normal;word-break:normal}
