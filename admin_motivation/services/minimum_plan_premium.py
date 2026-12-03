@@ -8,12 +8,24 @@ def enrich(display,ledger):
     for row in ledger.get('minimum_plan_rows',[]):
         key=(row.get('Подразделение'),row.get('АвторСделки') or '—',row['kind'],row['code'])
         index[key].append(row['annual'] if row['code']=='5' else row['quarter'])
-    values=defaultdict(list)
-    for row in ledger['rows']:
-        key=(row['subdivision'],row['author'],row['kind'],row['code'])
-        values[row['code']].extend(index.get(key,[None]))
     def total(items):
-        return sum(items,Decimal(0)) if items and all(v is not None for v in items) else None
+        items=list(items)
+        return sum(items,Decimal(0)) if items and all(value is not None for value in items) else None
+    def value(rows):
+        return total(value for row in rows for value in index.get((row['subdivision'],row['author'],row['kind'],row['code']),[None]))
     for card in display['period_cards']:
-        card['minimum_plan']=total(values[card['code']])
-    display['minimum_plan']=total([card['minimum_plan'] for card in display['period_cards']])
+        card['minimum_plan']=value(row for row in ledger['rows'] if row['code']==card['code'])
+        for item in card.get('type_totals',[]):
+            item['minimum_plan']=value(row for row in ledger['rows'] if row['code']==card['code'] and row['kind']==item['kind'])
+    display['minimum_plan']=total(card['minimum_plan'] for card in display['period_cards'])
+    for item in display.get('type_totals',[]):
+        item['minimum_plan']=value(row for row in ledger['rows'] if row['kind']==item['kind'])
+    for group in [*display.get('employees',[]),*display.get('registry_rows',[])]:
+        group['minimum_plan']=value(group['rows'])
+        for column,cell in zip(display.get('period_columns',[]),group.get('period_cells',[])):
+            cell['minimum_plan']=value(row for row in group['rows'] if row['code']==column['code'])
+    for section in display.get('team_sections',[]):
+        rows=[row for row in ledger['rows'] if row['kind']==section['kind']]
+        section['minimum_plan']=value(rows)
+        for column,cell in zip(display.get('period_columns',[]),section.get('period_summary_cells',[])):
+            cell['minimum_plan']=value(row for row in rows if row['code']==column['code'])

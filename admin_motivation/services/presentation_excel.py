@@ -19,6 +19,9 @@ ZERO = Decimal(0)
 def workbook(kind, data, metadata, query=None, title=None):
     selected = query.getlist('period') or ['all'] if query is not None else 'all'
     display = present(kind, data, data, selected)
+    if kind=='team' and data.get('minimum_plan_requested'):
+        from .team_premium_rules import enrich as enrich_team_premiums
+        enrich_team_premiums(display,data)
     from .catchup_visibility import columns
     show_catchup=display['show_catchup']
     currency = data['currency']
@@ -119,7 +122,9 @@ def workbook(kind, data, metadata, query=None, title=None):
     if kind=='team' and display.get('shareholder_premium_columns'):
         premium_columns=display['shareholder_premium_columns']
         metric_headers=[column['label']+' · '+metric+', '+currency for column in premium_columns for metric in column['metrics']]
-        def premium_values(cells):return [metric['value'] for cell in cells for metric in cell['metrics']]
+        def premium_values(cells):
+            by_code={cell['code']:{metric['label']:metric['value'] for metric in cell['metrics']} for cell in cells}
+            return [by_code.get(column['code'],{}).get(label) for column in premium_columns for label in column['metrics']]
         for section in display['team_sections']:
             ws=sheet(section['kind'][:31],['Подразделение','Сотрудник',*metric_headers],[26,44,*([25]*len(metric_headers))],
                      section['kind']+' · Кварталы, годовая премия, доплаты и общий итог')
