@@ -63,8 +63,6 @@ def coefficient_cards(rows):
 
 def layout(presentation):
     columns=[]
-    department=presentation.get('department_remaining_targets',[])
-    if any(r.get('display_targets') for r in department):columns.append(('Всё подразделение',department,False))
     order={name:index for index,name in enumerate(('Директора','Политики','Продажи','Кураторы'))}
     for section in sorted(presentation.get('team_sections',[]),key=lambda section:order.get(section['kind'],len(order))):
         rows=section.get('remaining_targets',[])
