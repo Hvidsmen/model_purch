@@ -204,7 +204,7 @@ def report(request,pk,kind):
             return render(request,'admin_motivation/reports_next/shareholder_report.html',context)
 
         if not context['needs_author']:
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today',personal=kind=='today',include_minimum=kind in ('mine','team'),include_slices=kind=='team')
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','team'),include_slices=kind=='team',minimum_summary=kind=='team')
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             if kind=='team':

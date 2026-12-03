@@ -154,14 +154,21 @@ def _load(run,query,periods,kinds,*,audit=True,minimum_only=False):
     return result
 
 
-def load_minimum(run,query,periods,kinds):
-    return _load(run,query,periods,kinds,audit=False,minimum_only=True)
+def load_minimum(run,query,periods,kinds,*,cache_result=False,compact=False):
+    return _cached_load(run,query,periods,kinds,audit=False,cache_result=cache_result,minimum_only=True,compact=compact)
 
 
 def load(run,query,periods,kinds,*,audit=True,cache_result=False):
+    return _cached_load(run,query,periods,kinds,audit=audit,cache_result=cache_result)
+
+
+def _cached_load(run,query,periods,kinds,*,audit=True,cache_result=False,minimum_only=False,compact=False):
     """Cache only immutable plan estimates, never live CEO/KPI/distribution data."""
+    def build():
+        rows=_load(run,query,periods,kinds,audit=audit,minimum_only=minimum_only)
+        return compact_minimum(rows) if minimum_only and compact else rows
     if not cache_result or not run.completed_at or run.state!='completed':
-        return _load(run,query,periods,kinds,audit=audit)
+        return build()
     import hashlib,json,pickle
     from django.core.cache import cache
     from .shareholder_scope import current
@@ -169,13 +176,26 @@ def load(run,query,periods,kinds,*,audit=True,cache_result=False):
     inputs={key:run.configuration.get(key) for key in ('quarter_share','year_share','forecast_usd_rub','regional_rule')}
     identity=[str(run.pk),run.completed_at.isoformat(),run.scenario,inputs,run.metadata.get('plan_forecast_version'),
               sorted((key,query.getlist(key)) for key in ('subdivision','author','planning','goods','brand','search','currency')),
-              list(periods),list(kinds),audit,scope.cache_identity() if scope else 'unrestricted']
-    key='today-plan-v1:'+hashlib.sha256(json.dumps(identity,sort_keys=True,default=str).encode()).hexdigest()
+              list(periods),list(kinds),audit,minimum_only,compact,scope.cache_identity() if scope else 'unrestricted']
+    key='report-plan-v2:'+hashlib.sha256(json.dumps(identity,sort_keys=True,default=str).encode()).hexdigest()
     saved=cache.get(key)
     if saved is not None:return saved
-    result=_load(run,query,periods,kinds,audit=audit)
+    result=build()
     if len(pickle.dumps(result))<=262144:cache.set(key,result,600)
     return result
+
+
+def compact_minimum(rows):
+    """Team summaries need one minimum per employee/kind/period, not dated products."""
+    groups={}
+    for row in rows:
+        fields=('Подразделение','АвторСделки','kind','code')
+        key=tuple(row.get(field) for field in fields)
+        item=groups.setdefault(key,{**dict(zip(fields,key)),'quarter':ZERO,'annual':ZERO})
+        for field in ('quarter','annual'):
+            value=row.get(field)
+            item[field]=item[field]+value if item[field] is not None and value is not None else None
+    return list(groups.values())
 
 
 def empty_plan_known(ledger,kind):
