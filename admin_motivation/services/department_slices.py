@@ -25,6 +25,13 @@ def snapshot_sql(source,slice_name):
             f'GROUP BY c.[Подразделение],c.[Год],c.[КварталМотивации],{dimensions}')
 
 
+def same_totals(left,right):
+    # SQL SUM(float) can differ across independently saved kind projections.
+    # Keep the original value once; tolerate only sub-cent numerical noise.
+    return all(a==b if a is None or b is None else abs(a-b)<=Decimal('0.00001')
+               for a,b in zip(left,right))
+
+
 def read(run,query,periods,kinds,rows):
     from .shareholder_reports import records,KINDS
     contexts={(r['subdivision'],str(run.configuration.get('fact_year',2026)),r['code']):r['period'] for r in rows}
@@ -43,8 +50,8 @@ def read(run,query,periods,kinds,rows):
                     amounts=[number(r.get(field)) for r in grouped[key]]
                     values.append(sum(amounts,Decimal(0)) if present[key] and all(v is not None for v in amounts) else None)
                 identity=(name,*key);value=tuple(values)
-                if identity in found and found[identity]!=value:found[identity]=(None,None)
-                else:found[identity]=value
+                if identity not in found:found[identity]=value
+                elif not same_totals(found[identity],value):found[identity]=(None,None)
     result=[]
     for name,label in SLICES:
         for key,period in contexts.items():
