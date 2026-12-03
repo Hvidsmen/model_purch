@@ -153,6 +153,8 @@ def present(kind, data, ledger=None, period='all'):
         section['remaining_targets'] = [row for row in result['remaining_targets']
                                         if row['title'] == 'По коэффициентам' and row['kind'] == section['kind']]
     from .team_target_layout import layout
+    from .department_slices import cards as slice_cards
+    result['department_slice_targets']=slice_cards(ledger.get('department_slice_plan_fact',[]),cumulative=ledger.get('original_rules',False))
     result['team_target_rows']=layout(result)
     from .annual_accrual import enrich
     enrich(result, ledger)

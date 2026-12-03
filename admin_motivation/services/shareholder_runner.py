@@ -202,6 +202,11 @@ def execute(run,connector=None):
                 query=department_sql(source).replace('DataWH.motivation.PlanFactAll2026','#share_plan_fact')
                 if enabled(run):query=original_performance_sql(query)
                 counts['department']+=save_query(run,cursor,mode,'dept_'+tag,query,kind=kind)
+                from .department_slices import snapshot_sql as slice_sql
+                for slice_name in ('dpp','heat'):
+                    slice_query=slice_sql(source,slice_name)
+                    if enabled(run):slice_query=original_performance_sql(slice_query)
+                    save_query(run,cursor,mode,'dept_'+slice_name+'_'+tag,slice_query,kind=kind)
                 counts['annual']+=save_query(run,cursor,mode,'annual_'+tag,"SELECT * FROM #share_annual WHERE LTRIM(RTRIM([ТипКоэф]))=N'"+kind+"'")
             # Redistribution is identical in both modes; keep one transaction audit.
             counts['mapping']=counts['deals']=0
@@ -222,6 +227,8 @@ def execute(run,connector=None):
         curator_count=shareholder_snapshots(run,cursor,definitions['combined'],save_query)
         metadata['counts']['combined']['report']+=curator_count
         metadata['curator_rows']=curator_count
+        from .department_slices import VERSION as SLICE_VERSION
+        metadata['department_slices_version']=SLICE_VERSION
         if not any(item['report'] for item in metadata['counts'].values()):raise ValidationError('Расчёт не вернул строк. Пустой результат не подставлен.')
         if hasattr(run,'_report_options'):
             from .shareholder_reports import OPTIONS_KEY

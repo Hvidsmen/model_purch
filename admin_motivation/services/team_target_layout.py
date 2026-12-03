@@ -67,6 +67,9 @@ def layout(presentation):
     for section in sorted(presentation.get('team_sections',[]),key=lambda section:order.get(section['kind'],len(order))):
         rows=section.get('remaining_targets',[])
         if any(r.get('display_targets') for r in rows):columns.append((section['kind'],rows,True))
+    for label in ('Канал ДПП','Товары HEAT'):
+        rows=[row for row in presentation.get('department_slice_targets',[]) if row['kind']==label]
+        if rows:columns.append((label,rows,True))
     groups={}
     for column,(label,rows,compact) in enumerate(columns):
         for row in rows:

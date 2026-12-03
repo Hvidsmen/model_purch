@@ -222,6 +222,11 @@ def workbook(kind, data, metadata, query=None, title=None):
     excel_sheet(book,data['rows'])
     from .plan_premium_forecast import excel_sheet as forecast_sheet
     forecast_sheet(book,data.get('plan_forecast_rows',[]))
+    if data.get('department_slice_plan_fact'):
+        diagnostic_sheet=book.create_sheet('ДПП и HEAT')
+        row(diagnostic_sheet,['Срез','Подразделение','Год','Период','План, USD','Факт, USD'])
+        for item in data['department_slice_plan_fact']:
+            row(diagnostic_sheet,[item['kind'],item['subdivision'],item['year'],item['period'],item['plan'],item['fact']])
     output = TemporaryFile(suffix='.xlsx')
     try:
         book.save(output)

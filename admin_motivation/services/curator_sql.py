@@ -197,6 +197,11 @@ def shareholder_snapshots(run,cursor,definition,save_query):
             if report_count and not eligibility_count:raise ValidationError('Не сохранено годовое условие выплаты куратора. Результаты не опубликованы.')
         save_query(run,cursor,'combined','perf_cur',perf,kind='Кураторы')
         save_query(run,cursor,'combined','dept_cur',dept,kind='Кураторы')
+        from .department_slices import snapshot_sql as slice_sql
+        for slice_name in ('dpp','heat'):
+            query=slice_sql(source,slice_name)
+            if enabled(run):query=original_performance_sql(query)
+            save_query(run,cursor,'combined','dept_'+slice_name+'_cur',query,kind='Кураторы')
         save_query(run,cursor,'combined','annual_cur','SELECT * FROM #share_annual')
     cursor.execute('DROP TABLE #curator_request')
     return total
