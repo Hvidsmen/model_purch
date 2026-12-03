@@ -200,9 +200,12 @@ def report(request,pk,kind):
             return render(request,'admin_motivation/reports_next/shareholder_report.html',context)
 
         if not context['needs_author']:
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today',personal=kind=='today',include_minimum=kind=='mine',include_slices=kind=='team')
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today',personal=kind=='today',include_minimum=kind in ('mine','team'),include_slices=kind=='team')
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
+            if kind=='team':
+                from .services.team_premium_rules import enrich as enrich_team_premiums
+                enrich_team_premiums(display,data)
             for section in display['team_sections']:section['page']=Paginator(section['rows'],50).get_page(query.get(section['page_parameter'],1))
             context.update(ledger=data,presentation=display,has_distribution=any(row.get("distributed_total") is not None for row in data["rows"]),page_query=query.urlencode(),
                 employee_page=Paginator(display['employees'],50).get_page(query.get('page',1)),ledger_page=Paginator(display['registry_rows'],50).get_page(query.get('page',1)))

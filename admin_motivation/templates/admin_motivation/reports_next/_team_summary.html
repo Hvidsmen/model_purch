@@ -1,4 +1,4 @@
-{% load report_format %}
+{% if presentation.team_premium_rules %}{% include 'admin_motivation/reports_next/_team_summary_current.html' %}{% else %}{% load report_format %}
 <div class="nr-kpis nr-mockup-summary"{% if shareholder_report %} style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"{% endif %}>
 <article class="nr-kpi nr-kpi-primary"><span>{{ presentation.premium_total_label }}</span><strong>{{ presentation.total|report_cash }} {{ ledger.currency }}</strong><small>{{ presentation.premium_possible_label }}: {{ presentation.possible|report_cash }} {{ ledger.currency }} · до условий выполнения</small><details class="nr-summary-types"><summary>По видам мотивации</summary>{% include 'admin_motivation/reports_next/_kpi_types.html' with metric='total' %}<p>{{ presentation.premium_possible_label }} по видам:</p>{% include 'admin_motivation/reports_next/_kpi_types.html' with metric='possible' %}</details></article>
 <article class="nr-kpi"><span>В годовую премию</span><strong>{{ presentation.annual_accrual|report_cash }} {{ ledger.currency }}</strong><small>За выбранные кварталы · до годового условия выплаты</small><details class="nr-summary-types"><summary>По видам мотивации</summary><div class="nr-kpi-types">{% for item in presentation.type_totals %}<div><span>{{ item.kind }}</span><b>{{ item.annual_accrual|report_cash }}</b></div>{% endfor %}</div></details></article>
@@ -10,3 +10,4 @@
 </div>
 
 <p class="nr-note">Премии учитывают единую поправку руководителя за период: подтверждённый множитель заменяет шаблон утверждённой версии. Если оба значения не заданы, применяется 1,0. План и фактические продажи от поправки не меняются.</p>
+{% endif %}
