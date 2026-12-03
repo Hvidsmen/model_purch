@@ -19,7 +19,7 @@ ZERO = Decimal(0)
 def workbook(kind, data, metadata, query=None, title=None):
     selected = query.getlist('period') or ['all'] if query is not None else 'all'
     display = present(kind, data, data, selected)
-    if kind=='team' and data.get('minimum_plan_requested'):
+    if kind in ('team','registry') and data.get('minimum_plan_requested'):
         from .team_premium_rules import enrich as enrich_team_premiums
         enrich_team_premiums(display,data)
     from .catchup_visibility import columns
@@ -84,47 +84,61 @@ def workbook(kind, data, metadata, query=None, title=None):
         row(ws, headers, 'header')
         return ws
 
+    if display.get('shareholder_premium_columns'):
+        premium_columns=display['shareholder_premium_columns']
+        metric_headers=[column['label']+' · '+metric+', '+currency for column in premium_columns for metric in column['metrics']]
+        def premium_values(cells,missing=None):
+            by_code={cell['code']:{metric['label']:metric['value'] for metric in cell['metrics']} for cell in cells}
+            return [by_code.get(column['code'],{}).get(label,missing) for column in premium_columns for label in column['metrics']]
     period_headers = [column['label'] for column in display['period_columns']]
     show_annual=display.get('has_annual_accrual',False)
     annual_header=['В годовую премию, '+currency] if show_annual else []
     from .annual_accrual import total as annual_total
-    headers = ['Подразделение', 'Вид мотивации', 'Сотрудников', *period_headers, *annual_header, 'Годовая доплата', display['premium_total_label'], display['premium_possible_label'] + ', ' + currency]
-    ws = sheet('Сводка', headers, [28, 24, 16, *([21] * len(period_headers)), *([28] if show_annual else []), 22, 24, 48],
-               'Итоги по каждому выбранному подразделению и общий итог по выбранным периодам', freeze_panes='D6')
-    employees = display['registry_rows']
-    def summary_values(items):
-        people = {item['author'] for item in items if not item['unallocated']}
-        periods = [sum((item['period_values'][index] or ZERO for item in items), ZERO)
-                   for index in range(len(period_headers))]
-        possible = [item['possible'] for item in items]
-        annual=[annual_total([source for item in items for source in item['rows']])] if show_annual else []
-        return [len(people), *periods, *annual,
-                sum((item['bonus'] for item in items), ZERO),
-                sum((item['total'] for item in items), ZERO),
-                sum(possible, ZERO) if possible and all(value is not None for value in possible) else None]
-    for branch in sorted({item['subdivision'] for item in employees}):
-        branch_rows = [item for item in employees if item['subdivision'] == branch]
+    if kind=='registry' and display.get('shareholder_premium_columns'):
+        ws=sheet('Сводка',['Подразделение','Вид мотивации','Сотрудников',*metric_headers],
+                 [28,24,16,*([25]*len(metric_headers))],'Премии по выбранным периодам · до распределения',freeze_panes='D6')
+        people=[{**employee,'kind':section['kind']} for section in display['team_sections'] for employee in section['rows']]
+        def summary_current(items):
+            arrays=[premium_values(item['shareholder_premium_cells'],missing=ZERO) for item in items]
+            return [sum(values,ZERO) if all(value is not None for value in values) else None for values in zip(*arrays)]
+        for branch in sorted({item['subdivision'] for item in people}):
+            for section in display['team_sections']:
+                items=[item for item in people if item['subdivision']==branch and item['kind']==section['kind']]
+                if items:row(ws,[branch,section['kind'],len({i['author'] for i in items if not i['unallocated']}),*summary_current(items)])
+        row(ws,['ИТОГО','Все выбранные подразделения',display['people'],*summary_current(people)],'grand')
+    else:
+        headers = ['Подразделение', 'Вид мотивации', 'Сотрудников', *period_headers, *annual_header, 'Годовая доплата', display['premium_total_label'], display['premium_possible_label'] + ', ' + currency]
+        ws = sheet('Сводка', headers, [28, 24, 16, *([21] * len(period_headers)), *([28] if show_annual else []), 22, 24, 48],
+                   'Итоги по каждому выбранному подразделению и общий итог по выбранным периодам', freeze_panes='D6')
+        employees = display['registry_rows']
+        def summary_values(items):
+            people = {item['author'] for item in items if not item['unallocated']}
+            periods = [sum((item['period_values'][index] or ZERO for item in items), ZERO)
+                       for index in range(len(period_headers))]
+            possible = [item['possible'] for item in items]
+            annual=[annual_total([source for item in items for source in item['rows']])] if show_annual else []
+            return [len(people), *periods, *annual,
+                    sum((item['bonus'] for item in items), ZERO),
+                    sum((item['total'] for item in items), ZERO),
+                    sum(possible, ZERO) if possible and all(value is not None for value in possible) else None]
+        for branch in sorted({item['subdivision'] for item in employees}):
+            branch_rows = [item for item in employees if item['subdivision'] == branch]
+            for section in display['team_sections']:
+                items = [item for item in branch_rows if item['kind'] == section['kind']]
+                if items:
+                    row(ws, [branch, section['kind'], *summary_values(items)])
+            row(ws, [branch, 'ИТОГО по подразделению', *summary_values(branch_rows)], 'subtotal')
         for section in display['team_sections']:
-            items = [item for item in branch_rows if item['kind'] == section['kind']]
-            if items:
-                row(ws, [branch, section['kind'], *summary_values(items)])
-        row(ws, [branch, 'ИТОГО по подразделению', *summary_values(branch_rows)], 'subtotal')
-    for section in display['team_sections']:
-        row(ws, ['Все выбранные подразделения', section['kind'], section['people'], *section['period_totals'],
-                 *([section.get('annual_accrual')] if show_annual else []), section['bonus'], section['total'], section['possible']], 'subtotal')
-    row(ws, ['ИТОГО', 'Все выбранные подразделения', display['people'], *display['period_totals'], *([display.get('annual_accrual')] if show_annual else []), display['bonus'], display['total'], display['possible']], 'grand')
-    row(ws, [], 'blank')
-    row(ws, ['Итог содержит премии выбранных периодов и показанную доплату при её наличии. Начисление «В годовую премию» в этот итог не добавляется.'], 'note')
-    if show_annual:row(ws, ['«В годовую премию» — начисленная годовая часть за выбранные кварталы до годового условия выплаты; отдельно в итог к выплате не добавляется. Пустое значение означает, что сохранённых данных нет.'], 'note')
-    row(ws, [display['premium_possible_label']+' — сумма по выбранным периодам до применения условия выполнения плана. Начисление «В годовую премию» показано отдельно и в эту сумму не добавлено.'], 'note')
-    row(ws, ['Подробности по сотрудникам — на отдельных листах. Состав директоров соответствует текущему справочнику.'], 'note')
+            row(ws, ['Все выбранные подразделения', section['kind'], section['people'], *section['period_totals'],
+                     *([section.get('annual_accrual')] if show_annual else []), section['bonus'], section['total'], section['possible']], 'subtotal')
+        row(ws, ['ИТОГО', 'Все выбранные подразделения', display['people'], *display['period_totals'], *([display.get('annual_accrual')] if show_annual else []), display['bonus'], display['total'], display['possible']], 'grand')
+        row(ws, [], 'blank')
+        row(ws, ['Итог содержит премии выбранных периодов и показанную доплату при её наличии. Начисление «В годовую премию» в этот итог не добавляется.'], 'note')
+        if show_annual:row(ws, ['«В годовую премию» — начисленная годовая часть за выбранные кварталы до годового условия выплаты; отдельно в итог к выплате не добавляется. Пустое значение означает, что сохранённых данных нет.'], 'note')
+        row(ws, [display['premium_possible_label']+' — сумма по выбранным периодам до применения условия выполнения плана. Начисление «В годовую премию» показано отдельно и в эту сумму не добавлено.'], 'note')
+        row(ws, ['Подробности по сотрудникам — на отдельных листах. Состав директоров соответствует текущему справочнику.'], 'note')
 
-    if kind=='team' and display.get('shareholder_premium_columns'):
-        premium_columns=display['shareholder_premium_columns']
-        metric_headers=[column['label']+' · '+metric+', '+currency for column in premium_columns for metric in column['metrics']]
-        def premium_values(cells):
-            by_code={cell['code']:{metric['label']:metric['value'] for metric in cell['metrics']} for cell in cells}
-            return [by_code.get(column['code'],{}).get(label) for column in premium_columns for label in column['metrics']]
+    if kind in ('team','registry') and display.get('shareholder_premium_columns'):
         for section in display['team_sections']:
             ws=sheet(section['kind'][:31],['Подразделение','Сотрудник',*metric_headers],[26,44,*([25]*len(metric_headers))],
                      section['kind']+' · Кварталы, годовая премия, доплаты и общий итог')
