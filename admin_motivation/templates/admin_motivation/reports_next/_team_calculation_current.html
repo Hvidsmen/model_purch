@@ -1,9 +1,14 @@
-{% load report_format %}
+{% load report_format static %}
+<link rel="stylesheet" href="{% static 'admin_motivation/team_kind_cards.css' %}">
 <details class="nr-deep nr-team-calculation-details"><summary>Итоги и выполнение плана</summary><div class="nr-deep-body"><div class="nr-team-period-grid">
 {% for card in presentation.period_cards %}{% with period_index=forloop.counter %}<article class="nr-team-period-card">
 <h3>{% if card.code == '5' %}Годовая премия{% else %}{{ card.code }} квартал{% endif %}</h3>
 {% for metric in card.premium_fields %}{% if forloop.first %}<span class="nr-period-eyebrow">{{ metric.label }} · {{ ledger.currency }}</span><div class="nr-period-amount">{{ metric.value|report_cash }}</div>{% else %}<div class="nr-period-secondary"><div><span class="nr-period-eyebrow">{{ metric.label }}</span><strong>{{ metric.value|report_cash }}{% if metric.value != None %} {{ ledger.currency }}{% endif %}</strong></div></div>{% endif %}{% endfor %}
-<details><summary>По видам мотивации</summary><div class="nr-period-types">{% for item in card.type_totals %}{% for metric in item.premium_fields %}<div><span>{{ item.kind }} · {{ metric.label }}</span><b>{{ metric.value|report_cash }}{% if metric.value != None %} {{ ledger.currency }}{% endif %}</b></div>{% endfor %}{% endfor %}</div></details>
+<details class="team-kind-breakdown"><summary>По видам мотивации</summary><div class="team-kind-grid">
+{% for item in card.type_totals %}<section class="team-kind-card" aria-label="{{ item.kind }}">
+<header class="team-kind-heading"><span class="team-kind-dot" aria-hidden="true"></span><h4>{{ item.kind }}</h4></header>
+{% for metric in item.premium_fields %}{% if forloop.first %}<div class="team-kind-main"><span>{{ metric.label }}</span><strong>{{ metric.value|report_cash }}{% if metric.value != None %} <small>{{ ledger.currency }}</small>{% endif %}</strong></div>{% else %}<div class="team-kind-metric"><span>{{ metric.label }}</span><b>{{ metric.value|report_cash }}{% if metric.value != None %} {{ ledger.currency }}{% endif %}</b></div>{% endif %}{% endfor %}
+</section>{% endfor %}</div></details>
 {% for row in presentation.department_performance_matrix.rows %}{% for cell in row.cells %}{% if forloop.counter == period_index %}{% include 'admin_motivation/reports_next/_team_plan_card.html' with performance=cell %}{% endif %}{% endfor %}{% endfor %}
 </article>{% endwith %}{% endfor %}
 <article class="nr-team-period-card nr-period-total"><h3>Итого за выбранные периоды</h3>
