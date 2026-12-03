@@ -75,6 +75,7 @@ class PersonalPeriodExplanationsTests(SimpleTestCase):
         premium=render_to_string('admin_motivation/reports_next/_my_periods.html',context)
         self.assertNotIn(' · Политики',goals)
         self.assertNotIn('<span>Политики</span>',premium)
+        self.assertIn('Начислено до распределения',premium)
         self.assertIn('Возможная премия',premium)
         self.assertEqual(display,saved)
         reasons=render_to_string('admin_motivation/reports_next/_zero_premium_reasons.html',
