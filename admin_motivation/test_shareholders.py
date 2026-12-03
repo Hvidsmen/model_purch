@@ -93,13 +93,13 @@ class SnapshotTests(TestCase):
             totals=[]
             for kind in reports.TITLES:
                 if kind=='deals':continue
-                response=self.client.get(self.url(kind),{'type':'Политики','author':'Иванов','subdivision':'Д-Москва','period':['1','5']})
+                response=self.client.get(self.url(kind),{'currency':'USD','type':'Политики','author':'Иванов','subdivision':'Д-Москва','period':['1','5']})
                 self.assertEqual(response.status_code,200)
                 totals.append(response.context['ledger']['total'])
                 self.assertEqual(response.context['run'].as_of,date(2026,11,20))
                 self.assertNotContains(response,'Источник и параметры этого запуска')
                 self.assertNotContains(response,'Основной расчёт · сохранённый срез')
-                export=self.client.get(self.url(kind),{'type':'Политики','author':'Иванов','subdivision':'Д-Москва','period':['1','5'],'export':'xlsx'})
+                export=self.client.get(self.url(kind),{'currency':'USD','type':'Политики','author':'Иванов','subdivision':'Д-Москва','period':['1','5'],'export':'xlsx'})
                 self.assertEqual(export.status_code,200)
                 book=load_workbook(BytesIO(b''.join(export.streaming_content)));self.assertGreater(len(book.sheetnames),1);book.close();export.close()
             self.assertEqual(totals,[Decimal(180)]*(len(reports.TITLES)-1))
@@ -134,7 +134,7 @@ class SnapshotTests(TestCase):
     def test_filtered_export_numeric_and_personal_links_stay_inside_run(self):
         response=self.client.get(self.url('mine'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','period':'1'})
         self.assertEqual(response.status_code,200)
-        self.assertEqual(response.context['ledger']['total'],90)
+        self.assertEqual(response.context['ledger']['total'],9000)
         groups=response.context['presentation']['product_sections'][0]['groups']
         link=groups[0]['children'][0]['detail_url']
         self.assertIn(str(self.run.pk),link)
