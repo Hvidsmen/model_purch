@@ -24,7 +24,7 @@ def combined(goals):
         at=min(fourth,annual)
         label=str(goals[fourth].get('period') or '')
         prefix=label.rsplit(' · ',1)[0]+' · ' if ' · ' in label else ''
-        merged[at]={**goals[fourth],'period':prefix+'IV квартал и год'}
+        merged[at]={**goals[fourth],'period':prefix+'IV квартал и год','column_span':2}
         hidden.update((fourth,annual))
     return [merged[index] if index in merged else goal for index,goal in enumerate(goals)
             if index in merged or index not in hidden]

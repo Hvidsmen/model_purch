@@ -66,3 +66,5 @@
 .content-wrapper .nr-page .nr-personal-horizontal .nr-period-head{flex-wrap:wrap}
 .content-wrapper .nr-page .nr-personal-horizontal .nr-period-line{align-items:flex-start}
 .content-wrapper .nr-page .nr-personal-horizontal .nr-period-line>b{white-space:nowrap}
+
+.content-wrapper .nr-page .nr-personal-horizontal .nr-goal-combined{grid-column:span 2}

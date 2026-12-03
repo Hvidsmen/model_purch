@@ -25,7 +25,9 @@ class PersonalGoalCardTests(SimpleTestCase):
             {'presentation':{'goals_with_total':goals},'shareholder_report':True,'combine_personal_explanations':True})
         self.assertEqual(html.count('IV квартал и год'),1)
         self.assertNotIn('Годовая цель',html)
-        self.assertIn('--nr-period-card-count:3',html)
+        self.assertIn('--nr-period-card-count:4',html)
+        self.assertIn('nr-goal-combined',html)
+        self.assertEqual(cards[1]['column_span'],2)
 
     def test_different_plan_fact_gate_branch_or_kind_do_not_combine(self):
         for field,value in [('plan',D(120)),('fact',D(44)),('threshold',D('.9')),('branch','Д-Ростов'),
