@@ -52,6 +52,9 @@ class PersonalMatrixPremiumTests(TestCase):
             self.assertNotContains(page,'Возможная премия')
             self.assertNotContains(page,'Как читать товарную матрицу')
             self.assertNotContains(page,'nr-matrix-division')
+            for column in section['premium_columns']:
+                self.assertEqual([key for key,label in column['fields'][:4]],['minimum','remaining','ratio','accrued'])
+            self.assertNotContains(page,'Показывать остаток и выполнение по товарам')
             columns={c['code']:dict(c['fields']) for c in section['premium_columns']}
             self.assertNotIn('potential',columns['1'])
             self.assertIn('potential',columns['3'])
@@ -114,7 +117,7 @@ class PersonalMatrixPremiumTests(TestCase):
             self.assertEqual(section['groups'][0]['premium_summary']['accrued'],paid)
 
     @skipUnless(os.environ.get('RUN_BROWSER_TESTS')=='1','Browser checks are opt-in')
-    def test_browser_columns_align_when_details_toggle_and_bases_expand(self):
+    def test_browser_columns_align_when_bases_expand_without_details_toggle(self):
         from playwright.sync_api import sync_playwright
         self.prepare();response=self.page()
         html=re.sub(r'<(?:link|script)\b[^>]*(?:href|src)=[^>]*>(?:</script>)?','',response.content.decode())
@@ -136,7 +139,6 @@ class PersonalMatrixPremiumTests(TestCase):
                             self.assertAlmostEqual(actual[1],expected[1],delta=1)
                 check()
                 matrix.locator('[data-matrix-plan-button="0"]').click();check()
-                page.locator('[data-matrix-details]').uncheck();check()
-                page.locator('[data-matrix-details]').check();check()
+                self.assertEqual(page.locator('[data-matrix-details]').count(),0)
                 matrix.locator('[data-matrix-motivation-button="0"]').click();check()
             finally:browser.close()

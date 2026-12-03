@@ -89,14 +89,14 @@ def enrich(display,ledger):
             fill(group,events)
         columns=[]
         for code,label in zip(codes,section['periods']):
-            fields=[('accrued','Начислено до распределения'),('minimum','Мин. премия при 100% плана'),
-                    ('remaining','Осталось до 100%, USD'),('ratio','Выполнение мотивации')]
+            fields=[('minimum','Мин. премия при 100% плана'),('remaining','Осталось до 100%, USD'),
+                    ('ratio','Выполнение мотивации'),('accrued','Начислено до распределения')]
             if original and code!='5':fields.append(('annual','В годовую премию'))
             if original and cards[code]['total']==0:fields.append(('potential','+ к годовой при вып. плана'))
             if original and code=='5':fields.append(('bonus','Доплата к выплате'))
             columns.append(dict(code=code,label=label,key=str(len(columns)),fields=fields,count=len(fields)))
-        fields=[('accrued','Начислено до распределения'),('minimum','Мин. премия при 100% плана'),
-                ('remaining','Осталось до 100%, USD'),('ratio','Выполнение мотивации')]
+        fields=[('minimum','Мин. премия при 100% плана'),('remaining','Осталось до 100%, USD'),
+                ('ratio','Выполнение мотивации'),('accrued','Начислено до распределения')]
         if original:fields.append(('annual','В годовую премию'))
         section['premium_columns']=[*columns,dict(code='total',key='total',label='Итого за выбранные периоды',fields=fields,count=len(fields))]
         section['premium_metric_count']=sum(c['count'] for c in section['premium_columns'])
