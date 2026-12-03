@@ -23,6 +23,27 @@ class HowCalculatedTests(TestCase):
         self.assertContains(self.client.get(url),'Общий план подразделения для них не является условием')
         self.assertEqual(self.client.post(url).status_code,405)
 
+    def test_discounts_show_only_approved_thresholds_without_forecast(self):
+        from datetime import date
+        from .models import GlobalCoeffVersion,DiscountSegment
+        from django.db.models import QuerySet
+        version=GlobalCoeffVersion(effective_from=date(2025,1,1),status='approved')
+        QuerySet.bulk_create(GlobalCoeffVersion.objects.all(),[version])
+        QuerySet.bulk_create(DiscountSegment.objects.all(),[DiscountSegment(version=version,type_discount='Тест сегментов',o0=0,o1=10,o2=None,o3=30,o4=40)])
+        draft=GlobalCoeffVersion(effective_from=date(2026,2,1),status='draft')
+        QuerySet.bulk_create(GlobalCoeffVersion.objects.all(),[draft])
+        QuerySet.bulk_create(DiscountSegment.objects.all(),[DiscountSegment(version=draft,type_discount='Скрытый черновик',o0=99)])
+        with patch('admin_motivation.how_calculated_views.how_calculated.report',side_effect=AssertionError('No premium forecast')):
+            response=self.client.get(self.url(),{'view':'discounts'})
+        self.assertContains(response,'Сегменты скидок')
+        self.assertContains(response,'Тест сегментов')
+        self.assertNotContains(response,'Скрытый черновик')
+        self.assertNotContains(response,'Прогноз премии')
+        self.assertNotContains(response,'Мин. прогнозируемая премия')
+        self.assertEqual(response.context['periods'][0]['start'],date(2026,1,1))
+        self.assertContains(response,'>0</td>',html=False)
+        self.assertContains(response,'>—</td>',html=False)
+
     def set_plans(self,rows):
         self.run.chunks.filter(dataset='forecast_plan_pol').delete()
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=rows)

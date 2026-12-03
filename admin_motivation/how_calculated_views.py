@@ -30,6 +30,20 @@ def report(request,pk):
     query=scoped_query(query)
     kinds=query.getlist('type') or list(KINDS)
     if any(kind not in KINDS for kind in kinds):raise PermissionDenied
+    if mode=='discounts':
+        from datetime import date,timedelta
+        from .models import GlobalCoeffVersion,DiscountSegment
+        versions=list(GlobalCoeffVersion.objects.filter(status='approved',effective_from__lte=date(2026,12,31)).order_by('effective_from','pk'))
+        periods=[]
+        for index,version in enumerate(versions):
+            end=versions[index+1].effective_from-timedelta(days=1) if index+1<len(versions) else date(2026,12,31)
+            if end<date(2026,1,1):continue
+            periods.append({'start':max(version.effective_from,date(2026,1,1)),'end':end,'version':version,
+                'rows':list(DiscountSegment.objects.filter(version=version).values('type_discount','o0','o1','o2','o3','o4'))})
+        target=query.copy();target['view']='coefficients'
+        return render(request,'admin_motivation/how_discount_segments.html',{
+            'periods':periods,'people':[],'mode':mode,'coefficients_url':'?'+target.urlencode(),
+            'reports_url':reverse('motivation_reports')+'?year=2026','skip_motivation_workflow':True})
     fields=('subdivision','type','author')
     if any(len(request.GET.getlist(field))>1 for field in fields):
         return HttpResponseBadRequest('Выберите одно подразделение, один вид коэффициента и одного сотрудника.')
