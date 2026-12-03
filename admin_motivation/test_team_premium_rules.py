@@ -32,7 +32,9 @@ class TeamPremiumRuleTests(TestCase):
             for cell in employee['shareholder_premium_cells']:
                 if cell['code'] not in ('1','2','3','4','annual'):continue
                 card=cards['5' if cell['code']=='annual' else cell['code']]
-                self.assertEqual([(m['label'],m['value']) for m in cell['metrics']],[(m['label'],m['value']) for m in card['premium_fields']])
+                actual=[(m['label'],m['value']) for m in cell['metrics'] if not (cell['code']=='annual' and m['label']==POTENTIAL)]
+                expected=[(m['label'],m['value']) for m in card['premium_fields'] if not (cell['code']=='annual' and m['label']==POTENTIAL)]
+                self.assertEqual(actual,expected)
             self.assertNotContains(page,'Возможная премия')
             self.assertNotContains(page,'Возможные доплаты')
             self.assertContains(page,ACCRUED);self.assertContains(page,MINIMUM)
@@ -66,3 +68,20 @@ class TeamPremiumRuleTests(TestCase):
         other=next(row for row in rows if len(row)>1 and row[1]=='Other')
         self.assertIsNone(first[potential]);self.assertEqual(first[accrued],100)
         self.assertEqual(other[potential],100);self.assertEqual(other[accrued],0)
+
+    def test_summary_columns_show_calculated_catchup_without_double_counting_year(self):
+        from .services.shareholder_original_rules import potential_total
+        self.prepare()
+        for currency,fx in [('USD',D(1)),('RUB',D(90))]:
+            page=self.page(currency=currency)
+            display=page.context['presentation'];section=display['team_sections'][0]
+            for group,rows in [(section,section['rows'][0]['rows']),(section['rows'][0],section['rows'][0]['rows'])]:
+                cells={c['code']:c for c in group['shareholder_premium_cells']}
+                for key in ('quarters','annual','total'):
+                    selected=[r for r in rows if key=='total' or key=='quarters' and r['code']!='5' or key=='annual' and r['code']=='5']
+                    value=potential_total(selected)
+                    metrics={m['label']:m['value'] for m in cells[key]['metrics']}
+                    if value>0:self.assertEqual(metrics[POTENTIAL],value)
+                self.assertEqual(next(m['value'] for m in cells['total']['metrics'] if m['label']==ACCRUED),1250*fx)
+            total={m['label']:m['value'] for m in display['premium_fields']}
+            self.assertEqual(total[POTENTIAL],potential_total(rows))

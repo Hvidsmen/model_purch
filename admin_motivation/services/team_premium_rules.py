@@ -1,7 +1,8 @@
 """Shared personal-report premium fields for team summaries and employee cells."""
 from .minimum_plan_premium import enrich as minimum
 from .shareholder_team_columns import known
-from .premium_field_rules import fields
+from .premium_field_rules import fields,POTENTIAL
+from .shareholder_original_rules import potential_total
 
 
 def enrich(display,ledger):
@@ -14,7 +15,13 @@ def enrich(display,ledger):
             rows=[row for row in ledger['rows'] if row['code']==card['code'] and row['kind']==item['kind']]
             item['premium_fields']=fields(item['total'],item.get('minimum_plan'),item.get('annual_accrual'),known(row.get('potential_bonus') for row in rows),known(row['bonus'] for row in rows),code=card['code'],original=display['premium_original_rules'])
     display['premium_fields']=fields(display['total'],display['minimum_plan'],display.get('annual_accrual'),summary=True)
+    add_potential(display['premium_fields'],display.get('potential_bonus'),display['premium_original_rules'])
     employee_columns(display)
+
+
+def add_potential(metrics,value,original):
+    if original and value is not None and value>0 and not any(m['label']==POTENTIAL for m in metrics):
+        metrics.append(dict(label=POTENTIAL,value=value))
 
 
 def employee_columns(display):
@@ -36,6 +43,8 @@ def employee_columns(display):
             metrics=fields(accrued,min_value,known(r.get('annual_accrual') for r in selected if r['code']!='5'),
                 known(r.get('potential_bonus') for r in selected),known(r['bonus'] for r in selected),code=code,
                 original=display.get('premium_original_rules'),summary=key in ('quarters','total'))
+            if key in ('quarters','annual','total'):
+                add_potential(metrics,potential_total(selected),display.get('premium_original_rules'))
             for i,metric in enumerate(metrics):
                 metric.setdefault('primary',i==0)
                 if i==0:metric['url']=(links or {}).get(code,'')
