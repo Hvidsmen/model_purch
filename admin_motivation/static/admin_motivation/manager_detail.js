@@ -1,6 +1,7 @@
 (() => {
  const root = document.getElementById('manager-detail-report');
  if (!root) return;
+ const premiumSchema=root.hasAttribute('data-premium-schema');
  const metricCount=Number(root.dataset.metricCount)||20;
  const forecastColumns=Number(root.dataset.forecastColumns)||0;
  const viewport = document.getElementById('manager-detail-scroll');
@@ -65,11 +66,11 @@
   const label = document.createElement('span'); label.className = 'native-label'; label.textContent = node.unallocated ? 'Не распределено по сотрудникам' : node.label; row.appendChild(label);
   node.values.forEach((block, blockIndex) => block.forEach((value, index) => {
    const cell = document.createElement('span'); cell.className = 'report-number';
-   if (index >= 18 && index < 20 && blockIndex < node.values.length - 1) cell.classList.add('manager-period-bonus');
-   if (index === 18 && root.dataset.showCatchup === 'false') cell.hidden = true;
+   if (!premiumSchema && index >= 18 && index < 20 && blockIndex < node.values.length - 1) cell.classList.add('manager-period-bonus');
+   if (!premiumSchema && index === 18 && root.dataset.showCatchup === 'false') cell.hidden = true;
    if (index === 16) cell.classList.add('motivation-execution');
    cell.dataset.managerPeriod = blockIndex;
-   if (blockIndex < node.values.length - 1 && index === (forecastColumns ? metricCount - 1 : 17)) cell.classList.add('manager-period-end');
+   if (blockIndex < node.values.length - 1 && index === (premiumSchema || forecastColumns ? metricCount - 1 : 17)) cell.classList.add('manager-period-end');
    cell.classList.toggle('manager-period-hidden', hiddenPeriods.has(blockIndex));
    cell.textContent = value == null ? '—' : index < 5 || index === 12 || index === 16 ? percent.format(Number(value) * 100) + '%' : money.format(Number(value));
    if (index === 12 || index === 16) { if (value != null) cell.classList.add(Number(value) >= .8 ? 'percent-good' : 'percent-low'); }
@@ -98,7 +99,7 @@
    const heading = row.classList.contains('report-period-header');
    const period = heading ? index : Math.floor(index / metricCount);
    cell.dataset.managerPeriod = period;
-   if (period < periodToggles.length && (heading || index % metricCount === (forecastColumns ? metricCount - 1 : 17))) cell.classList.add('manager-period-end');
+   if (period < periodToggles.length && (heading || index % metricCount === (premiumSchema || forecastColumns ? metricCount - 1 : 17))) cell.classList.add('manager-period-end');
   });
  });
  periodToggles.forEach(toggle => toggle.addEventListener('change', () => {

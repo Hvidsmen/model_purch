@@ -1,0 +1,1 @@
+{% load report_format %}{% for cell in node.premium_cells %}<td class="sh-premium-cell">{% for metric in cell.metrics %}<div class="sh-premium-metric{% if metric.primary %} sh-premium-primary{% endif %}"><span>{{ metric.label }}</span><strong>{{ metric.value|report_cash }}</strong></div>{% endfor %}</td>{% endfor %}

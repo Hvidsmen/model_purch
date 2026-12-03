@@ -1,0 +1,5 @@
+{% load report_format %}
+<section class="manager-period-summary" aria-label="Итого по мотивации"><h2 class="report-section-title">Итого по мотивации · {{ data.currency }}</h2><div class="report-buttons"><a class="btn btn-outline-secondary" href="{{ data.excel_urls.summary }}">Скачать итоговую таблицу Excel</a></div>
+<div class="report-scroll"><table class="native-report-table sh-premium-columns"><thead><tr><th>Подразделение</th><th>Сотрудник</th>{% for column in data.premium_summary_columns %}<th>{{ column.label|shareholder_period_label }}</th>{% endfor %}</tr></thead><tbody>
+<tr class="report-total-row"><th>Итого по компании</th><td></td>{% include 'admin_motivation/reports/_detail_premium_cells.html' with node=data.premium_totals %}</tr>
+{% for branch in data.nodes %}<tr><th>{{ branch.label }}</th><td>Итого по подразделению</td>{% include 'admin_motivation/reports/_detail_premium_cells.html' with node=branch %}</tr>{% for author in branch.children %}<tr><td>{{ branch.label }}</td><th>{{ author.label }}</th>{% include 'admin_motivation/reports/_detail_premium_cells.html' with node=author %}</tr>{% endfor %}{% endfor %}</tbody></table></div></section>

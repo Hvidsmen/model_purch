@@ -207,7 +207,7 @@ def report(request,pk,kind):
             return render(request,'admin_motivation/reports_next/shareholder_report.html',context)
 
         if not context['needs_author']:
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team'),include_slices=kind=='team',minimum_summary=kind=='team')
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail'),include_slices=kind=='team',minimum_summary=kind=='team')
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             if kind=='team':
@@ -235,6 +235,8 @@ def report(request,pk,kind):
                 detail=new_detail_labels(combine_reports(data['sections'],data['currency']))
                 from .services.detail_summary_breakdown import enrich as enrich_detail_summary
                 enrich_detail_summary(detail,data,display)
+                from .services.detail_premium_schema import enrich as enrich_detail_premiums
+                enrich_detail_premiums(detail,data)
                 detail['hide_plan_targets']=True
                 from .services.detail_execution import enrich as enrich_execution
                 enrich_execution(detail,data)
