@@ -2,14 +2,14 @@
 {% include 'admin_motivation/reports_next/_zero_premium_reasons.html' with reasons=panel.reasons %}
 {% if panel.first_quarter %}<p>I квартал выплачивается без проверки выполнения плана.</p>{% endif %}
 {% for goal in panel.goals %}
-{% if panel.goals|length > 1 %}<p class="sh-explanation-context">{{ goal.kind }}{% if goal.branch %} · {{ goal.branch }}{% endif %}</p>{% endif %}
+{% if panel.goals|length > 1 %}<p class="sh-explanation-context">{% if not single_personal %}{{ goal.kind }}{% if goal.branch %} · {% endif %}{% endif %}{{ goal.branch }}</p>{% endif %}
 {% if goal.remaining == None and not goal.first_quarter and not goal.is_total %}<p>Нет положительного плана или единой базы выполнения.</p>{% endif %}
 {% if goal.threshold_remaining != None %}<div class="nr-period-line"><span>До порога выплаты{% if goal.threshold != None %} {{ goal.threshold|report_percent }}{% endif %}</span><b>{% if goal.threshold_remaining > 0 %}{{ goal.threshold_remaining|report_cash }} USD{% else %}Порог достигнут{% endif %}</b></div>{% endif %}
 {% if goal.under_threshold and not panel.reasons %}<p>Выполнение {{ goal.ratio|report_percent }} ниже порога {{ goal.threshold|report_percent }}.</p>{% endif %}
 {% if goal.is_total and goal.basis_note %}<p>{{ goal.basis_note }}</p>{% endif %}
 {% endfor %}
 {% if not panel.first_quarter or panel.is_total %}<details class="nr-card-explanation"><summary>Условия выплаты{% if panel.is_total %} и состав суммы{% endif %}</summary>
-{% if panel.personal_plan and not panel.first_quarter %}<p>Личный план — одна из {% if shareholder_policy_gate %}четырёх{% else %}трёх{% endif %} проверок. Выплата также зависит от плана подразделения{% if shareholder_policy_gate %}, общей базы политиков{% endif %} и правила коэффициента.</p>{% endif %}
+{% if panel.personal_plan and not panel.first_quarter %}<p>Личный план — одна из {% if shareholder_policy_gate %}четырёх{% else %}трёх{% endif %} проверок. Выплата также зависит от плана подразделения{% if shareholder_policy_gate %}, общей базы {% if single_personal %}выбранного вида{% else %}политиков{% endif %}{% endif %} и правила коэффициента.</p>{% endif %}
 {% if panel.global_scope %}<p>Цель относится ко всему подразделению, не только к личным продажам. Будущие отгрузки могут изменить размер премии.</p>{% endif %}
 {% if not panel.personal_plan and not panel.global_scope and not panel.first_quarter %}<p>Премия учитывает условия выполнения плана выбранного периода и настройки коэффициентов.</p>{% endif %}
 {% if panel.is_total %}<div class="nr-period-line"><span>Премии по расчёту, без годовой доплаты</span><b>{{ presentation.base|report_cash }} {{ ledger.currency }}</b></div>{% if presentation.show_catchup %}<div class="nr-period-line"><span>Годовая доплата за кварталы</span><b>{{ presentation.bonus|report_cash }} {{ ledger.currency }}</b></div><p>{% if shareholder_original_rules %}Годовая доплата включает невыплаченные квартальные премии при выполнении годового условия. Возможные доплаты в итог не включены.{% else %}Выбранные кварталы и годовая премия отдельного сценария. Повторная доплата за кварталы не начисляется.{% endif %}</p>{% endif %}{% if presentation.forecast_100 %}<p>{{ presentation.forecast_100_note }}</p>{% endif %}{% endif %}

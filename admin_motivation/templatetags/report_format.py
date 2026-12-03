@@ -56,3 +56,12 @@ def shareholder_period_label(value):
 def combined_goal_cards(goals):
     from ..services.personal_goal_cards import combined
     return combined(goals)
+
+
+@register.filter
+def without_kind_prefix(value):
+    text=str(value or '')
+    for kind in ('Политики','Продажи','Директора','Кураторы'):
+        prefix=kind+' · '
+        if text.startswith(prefix):return text[len(prefix):]
+    return text
