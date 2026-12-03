@@ -34,19 +34,9 @@ def enrich(context,ledger,display,query,run):
                 seen.add(identity)
                 department.append({**metric,'kind':section['kind'],'branch':group['branch'],'threshold':threshold,
                     'first_quarter':code=='1','bar':progress(metric.get('ratio')),'threshold_bar':progress(threshold) if threshold is not None else None})
-    selected=set(query.getlist('period')) or {*map(str,run.quarters),'5'}
-    buttons=[]
-    for q in sorted(run.quarters):
-        codes=[str(v) for v in sorted(run.quarters) if v<=q]
-        target=query.copy();target.pop('export',None);target.pop('page',None);target.setlist('period',codes)
-        roman=('I','II','III','IV')
-        label=roman[q-1]+' квартал' if len(codes)==1 else ('I–'+roman[q-1] if codes==list(map(str,range(1,q+1))) else ', '.join(roman[int(v)-1] for v in codes))+' кварталы'
-        buttons.append({'label':label, 'url':'?'+target.urlencode(),'active':selected==set(codes)})
-    target=query.copy();target.pop('export',None);target.pop('page',None);codes=[*map(str,sorted(run.quarters)),'5'];target.setlist('period',codes)
-    buttons.append({'label':'Год','url':'?'+target.urlencode(),'active':selected==set(codes)})
     from .premium_forecast import enrich as enrich_forecast
     enrich_forecast(display,ledger)
     forecast=display.pop('forecast_100',None)
     forecast_note=display.pop('forecast_100_note','')
     for card in display.get('period_cards',[]):card.pop('forecast_100',None)
-    context.update(today_forecast=forecast,today_forecast_note=forecast_note,today_goals=goals,today_department=department,today_period_buttons=buttons,today_author=query.getlist('author')[0])
+    context.update(today_forecast=forecast,today_forecast_note=forecast_note,today_goals=goals,today_department=department,today_author=query.getlist('author')[0])

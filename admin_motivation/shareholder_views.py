@@ -119,6 +119,7 @@ def report(request,pk,kind):
         from .shareholder_deals_view import report as closed_deals
         return closed_deals(request,run)
     query=request.GET.copy();query['year']='2026'
+    if kind=='today':query.pop('period',None)
     if kind=='deals':query.pop('type',None)
     if request.GET.get('export'):query.pop('page',None)
     if kind=='executive':query.pop('author',None);query.pop('search',None)
@@ -155,6 +156,7 @@ def report(request,pk,kind):
     for key,label in reports.TITLES.items():
         if key not in visible_reports:continue
         target=query.copy();target.pop('export',None);target.pop('audit',None);target.pop('page',None)
+        if key=='today':target.pop('period',None)
         if key=='executive':target.pop('author',None);target.pop('search',None)
         navigation.append({'title':label,'active':key==kind,'url':reverse('motivation_shareholder_report',args=[run.pk,key])+'?'+target.urlencode()})
     how_query=query.copy()
