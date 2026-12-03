@@ -45,7 +45,6 @@ def workbook(data,scope='all',provenance=None):
         append(sheet,['Расширенная мотивация · '+data['currency']],True);append(sheet,headings,True)
         percents={1+b*size+i for b in range(len(periods)) for i in (*range(5),12,16)}
         def row(label,blocks,level=0):append(sheet,[label,*[value for block in blocks for value in block]],level=level,percent_indices=percents)
-        for execution in data.get('execution_rows',[]):row(execution['label'],execution['values'])
         row('Итого',data['detail_totals'])
         def walk(nodes):
             for node in nodes:
