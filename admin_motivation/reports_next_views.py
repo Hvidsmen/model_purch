@@ -18,19 +18,8 @@ from .services import reports_next as reports
 
 @require_GET
 def index(request):
-    from .services.all_2026_access import can_view
-    from .reports_2025 import can_view as can_view_2025
-    can_2025=can_view_2025(request.user)
-    can_all=can_view(request.user)
-    from .services.shareholder_access import can_view as can_shareholder
-    shareholder=can_shareholder(request.user)
-    from base.access import can_access
-    has_additional=can_2025 or can_all or shareholder or can_access(request.user,'motivation_editor')
-    return render(request, 'admin_motivation/reports_next/index.html', {
-        'catalog': reports.visible_catalog(request.user), 'can_view_shareholders': shareholder, 'can_view_all_2026': can_all,
-        'can_view_2025': can_2025, 'can_view_integral_2026': can_2025,
-        'has_additional_reports': has_additional,
-        'additional_reports': has_additional and request.GET.get('section')=='additional'})
+    return render(request,'admin_motivation/reports_next/index.html',{
+        'catalog':reports.visible_catalog(request.user)})
 
 
 def report_navigation(user, kind, query):
