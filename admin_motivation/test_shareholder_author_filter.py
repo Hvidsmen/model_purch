@@ -19,6 +19,16 @@ class ShareholderAuthorFilterTests(TestCase):
             others.append({**row,'Подразделение':'Д-Москва','АвторСделки':'Общий сотрудник'})
         chunk.payload+=others;chunk.save(update_fields=['payload'])
 
+    def test_personal_premium_defaults_to_rub_and_keeps_explicit_usd(self):
+        params={'subdivision':'Д-Москва','author':'Иванов','type':'Политики','period':'1'}
+        for supplied,expected in [(None,'RUB'),('','RUB'),('USD','USD'),('RUB','RUB')]:
+            query={**params,**({'currency':supplied} if supplied is not None else {})}
+            page=self.client.get(self.url('mine'),query)
+            self.assertEqual(page.status_code,200)
+            self.assertEqual(page.context['query']['currency'],expected)
+            self.assertEqual(page.context['ledger']['currency'],expected)
+
+
     def test_snapshot_dictionary_preserves_multiple_employee_affiliations(self):
         options=reports.options(self.run)
         self.assertEqual(options['author_subdivisions']['Общий сотрудник'],['Д-Москва','Д-Питер'])
@@ -65,7 +75,7 @@ class ShareholderAuthorFilterTests(TestCase):
         response=self.client.get(self.url('mine'),valid)
         self.assertEqual(response.status_code,200)
         self.assertFalse(response.context['needs_author'])
-        self.assertEqual(response.context['ledger']['total'],90)
+        self.assertEqual(response.context['ledger']['total'],9000)
         for field in ('author','type','subdivision'):
             self.assertContains(response,'<select name="'+field+'" required')
             self.assertNotContains(response,'type="checkbox" name="'+field+'"')

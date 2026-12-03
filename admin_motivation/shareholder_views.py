@@ -126,7 +126,7 @@ def report(request,pk,kind):
         query.setlist(field,[v for v in query.getlist(field) if v])
     query=scoped_query(query)
     personal_multiple=kind=='mine' and any(len(query.getlist(field))>1 for field in ('author','type','subdivision'))
-    if not query.get('currency'):query['currency']='USD'
+    if not query.get('currency'):query['currency']='RUB' if kind=='mine' else 'USD'
     try:periods,kinds=reports.selection(run,query)
     except ValidationError as error:return HttpResponseBadRequest(' '.join(error.messages))
     available=reports.options(run) if run.state=='completed' else None
