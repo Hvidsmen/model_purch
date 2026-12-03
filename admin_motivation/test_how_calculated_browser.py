@@ -15,8 +15,8 @@ class HowCalculatedBrowserTests(TestCase):
     def test_default_coefficients_top_five_and_discount_switch(self):
         from playwright.sync_api import sync_playwright,expect
         self.set_plans([plan(Марка=str(i),СуммаПланUSD=100*i) for i in range(1,8)])
-        response=self.client.get(self.url(),{'currency':'USD','author':'One'})
-        discount=self.client.get(self.url(),{'currency':'USD','author':'One','view':'discounts'})
+        response=self.client.get(self.url(),{'subdivision':'A','type':'Политики','currency':'USD','author':'One'})
+        discount=self.client.get(self.url(),{'subdivision':'A','type':'Политики','currency':'USD','author':'One','view':'discounts'})
         def html(response):return re.sub(r'<(?:link|script)\b[^>]*(?:href|src)=[^>]*>(?:</script>)?','',response.content.decode())
         css=Path(__file__).parent.joinpath('static/admin_motivation/reports_next.css').read_text()
         with sync_playwright() as pw:

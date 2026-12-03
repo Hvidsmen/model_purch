@@ -30,25 +30,32 @@ def report(request,pk):
     query=scoped_query(query)
     kinds=query.getlist('type') or list(KINDS)
     if any(kind not in KINDS for kind in kinds):raise PermissionDenied
-    # Build choices only from already-authorized frozen rows, including planned
-    # employees who have no actual premium rows yet.
-    blank=query.copy()
-    for field in ('subdivision','author','type','planning','goods','brand'):blank.pop(field,None)
-    blank=scoped_query(blank)
-    from .services.plan_premium_forecast import load_minimum
-    allowed=load_minimum(run,blank,how_calculated.PERIODS,blank.getlist('type') or list(KINDS)) if run.state=='completed' else []
-    choices={field:sorted({str(row.get(column) or '') for row in allowed if row.get(column)}) for field,column in [('subdivision','Подразделение'),('author','АвторСделки')]}
+    fields=('subdivision','type','author')
+    if any(len(request.GET.getlist(field))>1 for field in fields):
+        return HttpResponseBadRequest('Выберите одно подразделение, один вид коэффициента и одного сотрудника.')
+    ready=all(len(query.getlist(field))==1 and query.get(field) and request.GET.get(field) for field in fields)
+    # Read identities for selectors, without building any forecasts or product tables.
+    from .services.shareholder_scope import permits
     scope=current.get();available_kinds=[kind for kind in KINDS if scope is None or kind in scope.kinds]
-    try:people=how_calculated.report(run,query,mode,kinds) if run.state=='completed' else []
+    choices={'subdivision':set(),'author':set()}
+    for kind in available_kinds:
+        for chunk in run.chunks.filter(dataset='forecast_plan_'+KINDS[kind]).only('payload').iterator():
+            for row in chunk.payload:
+                if not permits(row,kind=kind,run=run):continue
+                branch=row.get('Подразделение');author=row.get('АвторСделки')
+                if branch:choices['subdivision'].add(branch)
+                if query.get('subdivision')==branch and query.get('type')==kind and author:choices['author'].add(author)
+    choices={key:sorted(value) for key,value in choices.items()}
+    try:people=how_calculated.report(run,query,mode,kinds) if ready and run.state=='completed' else []
     except ValidationError as error:return HttpResponseBadRequest(' '.join(error.messages))
+    from django.core.paginator import Paginator
+    page=Paginator(people,10).get_page(1)
     links={}
     for tab in ('coefficients','discounts'):
         target=query.copy();target['view']=tab;links[tab]='?'+target.urlencode()
-    from django.core.paginator import Paginator
-    page=Paginator(people,10).get_page(request.GET.get('page'))
     target=query.copy();target['view']=mode;target.pop('page',None)
     selected={field:query.getlist(field)[0] if len(query.getlist(field))==1 else '' for field in ('subdivision','author','type')}
-    return render(request,'admin_motivation/how_calculated.html',dict(selected=selected,run=run,people=page.object_list,page=page,page_query=target.urlencode(),mode=mode,query=query,choices=choices,kinds=available_kinds,tab_links=links,
+    return render(request,'admin_motivation/how_calculated.html',dict(ready=ready,selected=selected,run=run,people=page.object_list,page=page,page_query=target.urlencode(),mode=mode,query=query,choices=choices,kinds=available_kinds,tab_links=links,
         reports_url=reverse('motivation_reports')+'?year=2026',skip_motivation_workflow=True))
 
 
@@ -56,10 +63,9 @@ def report(request,pk):
 @scoped_request
 def guide(request,pk):
     if not can_view(request.user):raise PermissionDenied
-    run=get_object_or_404(ShareholderCalculation,pk=pk,as_of__year=2026)
-    from .services.shareholder_regions import GATE_VERSION,gate_version
+    run=get_object_or_404(ShareholderCalculation.objects.only('id'),pk=pk,as_of__year=2026)
     return render(request,'admin_motivation/calculation_guide_2026.html',{
-        'run':run,'policy_three_gates':gate_version(run)==GATE_VERSION,
+        'run':run,
         'reports_url':reverse('motivation_reports')+'?year=2026',
         'details_url':reverse('motivation_how_calculated',args=[run.pk]),
         'skip_motivation_workflow':True})
