@@ -167,3 +167,9 @@
 .nr-mockup-summary .nr-kpi-types>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 9px}
 .nr-mockup-summary .nr-kpi-types span{min-width:0;flex:1}
 .nr-mockup-summary .nr-kpi-types b{margin:0;flex-shrink:0;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+
+/* One selected basis: show its period cards together rather than full-width rows. */
+.nr-target-matrix.nr-target-single-kind{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch}
+.nr-target-single-kind>.nr-target-matrix-row,.nr-target-single-kind .nr-target-matrix-cell{display:contents}
+@media(max-width:1000px){.nr-target-matrix.nr-target-single-kind{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.nr-target-matrix.nr-target-single-kind{grid-template-columns:minmax(0,1fr)}}

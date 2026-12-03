@@ -1,5 +1,5 @@
 <div class="nr-section-title"><h2>Осталось до 100%</h2><span>План и факт — USD</span></div>
-<div class="nr-target-overview nr-target-matrix">
+<div class="nr-target-overview nr-target-matrix{% if presentation.target_period_row %} nr-target-single-kind{% endif %}">
 {% for line in presentation.team_target_rows %}
 <div class="nr-target-matrix-row" style="--nr-target-columns:{{ line.cells|length }}">
 {% for cell in line.cells %}<div class="nr-target-matrix-cell">{% for card in cell.cards %}{% include 'admin_motivation/reports_next/_target_card.html' with row=card.row target=card.target compact=card.compact %}{% empty %}<div class="nr-target-missing"><strong>{{ cell.label }}</strong><span>Нет данных за этот период</span></div>{% endfor %}</div>{% endfor %}
