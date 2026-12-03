@@ -200,7 +200,7 @@ def report(request,pk,kind):
             return render(request,'admin_motivation/reports_next/shareholder_report.html',context)
 
         if not context['needs_author']:
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today',personal=kind=='today')
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today',personal=kind=='today',include_minimum=kind=='mine')
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             for section in display['team_sections']:section['page']=Paginator(section['rows'],50).get_page(query.get(section['page_parameter'],1))
@@ -211,6 +211,8 @@ def report(request,pk,kind):
                 from .services.personal_period_explanations import enrich as enrich_personal_explanations
                 enrich_personal_explanations(display)
                 if kind=='mine':
+                    from .services.minimum_plan_premium import enrich as enrich_minimum
+                    enrich_minimum(display,data)
                     from .services.personal_period_explanations import failed_conditions
                     context['personal_failed_conditions']=failed_conditions(data)
                 if kind=='today':

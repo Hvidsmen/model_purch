@@ -72,6 +72,18 @@ class PlanForecastSnapshotTests(TestCase):
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_history',sequence=0,payload=[sale(segment=0,usd=25),sale(segment=2,usd=75)])
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=[plan(),plan(Квартал=2,Марка='Other',СуммаПланUSD='2000')])
 
+    def test_minimum_uses_frozen_product_rates_without_sales_history(self):
+        from unittest.mock import patch
+        from .services import plan_premium_forecast as service
+        from .models import ShareholderSnapshot
+        ShareholderSnapshot.objects.filter(calculation=self.run,dataset='forecast_history').delete()
+        with patch.object(service,'History',side_effect=AssertionError('Minimum must not use history')):
+            rows=service._load(self.run,QueryDict('currency=RUB&brand=B'),['1','5'],['Политики'],minimum_only=True)
+        self.assertEqual(len(rows),2)
+        self.assertEqual(sum(r['quarter'] for r in rows),D(720))
+        self.assertEqual(sum(r['annual'] for r in rows if r['code']=='5'),D(180))
+        self.assertEqual(service._load(self.run,QueryDict('brand=Missing'),['1'],['Политики'],minimum_only=True),[])
+
     def test_shared_quarter_year_estimate_and_lightweight_html_preserve_all_totals(self):
         from unittest.mock import patch
         from .services import plan_premium_forecast as service
@@ -104,6 +116,20 @@ class PlanForecastSnapshotTests(TestCase):
         rows=load(self.run,QueryDict(),['1','5'],['Политики'])
         self.assertEqual(sum(r['quarter'] for r in rows),D(80))
         self.assertEqual(sum(r['annual'] for r in rows if r['code']=='5'),D(15))
+
+    def test_minimum_report_integration_leaves_actual_premiums_unchanged(self):
+        from .services import shareholder_reports
+        from .services.reports_next_presenter import present
+        from .services.minimum_plan_premium import enrich as minimum
+        from .models import ShareholderSnapshot
+        ShareholderSnapshot.objects.filter(calculation=self.run,dataset='forecast_plan_pol').update(payload=[plan(Подразделение='Д-Москва',АвторСделки='Иванов',ГруппаПлановПродаж='1. RAC',ГруппаТоваров='Бытовые кондиционеры',Марка='A')])
+        query=QueryDict('type=Политики&subdivision=Д-Москва&author=Иванов&period=1')
+        data=shareholder_reports.data_for(self.run,query,detailed=False,include_forecast=False,include_minimum=True)
+        display=present('registry',data,data,['1']);minimum(display,data)
+        self.assertEqual(display['period_cards'][0]['minimum_plan'],D(8))
+        self.assertEqual(display['minimum_plan'],D(8))
+        self.assertEqual(data['total'],D(100))
+        self.assertEqual(data['plan_forecast_rows'],[])
 
     def test_report_integration_and_excel_explain_fallback(self):
         from .services import shareholder_reports
