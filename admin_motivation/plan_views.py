@@ -64,14 +64,23 @@ def sales_plans(request, scenario_id=None):
             messages.error(request, 'Операция не выполнена. Проверьте подключение DWH_SQL_CONN_STR и журнал сервера. Сохранённые данные не изменены.')
         if not ((action == 'create' and form.errors) or (action == 'edit' and edit_form.errors)):
             return redirect(reverse('motivation_sales_plan', args=[scenario.pk]) if scenario else reverse('motivation_sales_plans'))
-    scope = 'subdivisions' if request.GET.get('scope') == 'subdivisions' else 'global'
-    report = period_report(scenario, scope, request.GET, include_details=request.GET.get('export')=='details') if scenario else {}
+    scope = request.GET.get('scope') if request.GET.get('scope') in ('subdivisions','types') else 'global'
+    from .services.plan_type_report import type_report
+    report = (type_report(scenario,request.GET) if scope=='types' else period_report(scenario, scope, request.GET, include_details=request.GET.get('export')=='details')) if scenario else {}
     lines = report.get('report_lines')
     if scenario and request.GET.get('export') in ['csv', 'details']:
         response = HttpResponse(content_type='text/csv; charset=utf-8')
         response['Content-Disposition'] = f'attachment; filename="motivation-plan-{scenario.pk}-{scope}.csv"'
         response.write('\ufeff')
         writer = csv.writer(response, delimiter=';')
+        if request.GET.get('export') == 'csv' and scope=='types':
+            writer.writerow(['Подразделение',*[item['kind']+' — план USD' for item in report['type_totals']]])
+            for row in report['type_rows']:
+                label=row['subdivision']
+                if label.lstrip().startswith(('=', '+', '-', '@')):label="'"+label
+                writer.writerow([label,*[item['amount'] for item in row['values']]])
+            writer.writerow(['Итого',*[item['amount'] for item in report['type_totals']]])
+            return response
         if request.GET.get('export') == 'csv':
             writer.writerow(['Подразделение', 'Группа планов продаж', 'Группа планов ERP', 'Марка / бренд', 'План USD', 'Политики USD', 'Продажи USD', 'Директора USD', 'Кураторы USD', 'Итого мотивация USD', 'DDP USD', 'Наценка с учётом мотивации'])
             for row in report['report_rows']:
