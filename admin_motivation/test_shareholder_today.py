@@ -15,7 +15,7 @@ class TodayReportTests(TestCase):
     def test_saved_money_matches_personal_report_both_currencies_without_live_sql(self):
         with patch('admin_motivation.conns.connect_database',side_effect=AssertionError('Live SQL forbidden')):
             for currency in ('USD','RUB'):
-                query={'author':'Иванов','type':'Политики','period':['1','5'],'currency':currency}
+                query={'author':'Иванов','type':'Политики','subdivision':'Д-Москва','period':['1','5'],'currency':currency}
                 today=self.client.get(self.url('today'),query)
                 mine=self.client.get(self.url('mine'),query)
                 self.assertEqual(today.status_code,200)

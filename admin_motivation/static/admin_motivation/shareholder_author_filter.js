@@ -4,10 +4,11 @@
  if (!payload || !form) return;
  const affiliations = JSON.parse(payload.textContent);
  const branches = [...form.querySelectorAll('input[name=subdivision]')];
+ const branchSelect = form.querySelector('select[name=subdivision]');
  const select = form.querySelector('select[name=author]');
  const checks = [...form.querySelectorAll('input[name=author]')];
  const update = () => {
-  const selected = new Set(branches.filter(input => input.checked).map(input => input.value));
+  const selected = new Set(branchSelect ? (branchSelect.value ? [branchSelect.value] : []) : branches.filter(input => input.checked).map(input => input.value));
   const allowed = author => !selected.size || (affiliations[author] || []).some(branch => selected.has(branch));
   if (select) {
    const previous = select.value;
@@ -29,6 +30,7 @@
   });
  };
  branches.forEach(input => input.addEventListener('change', update));
+ branchSelect?.addEventListener('change', update);
  form.querySelectorAll('[data-next-select-all],[data-next-clear-all]').forEach(button => button.addEventListener('click', () => setTimeout(update, 0)));
  update();
 })();

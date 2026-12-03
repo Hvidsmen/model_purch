@@ -123,6 +123,7 @@ def report(request,pk,kind):
     for field in ('subdivision','author','planning','goods','brand','type','period'):
         query.setlist(field,[v for v in query.getlist(field) if v])
     query=scoped_query(query)
+    personal_multiple=kind=='mine' and any(len(query.getlist(field))>1 for field in ('author','type','subdivision'))
     if not query.get('currency'):query['currency']='USD'
     try:periods,kinds=reports.selection(run,query)
     except ValidationError as error:return HttpResponseBadRequest(' '.join(error.messages))
@@ -144,7 +145,7 @@ def report(request,pk,kind):
     meta.extend((label,', '.join(query.getlist(field)) or 'Все доступные') for field,label in [('currency','Валюта премий'),('period','Периоды отчёта'),('type','Виды мотивации'),('subdivision','Отбор подразделений'),('planning','Группа планов продаж'),('goods','Группа товаров'),('brand','Бренд')])
     from .services.shareholder_original_rules import enabled,enrich
     from .services.shareholder_regions import enabled as regional_enabled
-    context={'shareholder_policy_gate':run.metadata.get('regional_gate_version')=='four-checks-v1','shareholder_regional_rules':regional_enabled(run),'shareholder_original_rules':enabled(run),'skip_motivation_workflow':True,'shareholder_report':True,'run':run,'kind':kind,'title':title,'query':query,'metadata':meta,'pending':run.state in ('queued','running'),
+    context={'shareholder_policy_gate':run.metadata.get('regional_gate_version')=='four-checks-v1','shareholder_regional_rules':regional_enabled(run),'shareholder_original_rules':enabled(run),'skip_motivation_workflow':True,'shareholder_report':True,'single_personal':kind=='mine','run':run,'kind':kind,'title':title,'query':query,'metadata':meta,'pending':run.state in ('queued','running'),
         'status_url':reverse('motivation_shareholder_status',args=[run.pk]),'selected_types':kinds,
         'period_options':[{'code':code,'label':'Год' if code=='5' else code+' квартал','selected':code in periods} for code in [*map(str,run.quarters),'5']]}
     navigation=[]
@@ -159,7 +160,14 @@ def report(request,pk,kind):
         context['authors']=[{'value':v,'selected':v in query.getlist('author'),'disabled':v not in allowed_authors} for v in available['author']]
         context['author_subdivisions']=available['author_subdivisions']
         context['type_options']=[{'value':v,'selected':v in kinds} for v in (current.get().kinds if current.get() else reports.KINDS)]
-        context['needs_author']=(kind=='mine' and not query.getlist('author')) or (kind=='today' and len(query.getlist('author'))!=1)
+        personal_complete=(not personal_multiple and all(len(query.getlist(field))==1 for field in ('author','type','subdivision'))
+                           and query.get('author') in allowed_authors and query.get('subdivision') in available['subdivision'])
+        context['needs_author']=(kind=='mine' and not personal_complete) or (kind=='today' and len(query.getlist('author'))!=1)
+        context.update(single_author=query.get('author') if len(query.getlist('author'))==1 else '',
+                       single_type=query.get('type') if len(query.getlist('type'))==1 else '',
+                       single_branch=query.get('subdivision') if len(query.getlist('subdivision'))==1 else '')
+        if kind=='mine' and context['needs_author'] and query.get('export'):
+            return HttpResponseBadRequest('Выберите ровно одного сотрудника, один вид коэффициента и одно подразделение.')
         context['multiple_authors']=kind=='mine' and len(query.getlist('author'))>1
         def caption(values,all_caption):
             return ', '.join(values) if values and len(values)<=2 else f'Выбрано: {len(values)}' if values else all_caption
