@@ -37,6 +37,7 @@ def report(run,query,mode,kinds):
             position['quarter']=total(r['minimum']['quarter'] for r in quarters) if quarters else ZERO
             position['annual']=total(r['minimum']['annual'] for r in year) if year else ZERO
             position['minimum']=total([position['quarter'],position['annual']])
+            position['turnover_percent']=premium_ratio(position['minimum'],position['plan'],fx)
             position['rates']=[]
             for i in range(5):
                 values=[number(r['row'].get(f'K{i}')) for r in native]
@@ -80,21 +81,27 @@ def report(run,query,mode,kinds):
                 position['forecast']=total(step['total'] for step in position['discounts'])
                 position['history_scopes']=sorted({item['row'].get('forecast_scope','') for item in native})
             positions.append(position)
-        positions.sort(key=lambda p:(p['minimum'] is None,-p['minimum'] if p['minimum'] is not None else ZERO,p['planning'],p['goods'],p['brand']))
+        positions.sort(key=lambda p:(p['turnover_percent'] is None,-p['turnover_percent'] if p['turnover_percent'] is not None else ZERO,-p['minimum'] if p['minimum'] is not None else ZERO,p['planning'],p['goods'],p['brand']))
         ranked=0
         for position in positions:
             position['rank']=None
-            if position['minimum'] is not None and position['minimum']>0 and ranked<5:
+            if position['turnover_percent'] is not None and position['turnover_percent']>0 and ranked<5:
                 ranked+=1;position['rank']=ranked
         person['positions']=positions
         person.pop('products')
         person['minimum']=total(p['minimum'] for p in positions)
         person['plan']=total(p['plan'] for p in positions)
+        person['turnover_percent']=premium_ratio(person['minimum'],person['plan'],fx)
         person['quarter']=total(p['quarter'] for p in positions)
         person['annual']=total(p['annual'] for p in positions)
         if mode=='discounts':person['forecast']=total(p['forecast'] for p in positions)
         result.append(person)
     return sorted(result,key=lambda p:(p['branch'],p['author'],p['kind']))
+
+
+def premium_ratio(premium,plan_usd,fx):
+    if premium is None or plan_usd is None or plan_usd<=0 or fx is None or fx<=0:return None
+    return premium/(plan_usd*fx)
 
 
 def cached_plan(run,label,selection,build):
@@ -107,7 +114,7 @@ def cached_plan(run,label,selection,build):
     identity=[str(run.pk),str(run.completed_at),run.scenario,run.metadata.get('plan_forecast_version'),
         {key:run.configuration.get(key) for key in ('quarter_share','year_share','forecast_usd_rub','regional_rule')},
         scope.cache_identity() if scope else 'unrestricted',selection]
-    key='how-plan-v2:'+label+':'+hashlib.sha256(json.dumps(identity,sort_keys=True,default=str).encode()).hexdigest()
+    key='how-plan-v3-turnover:'+label+':'+hashlib.sha256(json.dumps(identity,sort_keys=True,default=str).encode()).hexdigest()
     value=cache.get(key)
     if value is not None:return value
     value=build()
