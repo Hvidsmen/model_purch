@@ -105,7 +105,7 @@ class HowCalculatedTests(TestCase):
         rub=service.report(self.run,QueryDict('currency=RUB'),'coefficients',['Политики'])[0]
         self.assertEqual(rub['minimum'],D(450))
 
-    def test_top_five_is_total_position_premium_and_excludes_unknown_and_zero(self):
+    def test_top_five_breaks_equal_turnover_percent_ties_by_premium_and_excludes_unknown_and_zero(self):
         rows=[fixtures.plan(Марка=str(i),СуммаПланUSD=100*i) for i in range(1,8)]
         rows += [fixtures.plan(Марка='Unknown',K0=None),fixtures.plan(Марка='Zero',K0=0)]
         self.set_plans(rows)
@@ -162,6 +162,28 @@ class HowCalculatedTests(TestCase):
             self.assertEqual(self.client.get(self.url()).status_code,expected)
             self.assertIn(self.client.post(self.url(),{}).status_code,(403,405))
 
+
+
+    def test_turnover_percent_ranks_rate_above_absolute_amount_and_is_currency_invariant(self):
+        self.set_plans([fixtures.plan(Марка='Large amount',СуммаПланUSD=10000),
+                        fixtures.plan(Марка='Higher percent',СуммаПланUSD=100,**{f'K{i}':'.05' for i in range(5)}),
+                        fixtures.plan(Марка='No turnover',СуммаПланUSD=0)])
+        for currency in ('USD','RUB'):
+            person=service.report(self.run,QueryDict('currency='+currency),'coefficients',['Политики'])[0]
+            self.assertEqual(person['positions'][0]['brand'],'Higher percent')
+            self.assertEqual(person['positions'][0]['turnover_percent'],D('.05'))
+            self.assertEqual(person['positions'][1]['turnover_percent'],D('.01'))
+            self.assertIsNone(person['positions'][-1]['turnover_percent'])
+            self.assertIsNone(person['positions'][-1]['rank'])
+        query={'subdivision':'A','type':'Политики','author':'One','currency':'USD'}
+        page=self.client.get(self.url(),query)
+        self.assertContains(page,'% от оборота')
+        self.assertContains(page,'Топ-5 по проценту')
+
+    def test_turnover_percent_requires_positive_same_currency_basis(self):
+        for plan,fx in [(D(0),D(90)),(D(-10),D(90)),(None,D(90)),(D(100),None),(D(100),D(0))]:
+            self.assertIsNone(service.premium_ratio(D(10),plan,fx))
+        self.assertEqual(service.premium_ratio(D(900),D(100),D(90)),D('.1'))
 
 
 class HowCalculatedScopeTests(TestCase):
