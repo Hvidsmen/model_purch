@@ -128,11 +128,15 @@ def employee_links(run,kinds):
         from .shareholder_scope import permits
         links={}
         for kind in kinds:
-            for chunk in run.chunks.filter(dataset='forecast_plan_'+KINDS[kind]).only('payload').iterator():
-                for row in chunk.payload:
-                    if not permits(row,kind=kind,run=run):continue
-                    branch=row.get('Подразделение');author=row.get('АвторСделки')
-                    if branch and author:links.setdefault(branch,{}).setdefault(kind,set()).add(author)
+            from .report_read_models import ready,dimensions
+            def source():
+                if ready(run):yield from dimensions(run,'forecast_plan_'+KINDS[kind],['subdivision','author'])
+                else:
+                    for chunk in run.chunks.filter(dataset='forecast_plan_'+KINDS[kind]).only('payload').iterator():yield from chunk.payload
+            for row in source():
+                if not permits(row,kind=kind,run=run):continue
+                branch=row.get('Подразделение');author=row.get('АвторСделки')
+                if branch and author:links.setdefault(branch,{}).setdefault(kind,set()).add(author)
         return {branch:{kind:sorted(authors) for kind,authors in groups.items()} for branch,groups in links.items()}
     return cached_plan(run,'employees',list(kinds),build)
 

@@ -58,6 +58,9 @@ def queryset(run,dataset,query=None,*,author=True,products=True,periods=None,sta
             if key=='author' and not author or key in ('planning','goods','brand') and not products:continue
             values=query.getlist(key)
             if values:rows=rows.filter(**{key+'__in':values})
+    if dataset.startswith('deals_') and query is not None and query.get('_partner_rows')=='1':
+        partner=query.get('_partner','')
+        rows=rows.filter(Q(partner=partner) if partner else Q(partner='')|Q(partner__isnull=True))
     if periods is not None:rows=rows.filter(period__in=periods)
     if start:rows=rows.filter(closed_date__gte=start)
     if end:rows=rows.filter(closed_date__lte=end)
@@ -70,6 +73,23 @@ def records(run,dataset,query=None,**options):
     # No archive chunk JSON or another employee's payload is deserialized.
     for mode,payload in rows.order_by('mode','sequence','position').values_list('mode','payload').iterator(chunk_size=500):
         yield mode,payload
+
+
+def dimensions(run,dataset,fields,*,report_periods=False):
+    """SQL DISTINCT facets without loading JSON, under the same trusted scope."""
+    from .shareholder_scope import permits
+    rows=queryset(run,dataset)
+    if report_periods:
+        rows=rows.filter(period__in=[*map(str,run.quarters),'5'])
+        if run.scenario=='separate' and not dataset.endswith('_cur'):
+            from .shareholder_regions import enabled,REGIONS
+            modes=Q(mode='separate',period__in=['1','2','3'])|Q(mode='combined',period__in=['4','5'])
+            if enabled(run):modes=(modes & ~Q(subdivision__in=REGIONS))|Q(mode='combined',subdivision__in=REGIONS)
+            rows=rows.filter(modes)
+    columns=list(dict.fromkeys(['subdivision','author',*fields]))
+    for item in rows.order_by().values(*columns).distinct().iterator(chunk_size=500):
+        row={FIELDS[key]:value for key,value in item.items()}
+        if permits(row,dataset,run=run):yield row
 
 
 def rebuild(run):

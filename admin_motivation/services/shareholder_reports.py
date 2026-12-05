@@ -53,9 +53,12 @@ def options(run):
         if saved is not None:return saved
     values={key:set() for key in ('subdivision','author','planning','goods','brand')}
     fields=OPTION_FIELDS;author_subdivisions=defaultdict(set)
+    from .report_read_models import ready,dimensions
     for tag in KINDS.values():
-        for row in records(run,'report_'+tag):
-            if period_code(row['КварталМотивации']) not in [*map(str,run.quarters),'5']:continue
+        indexed=ready(run)
+        source=dimensions(run,'report_'+tag,list(OPTION_FIELDS),report_periods=True) if indexed else records(run,'report_'+tag)
+        for row in source:
+            if not indexed and period_code(row['КварталМотивации']) not in [*map(str,run.quarters),'5']:continue
             if row.get('АвторСделки') and row.get('Подразделение'):
                 author_subdivisions[row['АвторСделки']].add(row['Подразделение'])
             for key,field in fields.items():
