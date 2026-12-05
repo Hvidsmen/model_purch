@@ -15,7 +15,7 @@ SQLITE_BUSY = 5
 SQLITE_LOCKED = 6
 
 
-def prune_backups(database, directory, keep=3, protected=()):
+def prune_backups(database, directory, keep=1, protected=()):
     """Remove only older portal-generated backups for this database."""
     if not isinstance(keep, int) or keep < 1:
         raise ValueError('At least one backup must be retained.')
@@ -106,8 +106,8 @@ def backup_sqlite(database, directory, notify=None):
             logging.getLogger(__name__).warning('Не удалось удалить неполную резервную копию: %s', destination)
         raise
     try:
-        removed = prune_backups(database, directory, keep=3, protected=[destination])
-        emit(f'Backup cleanup: removed {len(removed)} old copies; keeping the latest 3.')
+        removed = prune_backups(database, directory, keep=1, protected=[destination])
+        emit(f'Backup cleanup: removed {len(removed)} old copies; keeping the latest 1.')
     except OSError:
         logging.getLogger(__name__).warning('Could not clean old backups in %s', directory, exc_info=True)
     emit(f'Backup verified; elapsed {monotonic() - started:.1f}s')
