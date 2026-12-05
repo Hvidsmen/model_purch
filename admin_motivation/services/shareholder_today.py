@@ -42,4 +42,6 @@ def enrich(context,ledger,display,query,run):
     forecast=display.pop('forecast_100',None)
     forecast_note=display.pop('forecast_100_note','')
     for card in display.get('period_cards',[]):card.pop('forecast_100',None)
+    from .today_average_rates import tables
+    context['today_average_rates']=tables(ledger)
     context.update(today_forecast=forecast,today_forecast_note=forecast_note,today_goals=goals,today_department=department,today_author=query.getlist('author')[0])

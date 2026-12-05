@@ -66,6 +66,8 @@ class TodayBrowserTests(TestCase):
                 page.add_script_tag(content=(static/'shareholder_today.js').read_text())
                 if page.locator('.today-products').get_attribute('open') is not None:
                     page.locator('.today-products>summary').click()
+                expect(page.locator('[data-today-average-rates] table')).to_have_count(2)
+                expect(page.locator('[data-today-average-rates]')).to_contain_text('RAC')
                 expect(page.locator('.today-money-grid>article')).to_have_count(4)
                 expect(page.locator('.today-money-grid')).to_contain_text('За всё время')
                 expect(page.locator('[aria-label="Период премии"] a')).to_have_count(5)
