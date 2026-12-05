@@ -155,18 +155,8 @@ def report(request,pk,kind):
     context={'currencies':currencies,'policy_three_gates':gate_version(run)==GATE_VERSION,'shareholder_policy_gate':run.metadata.get('regional_gate_version')=='four-checks-v1','shareholder_regional_rules':regional_enabled(run),'shareholder_original_rules':enabled(run),'skip_motivation_workflow':True,'shareholder_report':True,'single_personal':kind=='mine','run':run,'kind':kind,'title':title,'query':query,'metadata':meta,'pending':run.state in ('queued','running'),
         'status_url':reverse('motivation_shareholder_status',args=[run.pk]),'selected_types':kinds,
         'period_options':[{'code':code,'label':'Год' if code=='5' else code+' квартал','selected':code in periods} for code in [*map(str,run.quarters),'5']]}
-    navigation=[]
-    for key,label in reports.TITLES.items():
-        if key not in visible_reports:continue
-        target=query.copy();target.pop('export',None);target.pop('audit',None);target.pop('page',None)
-        if key=='today':target.pop('period',None)
-        if key=='executive':target.pop('author',None);target.pop('search',None)
-        navigation.append({'title':label,'active':key==kind,'url':reverse('motivation_shareholder_report',args=[run.pk,key])+'?'+target.urlencode()})
-    how_query=query.copy()
-    for key in ('period','export','audit','page','view','search','planning','goods','brand'):how_query.pop(key,None)
-    navigation.append({'title':'Коэффициенты и сегменты','active':False,'url':reverse('motivation_how_calculated',args=[run.pk])+'?'+how_query.urlencode()})
-    navigation.append({'title':'Как считается премия · кратко','active':False,'url':reverse('motivation_calculation_guide_2026',args=[run.pk])})
-    context['navigation']=navigation
+    from .services.shareholder_navigation import navigation
+    context['navigation']=navigation(request.user,run,kind,query)
     if run.state=='completed':
         context['filters']=[{'key':key,'label':label,'options':[{'value':v,'selected':v in query.getlist(key)} for v in available[key]]} for key,label in [('subdivision','Подразделения'),('planning','Группа планов продаж'),('goods','Группа товаров'),('brand','Бренд')]]
         context['authors']=[{'value':v,'selected':v in query.getlist('author'),'disabled':v not in allowed_authors} for v in available['author']]

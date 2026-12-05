@@ -1,8 +1,10 @@
 {% extends 'admin_motivation/base.html' %}{% load static %}{% block content %}
 <link rel="stylesheet" href="{% static 'admin_motivation/reports_next.css' %}">
 <style>.discount-segments{padding:24px}.discount-segments nav{display:flex;gap:12px;margin:18px 0}.discount-segments table{width:100%;border-collapse:collapse}.discount-segments th,.discount-segments td{padding:12px;border:1px solid #e6e9f1;text-align:right}.discount-segments th{background:#f7f5ff;color:#334155;text-transform:none}.discount-segments td{color:#334155;background:#fff}.discount-segments tbody th{color:#334155;font-weight:600}.discount-segments th:first-child,.discount-segments td:first-child{text-align:left}.discount-segments .nr-table-wrap{max-height:none;overflow-x:auto}.discount-segments section{margin:24px 0}</style>
+<link rel="stylesheet" href="{% static 'admin_motivation/shareholders.css' %}">
 <section class="content nr-page discount-segments">
-<a href="{{ reports_url }}">← Отчёты · 2026</a><h1>Коэффициенты и сегменты · 2026</h1>
+<a href="{{ reports_url }}">← Отчёты · 2026</a>
+{% include 'admin_motivation/reports_next/_shareholder_navigation.html' %}<h1>Коэффициенты и сегменты · 2026</h1>
 <nav class="how-tabs" aria-label="Раздел отчёта"><a class="btn btn-outline-primary" href="{{ coefficients_url }}">Коэффициенты</a><a class="btn btn-primary" href="?view=discounts" aria-current="page">Скидки</a></nav>
 <h2>Сегменты скидок</h2><p>Пороги скидок O0–O4 из утверждённых настроек, действующих в 2026 году. Сегмент скидки определяет соответствующую ставку K0–K4. Пороги указаны в процентах; «—» означает, что порог не задан.</p>
 {% for period in periods %}<section><h3>{{ period.start|date:'d.m.Y' }} — {{ period.end|date:'d.m.Y' }}</h3>
