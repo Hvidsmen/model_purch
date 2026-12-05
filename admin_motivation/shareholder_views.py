@@ -206,7 +206,11 @@ def report(request,pk,kind):
             return render(request,'admin_motivation/reports_next/shareholder_report.html',context)
 
         if not context['needs_author']:
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry'),include_slices=kind=='team',minimum_summary=kind in ('team','registry'))
+            today_section=query.get('today_section','') if kind=='today' else ''
+            if kind=='today' and today_section not in ('','products','forecast'):
+                return HttpResponseBadRequest('Неизвестный раздел кабинета.')
+            today_full=kind!='today' or bool(today_section) or bool(query.get('export'))
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today' and today_full,include_products=today_full,personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry'),include_slices=kind=='team',minimum_summary=kind in ('team','registry'))
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             if kind in ('team','registry'):
@@ -231,6 +235,10 @@ def report(request,pk,kind):
                     enrich_today(context,data,display,query,run)
                     from .services.premium_period_overview import period_tabs
                     context['today_periods'] = period_tabs(query, periods)
+                    lazy_query=query.copy();lazy_query.pop('export',None)
+                    context.update(today_full=today_full,today_section=today_section,
+                        today_forecast_url='?'+dict_query(lazy_query,today_section='forecast').urlencode(),
+                        today_products_url='?'+dict_query(lazy_query,today_section='products').urlencode()+'#today-products')
             if kind=='detail':
                 from .services.manager_detail import combine_reports
                 detail=new_detail_labels(combine_reports(data['sections'],data['currency']))

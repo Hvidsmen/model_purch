@@ -120,9 +120,15 @@ def period_motivation_summary(rows, currency='USD', pilot=False):
             'totals': summary(rows), 'currency': currency}
 
 
-def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=False):
+def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=False, *, include_products=True):
     from .first_quarter_inputs import normalize
     rows = normalize(rows)
+    if not include_products:
+        from .pilot_formula import GLOBAL_SUBDIVISION
+        # First-screen goals use personal totals. Full-branch rows are needed
+        # here only when a global formula explicitly supplies their execution.
+        if not any(str(row.get('VariationCalculate') or '').strip().casefold() == GLOBAL_SUBDIVISION.casefold() for row in rows):
+            performance_rows = None
     if performance_rows is not None:
         performance_rows = normalize(performance_rows)
     if pilot:
@@ -205,7 +211,7 @@ def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=Fal
         paid, bonus = total(rows, paid_key), total(rows, bonus_key)
         cards.append({'currency': label, 'paid': paid, 'bonus': bonus, 'total': paid + bonus})
     performance = []
-    for row in performance_rows or []:
+    for row in (performance_rows or []) if include_products else []:
         plan, fact = number(row.get('СуммаПланUSDКвартал')), number(row.get('СуммаОтгрузокUSDКвартал'))
         motive_plan, motive_fact = number(row.get('СуммаПланUSD')), number(row.get('СуммаОтгрузокUSD'))
         performance.append({'subdivision': row.get('Подразделение') or '—', 'year': row.get('Год'),
@@ -215,7 +221,7 @@ def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=Fal
     # Align branch execution with the visible periods/years of the main report.
     visible_years = {str(row.get('Год')) for row in rows}
     visible_branches = {row.get('Подразделение') for row in rows}
-    execution_rows = [row for row in performance_rows or [] if str(row.get('Год')) in visible_years and row.get('Подразделение') in visible_branches]
+    execution_rows = [row for row in performance_rows or [] if str(row.get('Год')) in visible_years and row.get('Подразделение') in visible_branches] if include_products else []
     execution = []
     if execution_rows:
         by_period = defaultdict(list)
@@ -231,7 +237,7 @@ def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=Fal
     from .pilot_formula import GLOBAL_SUBDIVISION
     global_mode = any(str(row.get('VariationCalculate') or '').strip().casefold() == GLOBAL_SUBDIVISION.casefold() for row in rows)
     from .curators import finish_report
-    return finish_report({'_source_rows': rows, '_performance_rows': performance_rows, 'has_unallocated': any(unallocated_author(row.get('АвторСделки')) for row in rows), 'global_subdivision_mode': global_mode, 'periods': periods, 'nodes': nodes(rows), 'detail_totals': blocks(rows, True),
+    return finish_report({'_source_rows': rows, '_performance_rows': performance_rows, 'has_unallocated': any(unallocated_author(row.get('АвторСделки')) for row in rows), 'global_subdivision_mode': global_mode, 'periods': periods, '_include_products': include_products, 'nodes': nodes(rows) if include_products else [], 'detail_totals': blocks(rows, True),
             'headers': [{'label': label, 'detail': index < 13, 'title': f'Средневзвешенный K{index}: Σ(K{index} × O{index}) / Σ(O{index})' if index < 5 else label} for index, label in enumerate(HEADERS)],
             'cards': [card for card in cards if card['currency'] == currency], 'years': years, 'currency': currency, 'division_performance': performance, 'division_execution': execution, 'period_summary': period_motivation_summary(rows, currency, pilot=pilot)})
 

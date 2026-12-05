@@ -103,7 +103,7 @@ def personal_sections(sections):
             for branch in sorted({r['Подразделение'] for r in data['_source_rows']}):
                 source=[r for r in data['_source_rows'] if r['Подразделение']==branch]
                 performance=[r for r in data.get('_performance_rows') or [] if r['Подразделение']==branch]
-                result.append({'kind':KIND,'branch':branch,'data':manager_detail_report(source,data['currency'],performance_rows=performance)})
+                result.append({'kind':KIND,'branch':branch,'data':manager_detail_report(source,data['currency'],performance_rows=performance,include_products=data.get('_include_products',True))})
         else:result.append(section)
     return result
 

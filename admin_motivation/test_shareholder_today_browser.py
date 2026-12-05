@@ -13,11 +13,46 @@ class TodayBrowserTests(TestCase):
     setUp=fixtures.SnapshotTests.setUp
     url=fixtures.SnapshotTests.url
 
+    def test_lazy_sections_navigate_with_filters_and_activate_requested_panel(self):
+        from urllib.parse import urlsplit, parse_qs
+        from playwright.sync_api import sync_playwright,expect
+        static=Path(settings.BASE_DIR)/'admin_motivation/static/admin_motivation'
+        query={'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'RUB','period':'1'}
+        pages={}
+        for section in ('','forecast','products'):
+            response=self.client.get(self.url('today'),{**query,**({'today_section':section} if section else {})})
+            self.assertEqual(response.status_code,200)
+            html=re.sub(r'<(?:link|script)\b[^>]*(?:href|src)=[^>]*>(?:</script>)?','',response.content.decode())
+            pages[section]=html+'<script>'+(static/'shareholder_today.js').read_text()+'</script>'
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') or None,headless=True)
+            try:
+                page=browser.new_page();requests=[]
+                def route(request):
+                    if request.request.resource_type != 'document':
+                        request.abort();return
+                    params=parse_qs(urlsplit(request.request.url).query)
+                    requests.append(params)
+                    request.fulfill(status=200,content_type='text/html',body=pages[params.get('today_section',[''])[0]])
+                page.route('http://portal.test/**',route)
+                page.goto('http://portal.test/today/')
+                expect(page.locator('[data-today-report]')).to_have_attribute('data-today-loaded','no')
+                with page.expect_navigation():page.get_by_role('tab',name='Прогноз премии').click()
+                expect(page.locator('#today-forecast')).to_be_visible()
+                self.assertEqual(requests[-1]['period'],['1'])
+                self.assertEqual(requests[-1]['author'],['Иванов'])
+                page.goto('http://portal.test/today/')
+                with page.expect_navigation():page.locator('.today-products>summary').click()
+                expect(page.locator('.today-products')).to_have_attribute('open','')
+                expect(page.locator('[data-today-report]')).to_have_attribute('data-today-loaded','yes')
+                self.assertEqual(requests[-1]['today_section'],['products'])
+            finally:browser.close()
+
     def test_tabs_keyboard_product_details_and_mobile_layout(self):
         from playwright.sync_api import sync_playwright,expect
         static=Path(settings.BASE_DIR)/'admin_motivation/static/admin_motivation'
         css='\n'.join((static/name).read_text() for name in ('reports.css','reports_next.css','reports_performance.css','shareholders.css','shareholder_today.css'))
-        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':['1','5']})
+        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':['1','5'],'today_section':'products'})
         self.assertEqual(response.status_code,200)
         html=re.sub(r'<(?:link|script)\b[^>]*(?:href|src)=[^>]*>(?:</script>)?','',response.content.decode())
         with sync_playwright() as pw:
@@ -29,6 +64,8 @@ class TodayBrowserTests(TestCase):
                 feature=page.locator('.sh-page').evaluate('el=>el.outerHTML')
                 page.set_content('<style>body{margin:20px;background:#f5f6fa;font:14px system-ui,sans-serif;color:#243650}*{box-sizing:border-box}a{color:#7560be}'+css+'</style>'+'<div class="content-wrapper">'+feature+'</div>')
                 page.add_script_tag(content=(static/'shareholder_today.js').read_text())
+                if page.locator('.today-products').get_attribute('open') is not None:
+                    page.locator('.today-products>summary').click()
                 expect(page.locator('[aria-label="Период премии"] a')).to_have_count(6)
                 expect(page.locator('[data-premium-period="4"]')).to_contain_text('4 квартал (1–4)')
                 expect(page.get_by_role('tab',name='Мои результаты')).to_have_attribute('aria-selected','true')
