@@ -13,7 +13,7 @@ class TodayMatrixTests(TestCase):
     def test_today_uses_same_matrix_columns_values_and_conditions_as_mine(self):
         self.prepare()
         for currency in ('USD','RUB'):
-            query=dict(author='Иванов',type='Политики',subdivision='Д-Москва',currency=currency)
+            query=dict(author='Иванов',type='Политики',subdivision='Д-Москва',currency=currency,period=['1','2','3','4','5'])
             today=self.client.get(self.url('today'),{**query,'today_section':'products'})
             mine=self.client.get(self.url('mine'),{**query,'period':['1','2','3','4','5']})
             self.assertEqual(today.status_code,200)

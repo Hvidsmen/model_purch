@@ -65,7 +65,7 @@ class TodayReportTests(TestCase):
                 self.assertTrue(all(period_code(g['period'])==code for g in response.context['today_department']))
                 tabs=response.context['today_periods']['tabs']
                 self.assertEqual([t['code'] for t in tabs if t['active']],[code])
-                self.assertEqual(len(tabs),6)
+                self.assertEqual(len(tabs),5)
                 for tab in tabs:
                     params=parse_qs(urlsplit(tab['url']).query)
                     self.assertEqual(params['author'],['Иванов'])
@@ -73,11 +73,12 @@ class TodayReportTests(TestCase):
                     self.assertEqual(params['period'],[tab['code']])
                 self.assertContains(response,'data-premium-period="4"')
             response=self.client.get(self.url('today'),query)
-            self.assertEqual({c['code'] for c in response.context['presentation']['period_columns']},{'1','2','3','4','5'})
+            self.assertEqual(response.context['query'].getlist('period'),['4'])
+            self.assertNotContains(response,'data-premium-period="all"')
             self.assertEqual(self.client.get(self.url('today'),{**query,'period':'invalid'}).status_code,400)
 
     def test_type_plan_card_uses_complete_coefficient_basis(self):
-        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD'})
+        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD','period':'5'})
         ledger=response.context['ledger']
         source=ledger['sections'][0]['data']['coefficient_performance']
         expected=max((m for m in source if m['period']!='Итого'),key=lambda m:period_code(m['period']))

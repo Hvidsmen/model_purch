@@ -124,6 +124,9 @@ def report(request,pk,kind):
     if kind=='executive':query.pop('author',None);query.pop('search',None)
     for field in ('subdivision','author','planning','goods','brand','type','period'):
         query.setlist(field,[v for v in query.getlist(field) if v])
+    if kind=='today' and (not query.getlist('period') or query.getlist('period')==['all']):
+        from .services.premium_period_overview import default_period
+        query.setlist('period',[default_period(run)])
     query=scoped_query(query)
     personal_multiple=kind=='mine' and any(len(query.getlist(field))>1 for field in ('author','type','subdivision'))
     from .services.report_currency import apply as apply_currency
