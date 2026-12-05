@@ -109,7 +109,7 @@ class PersonalMatrixPremiumTests(TestCase):
             self.assertEqual(display['total'],paid)
             self.assertContains(page,'+ к годовой при вып. плана')
             cards_html=page.content.decode().split('id="my-premium-periods"',1)[1].split('id="my-premium-products"',1)[0]
-            self.assertEqual(cards_html.count('+ к годовой при вып. плана'),1)
+            self.assertEqual(cards_html.count('+ к годовой при вып. плана'),2)  # Period and selected-period total.
             columns={c['code']:dict(c['fields']) for c in section['premium_columns']}
             self.assertIn('potential',columns['2'])
             self.assertNotIn('potential',columns['1'])

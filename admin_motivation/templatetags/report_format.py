@@ -88,3 +88,10 @@ def goal_failed_conditions(goal,conditions):
     return [condition for condition in (conditions or [])
             if codes.intersection(condition.get('codes') or [condition.get('code')])
             and all(not goal.get(key) or goal[key]==condition.get(key) for key in ('kind','branch','author'))]
+
+
+@register.filter
+def manager_detail_tree(nodes):
+    """Only fields consumed by manager_detail.js; formula trees stay server-side."""
+    return [{**{key:node[key] for key in ('label','level','values','unallocated') if key in node},
+             'children':manager_detail_tree(node.get('children',[]))} for node in nodes]

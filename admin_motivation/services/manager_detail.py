@@ -62,12 +62,15 @@ def metrics(rows, currency='USD', overall=False, coefficients=True):
 
 
 def period_motivation_summary(rows, currency='USD', pilot=False):
+    period_keys={}
     def period_key(row):
         year = str(row['Год']) if row.get('Год') is not None else 'Без года'
         name = str(row.get('КварталМотивации') or 'Без периода').strip()
+        if (year,name) in period_keys:return period_keys[year,name]
         match = re.match(r'^([1-4])\s*кв', name, re.I)
         segment = int(match.group(1)) if match else 'year' if name.casefold() == 'год' else name
-        return year, segment, name
+        period_keys[year,name]=(year,segment,name)
+        return period_keys[year,name]
     buckets = defaultdict(list)
     captions = {}
     for row in rows:
@@ -180,12 +183,17 @@ def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=Fal
             values[14:17] = [plan, fact, ratio(fact, plan, True)]
         return values
 
+    block_cache={}
     def blocks(subset, coefficients=True):
+        key=(coefficients,tuple(map(id,subset)))
+        if key in block_cache:return [list(block) for block in block_cache[key]]
         grouped = defaultdict(list)
         for row in subset:
             grouped[period(row)].append(row)
-        return [execution_metrics(grouped[name], metrics(grouped[name], currency, coefficients=coefficients), context=subset, target_period=name) for name in periods] + [
+        result=[execution_metrics(grouped[name], metrics(grouped[name], currency, coefficients=coefficients), context=subset, target_period=name) for name in periods] + [
             execution_metrics(subset, metrics(subset, currency, overall=True, coefficients=coefficients), overall=True)]
+        block_cache[key]=[list(block) for block in result]
+        return result
     def formula_groups(subset):
         # Keep the existing product tree for exports and detailed reports. The
         # personal matrix can additionally collapse all products of one formula.

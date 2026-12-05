@@ -35,6 +35,18 @@ class ReportReadModelTests(TestCase):
             self.assertFalse(any('SELECT' in q['sql'] and '"admin_motivation_shareholdersnapshot"' in q['sql'] for q in queries),kind)
         self.assertEqual(self.client.get(self.url('today'),{**query,'export':'xlsx'}).status_code,200)
 
+    def test_filter_dictionaries_use_distinct_columns_without_decoding_json(self):
+        from django.db.models import JSONField
+        from .services.how_calculated import employee_links
+        expected=reports.options(self.run)
+        from .models import ShareholderSnapshot
+        ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=[{'Подразделение':'Д-Москва','АвторСделки':'Иванов','Квартал':1}]*20)
+        rebuild(self.run);self.run.refresh_from_db()
+        self.run.metadata.pop(reports.OPTIONS_KEY,None)
+        with patch.object(JSONField,'from_db_value',side_effect=AssertionError('Facet must not decode JSON')):
+            self.assertEqual(reports.options(self.run),expected)
+            self.assertEqual(employee_links(self.run,['Политики']),{'Д-Москва':{'Политики':['Иванов']}})
+
     def test_index_rebuild_is_idempotent_and_preserves_source_payloads(self):
         before=list(self.run.chunks.filter(dataset='report_pol').values_list('payload',flat=True))
         rebuild(self.run);self.run.refresh_from_db()
@@ -177,3 +189,29 @@ class IndexedForecastTests(forecast_fixtures.SQLForecastReadTests):
             actual=(load(self.run,query,['1'],['Политики']),load_minimum(self.run,query,['1'],['Политики']))
         self.assertEqual(actual,before)
         self.assertFalse(any('SELECT' in q['sql'] and '"admin_motivation_shareholdersnapshot"' in q['sql'] for q in queries))
+
+
+from . import test_deal_partners as deal_partner_fixtures
+
+
+class IndexedDealPartnersTests(deal_partner_fixtures.FrozenPartnerTests):
+    def setUp(self):
+        super().setUp()
+        rebuild(self.run)
+        self.run.refresh_from_db()
+
+    def save(self,*args,**kwargs):
+        super().save(*args,**kwargs)
+        if ready(self.run):
+            from .services.report_read_models import write
+            write(self.run.chunks.latest('pk'))
+
+    def test_partner_drilldown_only_decodes_requested_partner_and_skips_facets(self):
+        self.save([dict(self.row,Партнер='Other') for _ in range(100)],sequence=1)
+        with CaptureQueriesContext(connection) as queries:
+            response=self.client.get(self.url,self.query('&_partner_rows=1&_partner=%3DPartner'))
+        self.assertEqual(response.status_code,200)
+        self.assertNotIn('Other',response.json()['html'])
+        statements=[q['sql'] for q in queries if 'shareholderdealread' in q['sql'] and q['sql'].startswith('SELECT')]
+        self.assertEqual(len(statements),1)
+        self.assertIn('partner',statements[0])

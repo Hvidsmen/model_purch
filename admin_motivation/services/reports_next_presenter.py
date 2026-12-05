@@ -67,13 +67,18 @@ def present(kind, data, ledger=None, period='all'):
         card['kind_totals'][row['kind']] = card['kind_totals'].get(row['kind'], ZERO) + row['total']
         if row.get('detail_url'):
             card['links'].setdefault(row['kind'], row['detail_url'])
+    period_urls={}
     def url_for_period(url, selected):
         if not url:
             return ''
-        parts = urlsplit(url)
-        params = QueryDict(parts.query, mutable=True)
-        params.setlist('period', list(selected) if isinstance(selected, (list, tuple)) else [selected])
-        return parts.path + '?' + params.urlencode()
+        codes=tuple(selected) if isinstance(selected,(list,tuple)) else (selected,)
+        key=(url,codes)
+        if key not in period_urls:
+            parts = urlsplit(url)
+            params = QueryDict(parts.query, mutable=True)
+            params.setlist('period',list(codes))
+            period_urls[key]=parts.path+'?'+params.urlencode()
+        return period_urls[key]
     codes = sorted({row['code'] for row in ledger['rows'] if row['code']})
     result['period_totals'] = [sum((row['amount'] for row in ledger['rows'] if row['code'] == code), ZERO) for code in codes]
     result['period_columns'] = [{'code': code, 'label': 'Годовая премия' if code == '5' else f'Премия за {code} кв.'} for code in codes]

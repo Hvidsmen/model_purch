@@ -81,7 +81,7 @@ def build(run, query, *, load=True):
             return rows
         for source_kind in source_kinds:
             for field in FILTER_COLUMNS:
-                if field=='type':continue
+                if field=='type' or query.get('_partner_rows')=='1':continue
                 target=query.copy()
                 for key in list(FILTER_COLUMNS):
                     if field in ('type','subdivision') or key==field:target.pop(key,None)
