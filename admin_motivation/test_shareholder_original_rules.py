@@ -128,6 +128,16 @@ class OriginalSnapshotTests(TestCase):
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='eligibility_pol',sequence=0,payload=[gate(source[-1],True)])
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='annual_pol',sequence=0,payload=[{**r,'Квартал':int(code),'AnnualUSD':str(value),'AnnualRUB':str(value*90)} for code,value in [('1',25),('2',50),('3',75),('4',100)] for r in [source[0]]])
 
+    def test_today_shows_potential_year_addition_without_selecting_year(self):
+        query={'currency':'USD','type':'Политики','author':'Иванов','subdivision':'Д-Москва','period':'3'}
+        response=self.client.get(self.url('today'),query)
+        self.assertEqual(response.status_code,200)
+        self.assertFalse(response.context['presentation']['show_catchup'])
+        self.assertEqual(response.context['presentation']['potential_bonus'],300)
+        self.assertEqual(response.context['presentation']['total'],0)
+        self.assertContains(response,'+ к годовой при вып. плана',count=2)
+        self.assertContains(response,'300,00 USD',count=2)
+
     def test_worker_requires_and_saves_year_gates_before_publication(self):
         from uuid import uuid4
         from .services import shareholder_runner as runner
