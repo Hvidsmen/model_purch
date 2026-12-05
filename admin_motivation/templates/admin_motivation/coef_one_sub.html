@@ -696,7 +696,7 @@
 <button type="button" class="btn btn-warning" id="copy-global-open" {% if selected_version.status == 'finance_review' or selected_version.status == 'director_review' %}disabled{% elif not version_editable and not portal_can_administer_motivation %}disabled{% endif %}>Копировать из глобальных</button>
         {% if not portal_financier %}{% include 'admin_motivation/_coefficient_action_hub.html' %}
         {% include 'admin_motivation/_bulk_formula.html' %}{% endif %}
-        <form method="post" action="{% url 'sub_act' sub.id %}" enctype="multipart/form-data" id="subCoeffForm">{% if portal_motivation_readonly %}<fieldset disabled class="motivation-viewer-fields">{% endif %}
+        <form method="post" action="{% url 'sub_act' sub.id %}" enctype="multipart/form-data" id="subCoeffForm"><input type="hidden" name="director_blank_placeholders" value="yes">{% if portal_motivation_readonly %}<fieldset disabled class="motivation-viewer-fields">{% endif %}
             {% csrf_token %}<input type="hidden" name="revision" value="{{ selected_version.revision }}"><input type="hidden" name="version" value="{{ selected_version.pk }}">{% if employee %}<input type="hidden" name="employee" value="{{ employee.pk }}">{% endif %}
             <fieldset {% if not version_editable %}disabled{% endif %}>
             <div class="col-12">
@@ -775,7 +775,7 @@
                                     {% endfor %}
                                 {% endif %}
                             {% endfor %}
-                            {% if employee %}{% for cell in good.director_cells %}<td data-coefficient-group="directors" data-coefficient-segment="{{ cell.index }}" {% if forloop.first %}class="director-start"{% endif %}><input type="text" class="coeff-input director-input coeff-validate" name="director_coeff={{ good.pk }}={{ cell.index }}" data-rate-source="Своя ставка" data-rate-exact="{% if cell.exists %}yes{% else %}no{% endif %}" data-global-value="{{ cell.global_value|default_if_none:''|unlocalize }}" {% if not director_editable %}disabled{% endif %} data-value="{{ cell.value|unlocalize }}" required value="{{ cell.value|unlocalize }}" maxlength="25" data-type="percent" aria-label="Директор K{{ cell.index }}"></td>{% endfor %}{% else %}<td colspan="5" data-coefficient-group="directors" class="director-start small text-muted">Выберите сотрудника над таблицей</td>{% endif %}
+                            {% if employee %}{% for cell in good.director_cells %}<td data-coefficient-group="directors" data-coefficient-segment="{{ cell.index }}" {% if forloop.first %}class="director-start"{% endif %}><input type="text" class="coeff-input director-input coeff-validate" name="director_coeff={{ good.pk }}={{ cell.index }}" data-rate-source="Своя ставка" data-rate-exact="{% if cell.exists %}yes{% else %}no{% endif %}" data-global-value="{{ cell.global_value|default_if_none:''|unlocalize }}" {% if not director_editable %}disabled{% endif %} data-value="{{ cell.value|unlocalize }}" {% if cell.exists %}required{% else %}placeholder="—"{% endif %} value="{{ cell.value|unlocalize }}" maxlength="25" data-type="percent" aria-label="Директор K{{ cell.index }}"></td>{% endfor %}{% else %}<td colspan="5" data-coefficient-group="directors" class="director-start small text-muted">Выберите сотрудника над таблицей</td>{% endif %}
                         </tr>
                         {% endfor %}
                         {% endfor %}

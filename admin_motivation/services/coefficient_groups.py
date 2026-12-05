@@ -52,7 +52,7 @@ def coefficient_matrix(version, subdivision=None, employee=None):
                 good.director_rule_formula=rule_for(version,good,branch).get('formula','')
                 try:good.director_formula_label=resolve(version,good,branch,row,inherited=inherited)[0] if row else ''
                 except ValidationError:good.director_formula_label='Разные формулы товара — выберите формулу директора'
-                good.director_cells = [{'index': i, 'exists': row is not None, 'global_value': getattr(global_directors[good.pk], f'k{i}') if good.pk in global_directors else None, 'value': getattr(row, f'k{i}') if row else Decimal(0)} for i in range(5)]
+                good.director_cells = [{'index': i, 'exists': row is not None, 'global_value': getattr(global_directors[good.pk], f'k{i}') if good.pk in global_directors else None, 'value': getattr(row, f'k{i}') if row else ''} for i in range(5)]
     return matrix
 
 
@@ -74,6 +74,8 @@ def save_global_directors(version, data, deleted=(), subdivision=None, employee=
         pk = int(parts[1])
         if str(pk) in {str(value) for value in deleted}:
             continue
+        if data.get('director_blank_placeholders') == 'yes' and not str(data[key]).strip():
+            continue
         changes.setdefault(pk, {})[f'k{parts[2]}'] = Decimal(str(coefficient_number(data[key])))
     if subdivision and changes and (not employee or not employee.subdivisions.filter(pk=subdivision.pk).exists()):
         raise ValidationError('Выберите директора, привязанного к этому филиалу.')
@@ -81,7 +83,7 @@ def save_global_directors(version, data, deleted=(), subdivision=None, employee=
         raise ValidationError('Товарная матрица не найдена.')
     existing_goods = set(model.objects.filter(version=version, **scope).values_list('goods_id',flat=True))
     for goods_id, values in changes.items():
-        if goods_id not in existing_goods and not any(values.values()):
+        if goods_id not in existing_goods and not any(values.values()) and data.get('director_blank_placeholders') != 'yes':
             continue  # Do not turn untouched zero placeholders into exact coefficients.
         row, _ = model.objects.get_or_create(version=version, goods_id=goods_id, **scope)
         for key, value in values.items():

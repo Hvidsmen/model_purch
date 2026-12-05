@@ -1680,6 +1680,24 @@ class GlobalVersionBrowserTests(StaticLiveServerTestCase):
         expect(self.page.locator('[data-amount="current.total"]')).to_have_text('—')
         self.assertEqual(self.errors, [])
 
+    def test_explicit_director_zeros_are_dirty_saved_and_exact(self):
+        from playwright.sync_api import expect
+        from .models import GlobalDirectorCoeff
+        good_id = self.db(lambda: GlobalCoeff.objects.get(pk=self.coeff.pk).goods_id)
+        self.page.goto(self.live_server_url + reverse('global_coeff_admin_motivation'))
+        for i in range(5):
+            field = self.page.locator(f'input[name="director_coeff={good_id}={i}"]')
+            expect(field).to_have_value('')
+            field.fill('0'); field.press('Tab')
+        expect(self.page.locator('#editor-save')).to_be_enabled()
+        with self.page.expect_navigation():
+            self.page.locator('#editor-save').click()
+        self.assertTrue(self.db(lambda: GlobalDirectorCoeff.objects.filter(version=self.first, goods_id=good_id, k0=0, k1=0, k2=0, k3=0, k4=0).exists()))
+        for i in range(5):
+            field = self.page.locator(f'input[name="director_coeff={good_id}={i}"]')
+            expect(field).to_have_value('0%')
+            expect(field).to_have_attribute('data-rate-exact', 'yes')
+
     def test_editor_filters_dirty_state_and_guard_preserve_hidden_edits(self):
         from playwright.sync_api import expect
         def setup_second():

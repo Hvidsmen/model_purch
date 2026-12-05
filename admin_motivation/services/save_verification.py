@@ -22,11 +22,11 @@ class SaveVerification:
         core = SubdivisionCoeff.objects.filter(version=version, subdivision=subdivision) if subdivision else GlobalCoeff.objects.filter(version=version)
         directors = SubdivisionDirectorCoeff.objects.filter(version=version, subdivision=subdivision, employee=employee) if subdivision else GlobalDirectorCoeff.objects.filter(version=version)
         existing_director_goods = set(directors.values_list('goods_id',flat=True))
-        nonzero_director_goods = set()
+        requested_director_goods = set()
         for key in data:
             parts = key.split('=')
-            if len(parts)==3 and parts[0]=='director_coeff' and parts[1].isdigit() and coefficient_number(data[key]) != 0:
-                nonzero_director_goods.add(int(parts[1]))
+            if len(parts)==3 and parts[0]=='director_coeff' and parts[1].isdigit() and str(data[key]).strip() and (coefficient_number(data[key]) != 0 or data.get('director_blank_placeholders') == 'yes'):
+                requested_director_goods.add(int(parts[1]))
         deleted = {int(key.split('=')[1]) for key in data if key.startswith('delete_coeff=')}
         if deleted:
             present = set(core.filter(goods_id__in=deleted).values_list('goods_id', flat=True)) | set(directors.filter(goods_id__in=deleted).values_list('goods_id', flat=True))
@@ -53,11 +53,13 @@ class SaveVerification:
                     raise ValidationError('Некорректная ячейка директора.')
                 if subdivision and (not employee or employee.is_archived or not employee.subdivisions.filter(pk=subdivision.pk).exists()):
                     raise ValidationError('Директор удалён или больше не привязан к подразделению. Изменения не сохранены.')
+                if data.get('director_blank_placeholders') == 'yes' and not str(data[key]).strip():
+                    continue
                 good = int(parts[1])
                 if good not in deleted:
                     value = Decimal(str(coefficient_number(data[key]))).quantize(Decimal('.000001'), rounding=ROUND_HALF_EVEN)
-                    if good not in existing_director_goods and good not in nonzero_director_goods:
-                        continue  # An unchanged zero placeholder is not a request to create a rate.
+                    if good not in existing_director_goods and good not in requested_director_goods:
+                        continue  # Legacy zero placeholders do not request a new exact rate.
                     self.add(directors.filter(goods_id=good), 'k' + parts[2], value, goods_id=good)
             elif key.startswith('select_var_calc=') and not manager:
                 good = int(key.split('=')[1])
