@@ -41,5 +41,5 @@ def tables(ledger):
             return sum((cell['sum'] for cell in cells),ZERO)/weight if weight!=0 and not any(cell['missing'] for cell in cells) else None
         for code,groups in sorted(periods.items()):
             result.append({'kind':section['kind'],'period':dict(PERIODS)[code],
-                'rows':[{'label':key,'rate':average(groups[key])} for key in GROUPS]})
+                'rows':[{'label':'Общая ставка','rate':average([cell for cells in groups.values() for cell in cells]),'overall':True}, *[{'label':key,'rate':average(groups[key])} for key in GROUPS]]})
     return result
