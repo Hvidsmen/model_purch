@@ -118,7 +118,7 @@ def filtered_performance(source,stored):
     return result
 
 
-def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False,minimum_summary=False,include_products=True):
+def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False,minimum_summary=False,include_products=True,include_lifetime_total=False):
     if run.state!='completed':raise ValidationError('Результаты доступны только после успешного завершения всего задания.')
     periods,kinds=selection(run,query);currency=query.get('currency','USD')
     from .closing_coefficient import ReportMultipliers
@@ -127,6 +127,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     original_rules=enabled(run)
     matching=matcher(query);personal_matching=matcher(query,products=False)
     sections=[];rows=[];performance=[];department=[];coefficient_performance=[]
+    lifetime_total=ZERO
     for kind in kinds:
         tag=KINDS[kind]
         search=query.get('search','').strip().casefold()
@@ -166,7 +167,22 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             eligibility=(r for r in records(run,'eligibility_'+tag)
                          if (r.get('Подразделение'),r.get('АвторСделки'),r.get('Год')) in identities)
             selected=attach(selected,eligibility,curator=tag=='cur')
-        filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in periods])
+        if include_lifetime_total:
+            # Reuse the already authorized, product-filtered source. Do not
+            # fetch the snapshot again or build an all-period product tree.
+            all_codes={*map(str,run.quarters),'5'}
+            all_filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in all_codes])
+            from .first_quarter_inputs import normalize
+            from .manager_detail import period_motivation_summary
+            lifetime_summary=period_motivation_summary(normalize(all_filtered),currency)
+            year_indexes=[i for i,c in enumerate(lifetime_summary['columns']) if period_code(c['label'])=='5']
+            for item in lifetime_summary['rows']:
+                lifetime_total+=sum((value for value in item['values'] if value is not None),ZERO)
+                if original_rules and any(item['values'][i] is not None for i in year_indexes):lifetime_total+=item['remainder']
+            filtered=[row for row in all_filtered if period_code(row['КварталМотивации']) in periods]
+        else:
+            filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in periods])
+
         if detailed and not defer_detail:
             data=manager_detail_report(filtered,currency,performance_rows=source,include_products=include_products)
         else:
@@ -229,7 +245,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     minimum_rows=load_minimum(run,query,periods,kinds,cache_result=True,compact=minimum_summary) if include_minimum else []
     from .department_slices import read as read_slices,VERSION as SLICE_VERSION
     slices=read_slices(run,query,periods,kinds,rows) if include_slices else []
-    return {'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('plan_forecast_version')==FORECAST_VERSION,
+    return {'lifetime_total':lifetime_total if include_lifetime_total else None,'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('plan_forecast_version')==FORECAST_VERSION,
         'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
         'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
         'currency':currency,'payout_threshold_year':2026,'payout_threshold_as_of':str(run.as_of),'payout_threshold_timeline':run.configuration.get('payout_threshold_timeline',[]),'payout_threshold':for_date(run.configuration.get('payout_threshold_timeline',[]),run.as_of,run.configuration['payout_threshold'])}

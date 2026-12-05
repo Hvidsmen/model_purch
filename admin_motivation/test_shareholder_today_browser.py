@@ -66,6 +66,8 @@ class TodayBrowserTests(TestCase):
                 page.add_script_tag(content=(static/'shareholder_today.js').read_text())
                 if page.locator('.today-products').get_attribute('open') is not None:
                     page.locator('.today-products>summary').click()
+                expect(page.locator('.today-money-grid>article')).to_have_count(4)
+                expect(page.locator('.today-money-grid')).to_contain_text('За всё время')
                 expect(page.locator('[aria-label="Период премии"] a')).to_have_count(6)
                 expect(page.locator('[data-premium-period="4"]')).to_contain_text('4 квартал (1–4)')
                 expect(page.get_by_role('tab',name='Мои результаты')).to_have_attribute('aria-selected','true')

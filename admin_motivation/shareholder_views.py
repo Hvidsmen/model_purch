@@ -210,7 +210,7 @@ def report(request,pk,kind):
             if kind=='today' and today_section not in ('','products','forecast'):
                 return HttpResponseBadRequest('Неизвестный раздел кабинета.')
             today_full=kind!='today' or bool(today_section) or bool(query.get('export'))
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today' and today_full,include_products=today_full,personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry'),include_slices=kind=='team',minimum_summary=kind in ('team','registry'))
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today' and today_full,include_products=today_full,include_lifetime_total=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry'),include_slices=kind=='team',minimum_summary=kind in ('team','registry'))
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             if kind in ('team','registry'):
