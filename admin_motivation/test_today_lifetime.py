@@ -24,7 +24,7 @@ class LifetimeAssertions:
                 self.assertContains(response,'<span>За период</span>',html=True)
                 self.assertContains(response,'<span>За всё время</span>',html=True)
             response=self.client.get(self.url('today'),query)
-            self.assertEqual(response.context['ledger']['lifetime_total'],response.context['presentation']['total'])
+            self.assertEqual(response.context['ledger']['lifetime_total'],expected)
 
     def test_lifetime_does_not_read_snapshot_twice(self):
         query=QueryDict('author=Иванов&type=Политики&period=1&currency=USD')
