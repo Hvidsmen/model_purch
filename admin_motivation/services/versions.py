@@ -109,7 +109,7 @@ def apply_to_subdivisions(version, subdivisions, groups=None, employee=None, emp
     if 'directors' in selected:
         for sub in subdivisions:
             recipients[sub.pk] = list(employees_by_subdivision.get(sub.pk, [])) if employees_by_subdivision is not None else ([employee] if employee else [])
-            if employees_by_subdivision is not None and not recipients[sub.pk] and not sub.directors.exists():
+            if employees_by_subdivision is not None and not recipients[sub.pk] and not sub.directors.filter(is_archived=False).exists():
                 skipped.append(str(sub))
                 continue
             if not recipients[sub.pk] or any(not item.subdivisions.filter(pk=sub.pk).exists() for item in recipients[sub.pk]):

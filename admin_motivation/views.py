@@ -72,6 +72,7 @@ def gloabal_coeff(request, version_form=None):
         response = HttpResponse(content,content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         response['Content-Disposition'] = f'attachment; filename="motivation-directors-v{selected.pk}.xlsx"'
         return response
+    from django.db.models import Prefetch
     from .services.coefficient_groups import global_matrix
     from .services.curators import global_context
     from .services.edit_history import history_context
@@ -81,7 +82,8 @@ def gloabal_coeff(request, version_form=None):
         'segments': SegmentCoeff.objects.order_by('pk'), 'types_coeffs': TypeCoeff.objects.order_by('pk'),
         'var_calcs': VariationCalculate.objects.order_by('pk'),
         'gp_sales': PlanningGroupSales.objects.all(), 'groups': GroupGoods.objects.all(), 'brands': Brand.objects.all(),
-        'subdivisions': Subdivision.objects.prefetch_related('directors'),
+        'subdivisions': Subdivision.objects.prefetch_related(Prefetch('directors',
+            queryset=DirectorEmployee.objects.filter(is_archived=False), to_attr='copy_directors')),
     })
 
 
@@ -229,7 +231,7 @@ def gloabal_coeff_action(request):
                         recipients = {}
                         for branch in subdivisions:
                             ids = set(request.POST.getlist(f'director_employees_{branch.pk}'))
-                            employees = list(DirectorEmployee.objects.filter(pk__in=ids, is_archived=False))
+                            employees = list(DirectorEmployee.objects.filter(pk__in=ids, is_archived=False, subdivisions=branch))
                             if len(employees) != len(ids):
                                 raise ValidationError('Выбранный сотрудник не найден.')
                             recipients[branch.pk] = employees
