@@ -866,6 +866,8 @@
                             <span class="dropdown-arrow">▼</span>
                         </button>
                         <div class="dropdown-menu" id="subdivisionDropdown" style="width:min(700px,85vw);max-width:85vw">
+                            <input type="hidden" name="copy_goods_selection" value="yes">
+                            <p class="dropdown-header">Копируются только товары, отмеченные в первом столбце таблицы. Остальные ставки сохраняются.</p>
                             {% if not version_editable and portal_can_administer_motivation %}<p class="alert alert-warning">Копирование изменит коэффициенты филиалов в исторической версии. Прежние значения сохранятся в журнале. Повторите расчёт и выгрузку после изменения.</p>{% endif %}<input type="hidden" name="copy_group_selection" value="yes"><div class="dropdown-header">1. Выберите группы коэффициентов:</div>
                             <label class="dropdown-item"><input type="checkbox" name="copy_groups" value="policies" checked> Политики</label>
                             <label class="dropdown-item"><input type="checkbox" name="copy_groups" value="sales" checked> Продажи</label>
@@ -1200,6 +1202,20 @@
         });
     }
 
+    document.getElementById('globalBranchCopyForm')?.addEventListener('submit', function(event) {
+        this.querySelectorAll('[name="copy_goods"]').forEach(input => input.remove());
+        const selected = [...document.querySelectorAll('.bulk-good:checked')];
+        if (!selected.length) {
+            event.preventDefault();
+            alert('Отметьте товары для копирования в первом столбце таблицы.');
+            return;
+        }
+        selected.forEach(box => {
+            const input = document.createElement('input');
+            input.type = 'hidden'; input.name = 'copy_goods'; input.value = box.value;
+            this.append(input);
+        });
+    });
     // ================= ЛОГИКА ВЫПАДАЮЩЕГО СПИСКА ПОДРАЗДЕЛЕНИЙ =================
     const dropdownBtn = document.getElementById('subdivisionDropdownBtn');
     const dropdownMenu = document.getElementById('subdivisionDropdown');
