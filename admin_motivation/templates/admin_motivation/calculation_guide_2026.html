@@ -1,7 +1,9 @@
 {% extends 'admin_motivation/base.html' %}{% load static %}{% block content %}
 <link rel="stylesheet" href="{% static 'admin_motivation/premium_guide.css' %}">
+<link rel="stylesheet" href="{% static 'admin_motivation/shareholders.css' %}">
 <section class="content premium-guide">
 <a class="pg-back" href="{{ reports_url }}">← Отчёты · 2026</a>
+{% include 'admin_motivation/reports_next/_shareholder_navigation.html' %}
 <header class="pg-heading"><span class="pg-eyebrow">Путь премии</span><h1>Как считается премия · кратко</h1><p>От товара в закрытой сделке до выплаты конкретному сотруднику — за шесть шагов.</p></header>
 <ol class="pg-flow" aria-label="Этапы расчёта премии">
 <li class="pg-step"><span class="pg-number">01</span><span class="pg-tag">Исходные данные</span><h2>Закрытая сделка</h2><p>Берём товар, сумму продажи и скидку. Определяем подразделение и сотрудника, которому относится сделка.</p><div class="pg-result">Товар + сумма + сотрудник</div></li>

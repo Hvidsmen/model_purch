@@ -23,6 +23,22 @@ class HowCalculatedTests(TestCase):
         self.assertContains(self.client.get(url),'Общий план подразделения для них не является условием')
         self.assertEqual(self.client.post(url).status_code,405)
 
+    def test_explanation_pages_keep_full_report_navigation_and_selected_identity(self):
+        from urllib.parse import urlsplit,parse_qs
+        query={'subdivision':'A','type':'Политики','author':'One','currency':'USD'}
+        for url,extra,active in [(self.url(),{},'Коэффициенты и сегменты'),(self.url(),{'view':'discounts'},'Коэффициенты и сегменты'),(reverse('motivation_calculation_guide_2026',args=[self.run.pk]),{},'Как считается премия · кратко')]:
+            response=self.client.get(url,{**query,**extra})
+            self.assertEqual(response.status_code,200)
+            self.assertContains(response,'aria-label="Отчёты одного расчёта"')
+            navigation=response.context['navigation']
+            self.assertEqual([item['title'] for item in navigation if item['active']],[active])
+            for label in ('На сегодня','Премии команды','Моя премия','Коэффициенты и сегменты','Как считается премия · кратко'):
+                item=next(item for item in navigation if item['title']==label)
+                params=parse_qs(urlsplit(item['url']).query)
+                self.assertEqual(params['author'],['One'])
+                self.assertEqual(params['subdivision'],['A'])
+                self.assertNotIn('view',params)
+
     def test_discounts_show_only_approved_thresholds_without_forecast(self):
         from datetime import date
         from .models import GlobalCoeffVersion,DiscountSegment
@@ -208,3 +224,13 @@ class HowCalculatedScopeTests(TestCase):
         self.assertNotContains(page,OTHER)
         self.assertEqual(page.context['choices']['author'],[OWN])
         for query in ({'author':OTHER},{'subdivision':'B'},{'type':'Продажи'}):self.assertEqual(self.client.get(url,query).status_code,403)
+
+    def test_short_guide_navigation_respects_employee_report_access(self):
+        from base.access import POLITICIAN
+        self.login_role(POLITICIAN)
+        response=self.client.get(reverse('motivation_calculation_guide_2026',args=[self.run.pk]))
+        self.assertEqual(response.status_code,200)
+        navigation=response.context['navigation']
+        self.assertTrue(any(item['title']=='На сегодня' for item in navigation))
+        self.assertFalse(any(item['title']=='Обзор для генерального директора' for item in navigation))
+        self.assertEqual([item['title'] for item in navigation if item['active']],['Как считается премия · кратко'])

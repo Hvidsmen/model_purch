@@ -9,6 +9,7 @@ from .services.shareholder_access import can_view
 from .services.shareholder_scope import scoped_request,query as scoped_query,current
 from .services.shareholder_reports import KINDS
 from .services import how_calculated
+from .services.shareholder_navigation import navigation
 
 
 @require_GET
@@ -44,6 +45,7 @@ def report(request,pk):
                 'rows':list(DiscountSegment.objects.filter(version=version).exclude(o0__isnull=True,o1__isnull=True,o2__isnull=True,o3__isnull=True,o4__isnull=True).values('type_discount','o0','o1','o2','o3','o4'))})
         target=query.copy();target['view']='coefficients'
         return render(request,'admin_motivation/how_discount_segments.html',{
+            'navigation':navigation(request.user,run,'coefficients',query),
             'periods':periods,'people':[],'mode':mode,'coefficients_url':'?'+target.urlencode(),
             'reports_url':reverse('motivation_reports')+'?year=2026','skip_motivation_workflow':True})
     fields=('subdivision','type','author')
@@ -62,7 +64,7 @@ def report(request,pk):
         target=query.copy();target['view']=tab;links[tab]='?'+target.urlencode()
     target=query.copy();target['view']=mode;target.pop('page',None)
     selected={field:query.getlist(field)[0] if len(query.getlist(field))==1 else '' for field in ('subdivision','author','type')}
-    return render(request,'admin_motivation/how_calculated.html',dict(currencies=currencies,employee_links=employee_links,ready=ready,selected=selected,run=run,people=page.object_list,page=page,page_query=target.urlencode(),mode=mode,query=query,choices=choices,kinds=available_kinds,tab_links=links,
+    return render(request,'admin_motivation/how_calculated.html',dict(navigation=navigation(request.user,run,'coefficients',query),currencies=currencies,employee_links=employee_links,ready=ready,selected=selected,run=run,people=page.object_list,page=page,page_query=target.urlencode(),mode=mode,query=query,choices=choices,kinds=available_kinds,tab_links=links,
         reports_url=reverse('motivation_reports')+'?year=2026',skip_motivation_workflow=True))
 
 
@@ -72,7 +74,7 @@ def guide(request,pk):
     if not can_view(request.user):raise PermissionDenied
     run=get_object_or_404(ShareholderCalculation.objects.only('id'),pk=pk,as_of__year=2026)
     return render(request,'admin_motivation/calculation_guide_2026.html',{
-        'run':run,
+        'run':run,'navigation':navigation(request.user,run,'guide',scoped_query(request.GET)),
         'reports_url':reverse('motivation_reports')+'?year=2026',
         'details_url':reverse('motivation_how_calculated',args=[run.pk]),
         'skip_motivation_workflow':True})
