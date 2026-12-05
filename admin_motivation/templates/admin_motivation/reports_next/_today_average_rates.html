@@ -1,5 +1,5 @@
 {% load report_format %}
 {% if today_average_rates %}<section class="today-section" data-today-average-rates><div class="today-section-heading"><h3>Средние ставки</h3><span class="today-note">С весом по обороту ОЗС</span></div>
 {% for group in today_average_rates %}<p class="today-rate-caption">{{ group.kind }} · {{ group.period }}</p><div class="today-rate-cards">
-{% for card in group.rows %}<article class="today-tile today-rate-card"><span>{{ card.label }}</span><strong>{{ card.rate|report_rate_percent }}</strong></article>{% endfor %}
+{% for card in group.rows %}<article class="today-tile today-rate-card{% if card.overall %} today-primary{% endif %}"><span>{{ card.label }}</span><strong>{{ card.rate|report_rate_percent }}</strong></article>{% endfor %}
 </div>{% endfor %}</section>{% endif %}

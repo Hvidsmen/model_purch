@@ -21,13 +21,19 @@ class WeightedRateTests(SimpleTestCase):
         data=ledger([row('1. RAC',[100,300,0,100,100],[.01,.02,0,0,.03]),
                      row('1. RAC ACC',[300,100,0,100,0],[.03,.04,0,0,.99]),
                      row('2. VRF',[1]*5,[.1]*5),row('3. PROF',[1]*5,[.2]*5),row('9. OTHER',[1]*5,[.3]*5)])
-        result=tables(data)[0]['rows']
+        result=tables(data)[0]['rows'][1:]
         self.assertEqual([r['label'] for r in result],['RAC','VRF','PROF','Остальное'])
         self.assertEqual(result[0]['rate'],D(23)/D(1100))
         self.assertEqual(result[1]['rate'],D('.1'))
 
+    def test_overall_rate_weights_all_groups_by_actual_turnover(self):
+        result=tables(ledger([row('1. RAC',[100]*5,[.01]*5),row('2. VRF',[900]*5,[.03]*5)]))[0]['rows']
+        self.assertEqual(result[0]['label'],'Общая ставка')
+        self.assertEqual(result[0]['rate'],D('.028'))
+        self.assertEqual(len(result),5)
+
     def test_zero_is_saved_rate_but_absent_turnover_has_no_average(self):
-        result=tables(ledger([row('1. RAC',[100]*5,[0]*5)]))[0]['rows']
+        result=tables(ledger([row('1. RAC',[100]*5,[0]*5)]))[0]['rows'][1:]
         self.assertEqual(result[0]['rate'],D(0))
         self.assertIsNone(result[1]['rate'])
 
