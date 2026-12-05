@@ -29,6 +29,8 @@ class TodayBrowserTests(TestCase):
                 feature=page.locator('.sh-page').evaluate('el=>el.outerHTML')
                 page.set_content('<style>body{margin:20px;background:#f5f6fa;font:14px system-ui,sans-serif;color:#243650}*{box-sizing:border-box}a{color:#7560be}'+css+'</style>'+'<div class="content-wrapper">'+feature+'</div>')
                 page.add_script_tag(content=(static/'shareholder_today.js').read_text())
+                expect(page.locator('[aria-label="Период премии"] a')).to_have_count(6)
+                expect(page.locator('[data-premium-period="4"]')).to_contain_text('4 квартал (1–4)')
                 expect(page.get_by_role('tab',name='Мои результаты')).to_have_attribute('aria-selected','true')
                 expect(page.locator('#today-fact')).to_be_visible()
                 expect(page.locator('#today-fact')).not_to_contain_text('Прогноз при 100% плана')

@@ -24,10 +24,11 @@ def enrich(context,ledger,display,query,run):
     # Use the complete branch/type basis, not the general department base
     # or the selected employee's personal share.
     latest_bases={}
+    selected_codes={column['code'] for column in display['period_columns']} if 'period_columns' in display else {'1','2','3','4','5'}
     for section in ledger.get('sections',[]):
         for metric in section.get('data',{}).get('coefficient_performance',[]):
             code=period_code(metric.get('period'))
-            if code not in ('1','2','3','4','5'):continue
+            if code not in selected_codes:continue
             key=(section['kind'],metric['subdivision'],metric.get('year'))
             if key not in latest_bases or code>latest_bases[key][0]:latest_bases[key]=(code,metric)
     department=[]

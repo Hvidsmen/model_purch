@@ -18,7 +18,7 @@ class TodayReportTests(TestCase):
             for currency in ('USD','RUB'):
                 query={'author':'Иванов','type':'Политики','subdivision':'Д-Москва','period':['1','5'],'currency':currency}
                 today=self.client.get(self.url('today'),query)
-                mine=self.client.get(self.url('mine'),{**query,'period':['1','2','3','4','5']})
+                mine=self.client.get(self.url('mine'),query)
                 self.assertEqual(today.status_code,200)
                 self.assertEqual(today.context['presentation']['total'],mine.context['presentation']['total'])
                 self.assertContains(today,'На сегодня')
@@ -42,18 +42,39 @@ class TodayReportTests(TestCase):
         self.assertNotContains(response,'Оба плана ≥ 80%')
         self.assertNotContains(response,'Период кабинета')
         self.assertNotContains(response,'name="period"')
-        self.assertEqual(response.context['query'].getlist('period'),[])
+        self.assertEqual(response.context['query'].getlist('period'),['5'])
         self.assertNotIn('today_period_buttons',response.context)
 
-    def test_old_period_parameters_do_not_limit_current_snapshot(self):
+    def test_period_switches_filter_money_plans_and_preserve_snapshot_and_filters(self):
+        from urllib.parse import urlsplit,parse_qs
         query={'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD'}
-        expected=self.client.get(self.url('today'),query)
-        for periods in (['1'],['5'],['invalid']):
-            response=self.client.get(self.url('today'),{**query,'period':periods})
-            self.assertEqual(response.status_code,200)
-            self.assertEqual(response.context['ledger']['rows'],expected.context['ledger']['rows'])
-            self.assertNotContains(response,'name="period"')
-        self.assertContains(self.client.get(self.url('team'),query),'name="period"')
+        chunk=self.run.chunks.get(dataset='report_pol')
+        first=[r for r in chunk.payload if period_code(r['КварталМотивации'])=='1']
+        for label in ('2 Квартал(1-2 кв)','3 Квартал','4 Квартал(1-4 кв)'):
+            chunk.payload.extend(dict(row,КварталМотивации=label) for row in first)
+        chunk.save()
+        with patch('admin_motivation.conns.connect_database',side_effect=AssertionError('Live SQL forbidden')):
+            for code in ('1','2','3','4','5'):
+                response=self.client.get(self.url('today'),{**query,'period':code})
+                self.assertEqual(response.status_code,200)
+                self.assertEqual({r['code'] for r in response.context['ledger']['rows']},{code})
+                self.assertEqual(response.context['query'].getlist('period'),[code])
+                self.assertEqual(response.context['run'].as_of,self.run.as_of)
+                mine=self.client.get(self.url('mine'),{**query,'period':code})
+                self.assertEqual(response.context['presentation']['total'],mine.context['presentation']['total'])
+                self.assertTrue(all(period_code(g['period'])==code for g in response.context['today_department']))
+                tabs=response.context['today_periods']['tabs']
+                self.assertEqual([t['code'] for t in tabs if t['active']],[code])
+                self.assertEqual(len(tabs),6)
+                for tab in tabs:
+                    params=parse_qs(urlsplit(tab['url']).query)
+                    self.assertEqual(params['author'],['Иванов'])
+                    self.assertEqual(params['currency'],['USD'])
+                    self.assertEqual(params['period'],[tab['code']])
+                self.assertContains(response,'data-premium-period="4"')
+            response=self.client.get(self.url('today'),query)
+            self.assertEqual({c['code'] for c in response.context['presentation']['period_columns']},{'1','2','3','4','5'})
+            self.assertEqual(self.client.get(self.url('today'),{**query,'period':'invalid'}).status_code,400)
 
     def test_type_plan_card_uses_complete_coefficient_basis(self):
         response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD'})

@@ -119,7 +119,6 @@ def report(request,pk,kind):
         from .shareholder_deals_view import report as closed_deals
         return closed_deals(request,run)
     query=request.GET.copy();query['year']='2026'
-    if kind=='today':query.pop('period',None)
     if kind=='deals':query.pop('type',None)
     if request.GET.get('export'):query.pop('page',None)
     if kind=='executive':query.pop('author',None);query.pop('search',None)
@@ -230,6 +229,8 @@ def report(request,pk,kind):
                 if kind=='today':
                     from .services.shareholder_today import enrich as enrich_today
                     enrich_today(context,data,display,query,run)
+                    from .services.premium_period_overview import period_tabs
+                    context['today_periods'] = period_tabs(query, periods)
             if kind=='detail':
                 from .services.manager_detail import combine_reports
                 detail=new_detail_labels(combine_reports(data['sections'],data['currency']))
