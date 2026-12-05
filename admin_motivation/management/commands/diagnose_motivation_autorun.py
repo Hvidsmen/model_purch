@@ -6,7 +6,12 @@ from admin_motivation.models import MainCalculationJob
 from admin_motivation.conns import connect_database
 
 QUERIES = {
-    'server_clock': 'SELECT SYSDATETIMEOFFSET() AS server_time,SYSUTCDATETIME() AS utc_time',
+    'server_clock': 'SELECT CONVERT(varchar(40),SYSDATETIMEOFFSET(),127) AS server_time,SYSUTCDATETIME() AS utc_time',
+    'calculation_locks': """SELECT l.request_session_id,l.request_mode,l.request_status,l.resource_description,
+ s.status AS session_status,s.host_name,s.program_name,s.login_name,s.last_request_start_time,s.last_request_end_time
+ FROM sys.dm_tran_locks l LEFT JOIN sys.dm_exec_sessions s ON s.session_id=l.request_session_id
+ WHERE l.resource_type='APPLICATION' AND l.resource_database_id=DB_ID()
+ AND l.resource_description LIKE N'%PortalMotivationCalculation%'""",
     'agent_service': "SELECT servicename,status_desc,last_startup_time FROM sys.dm_server_services WHERE servicename LIKE N'SQL Server Agent%'",
     'preparation_clock': "SELECT MoscowTime,Enabled FROM motivation.PortalPreparationSchedule WHERE Id=1",
     'jobs_and_clocks': """SELECT j.name,j.enabled AS job_enabled,s.name AS schedule_name,

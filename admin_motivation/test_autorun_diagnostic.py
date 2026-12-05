@@ -27,7 +27,10 @@ class AutorunDiagnosticTests(TestCase):
         connection, cursor = Mock(), Mock()
         cursor.description = [('status',)]
         cursor.fetchall.return_value = []
-        cursor.execute.side_effect = [None, PermissionError('secret connection string')] + [None] * (len(QUERIES)-2)
+        def read(sql):
+            if sql == QUERIES['agent_service']:
+                raise PermissionError('secret connection string')
+        cursor.execute.side_effect = read
         output = io.StringIO()
         with patch('admin_motivation.management.commands.diagnose_motivation_autorun.connect_database', return_value=(connection, cursor)):
             call_command('diagnose_motivation_autorun', stdout=output)
