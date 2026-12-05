@@ -1126,6 +1126,81 @@ class ShareholderSnapshot(models.Model):
         constraints = [models.UniqueConstraint(fields=['calculation','mode','dataset','sequence'], name='share_snapshot_chunk_unique')]
 
 
+class ShareholderReadRow(models.Model):
+    """Indexed immutable report grains; archive chunks remain the audit source."""
+    calculation = models.ForeignKey(ShareholderCalculation, on_delete=models.CASCADE)
+    chunk = models.ForeignKey(ShareholderSnapshot, on_delete=models.CASCADE)
+    position = models.PositiveIntegerField()
+    sequence = models.PositiveIntegerField()
+    mode = models.CharField(max_length=12)
+    dataset = models.CharField(max_length=32)
+    subdivision = models.CharField(max_length=255, null=True)
+    author = models.CharField(max_length=255, null=True)
+    planning = models.CharField(max_length=255, null=True)
+    goods = models.CharField(max_length=255, null=True)
+    brand = models.CharField(max_length=255, null=True)
+    period = models.CharField(max_length=8, blank=True)
+    closed_date = models.DateField(null=True)
+    channel = models.CharField(max_length=255, null=True)
+    partner = models.CharField(max_length=255, null=True)
+    payload = models.JSONField(default=dict)
+
+    class Meta:
+        abstract = True
+
+class ShareholderPremiumRead(ShareholderReadRow):
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_premium_position')]
+        indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_premium_identity'),
+                   models.Index(fields=['calculation','dataset','mode','period'], name='read_premium_period'),
+                   models.Index(fields=['calculation','dataset','planning','goods','brand'], name='read_premium_product')]
+
+
+class ShareholderForecastRead(ShareholderReadRow):
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_forecast_position')]
+        indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_forecast_identity'),
+                   models.Index(fields=['calculation','dataset','mode','period'], name='read_forecast_period'),
+                   models.Index(fields=['calculation','dataset','planning','goods','brand'], name='read_forecast_product')]
+
+
+class ShareholderPartnerRead(ShareholderReadRow):
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_partner_position')]
+        indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_partner_identity'),
+                   models.Index(fields=['calculation','dataset','mode','period'], name='read_partner_period'),
+                   models.Index(fields=['calculation','dataset','planning','goods','brand'], name='read_partner_product'),
+                   models.Index(fields=['calculation','dataset','author','partner'], name='read_partner_name')]
+
+
+class ShareholderDealRead(ShareholderReadRow):
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_deal_position')]
+        indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_deal_identity'),
+                   models.Index(fields=['calculation','dataset','mode','period'], name='read_deal_period'),
+                   models.Index(fields=['calculation','dataset','planning','goods','brand'], name='read_deal_product'),
+                   models.Index(fields=['calculation','dataset','subdivision','closed_date'], name='read_deal_date'),
+                   models.Index(fields=['calculation','dataset','partner'], name='read_deal_partner')]
+
+
+class ShareholderExecutionRead(ShareholderReadRow):
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_execution_position')]
+        indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_execution_identity'),
+                   models.Index(fields=['calculation','dataset','mode','period'], name='read_execution_period'),
+                   models.Index(fields=['calculation','dataset','planning','goods','brand'], name='read_execution_product')]
+
+
+class ShareholderAnnualRead(ShareholderReadRow):
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_annual_position')]
+        indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_annual_identity'),
+                   models.Index(fields=['calculation','dataset','mode','period'], name='read_annual_period'),
+                   models.Index(fields=['calculation','dataset','planning','goods','brand'], name='read_annual_product')]
+
+
+
+
 class CuratorEmployee(models.Model):
     full_name = models.CharField('ФИО куратора', max_length=255, unique=True)
     employee_code = models.CharField('Код куратора', max_length=64, unique=True, default=director_employee_code)

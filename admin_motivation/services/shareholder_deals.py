@@ -22,32 +22,36 @@ def snapshot_sql(kind):
             + sql_predicate('[Подразделение]') + ' AND ' + sql_allowed(kind))
 
 
-def records(run, kind):
+def records(run, kind, *, query=None, start=None, end=None):
     from .shareholder_regions import enabled, REGIONS
     regional = enabled(run)
-    chunks = run.chunks.filter(dataset='deals_' + KINDS[kind])
-    if run.scenario == 'combined' or kind == 'Кураторы':
-        chunks = chunks.filter(mode='combined')
-    for chunk in chunks.only('mode', 'payload').order_by('mode', 'sequence').iterator(chunk_size=16):
-        for stored in chunk.payload:
-            row = dict(stored)
-            closed = date.fromisoformat(str(row['ДатаЗакрытияСделки'])[:10])
-            if closed > run.as_of or closed.year != 2026 or (closed.month-1)//3+1 not in run.quarters:
-                continue
-            mode = 'separate' if run.scenario == 'separate' and closed.month < 10 else 'combined'
-            if kind == 'Кураторы' or regional and row.get('Подразделение') in REGIONS:
-                mode = 'combined'
-            if chunk.mode != mode:
-                continue
-            from .shareholder_scope import permits
-            if not permits(row,'deals_'+KINDS[kind],kind=kind,run=run):continue
-            row['ДатаЗакрытияСделки'] = closed
-            if row.get('ДатаОтгрузки'):
-                row['ДатаОтгрузки'] = date.fromisoformat(str(row['ДатаОтгрузки'])[:10])
-            for key, _, type_ in COLUMNS:
-                if type_ in ('money', 'percent', 'raw_percent') and row.get(key) is not None:
-                    row[key] = Decimal(str(row[key]))
-            yield row
+    from .report_read_models import ready,records as indexed
+    def source():
+        if ready(run):yield from indexed(run,'deals_'+KINDS[kind],query,start=start,end=end)
+        else:
+            chunks=run.chunks.filter(dataset='deals_'+KINDS[kind])
+            if run.scenario=='combined' or kind=='Кураторы':chunks=chunks.filter(mode='combined')
+            for chunk in chunks.only('mode','payload').order_by('mode','sequence').iterator(chunk_size=16):
+                for row in chunk.payload:yield chunk.mode,row
+    for source_mode,stored in source():
+        row = dict(stored)
+        closed = date.fromisoformat(str(row['ДатаЗакрытияСделки'])[:10])
+        if closed > run.as_of or closed.year != 2026 or (closed.month-1)//3+1 not in run.quarters:
+            continue
+        mode = 'separate' if run.scenario == 'separate' and closed.month < 10 else 'combined'
+        if kind == 'Кураторы' or regional and row.get('Подразделение') in REGIONS:
+            mode = 'combined'
+        if source_mode != mode:
+            continue
+        from .shareholder_scope import permits
+        if not permits(row,'deals_'+KINDS[kind],kind=kind,run=run):continue
+        row['ДатаЗакрытияСделки'] = closed
+        if row.get('ДатаОтгрузки'):
+            row['ДатаОтгрузки'] = date.fromisoformat(str(row['ДатаОтгрузки'])[:10])
+        for key, _, type_ in COLUMNS:
+            if type_ in ('money', 'percent', 'raw_percent') and row.get(key) is not None:
+                row[key] = Decimal(str(row[key]))
+        yield row
 
 
 def build(run, query, *, load=True):
@@ -63,20 +67,45 @@ def build(run, query, *, load=True):
     allowed_kinds=current.get().kinds if current.get() else list(KINDS)
     options['type'].update(allowed_kinds)
     matched = []
-    for source_kind in ([kind] if kind else allowed_kinds):
-        for row in records(run, source_kind):
-            if not values['StartDate'] <= row['ДатаЗакрытияСделки'] <= values['EndDate']:
-                continue
-            failed = {key for key, column in FILTER_COLUMNS.items()
-                      if key != 'type' and selected[key] and row.get(column) not in selected[key]}
-            # Primary selectors are independent of previous product/author choices.
-            options['subdivision'].add(row.get('Подразделение'))
-            if kind and query.get('subdivision'):
-                for key, column in FILTER_COLUMNS.items():
-                    if key not in ('type', 'subdivision') and not (failed - {key}):
-                        options[key].add(row.get(column))
-                if not failed and load:
-                    matched.append(row)
+    from .report_read_models import ready,queryset as indexed_query
+    if ready(run):
+        from .shareholder_regions import enabled,REGIONS
+        from django.db.models import Q
+        source_kinds=[kind] if kind else allowed_kinds
+        def sql_rows(source_kind,target):
+            rows=indexed_query(run,'deals_'+KINDS[source_kind],target,start=values['StartDate'],end=values['EndDate'])
+            if run.scenario=='separate' and source_kind!='Кураторы':
+                normal=Q(mode='separate',closed_date__month__lt=10)|Q(mode='combined',closed_date__month__gte=10)
+                if enabled(run):normal=(normal & ~Q(subdivision__in=REGIONS))|Q(mode='combined',subdivision__in=REGIONS)
+                rows=rows.filter(normal)
+            return rows
+        for source_kind in source_kinds:
+            for field in FILTER_COLUMNS:
+                if field=='type':continue
+                target=query.copy()
+                for key in list(FILTER_COLUMNS):
+                    if field in ('type','subdivision') or key==field:target.pop(key,None)
+                if field not in ('type','subdivision') and not (kind and query.get('subdivision')):continue
+                options[field].update(sql_rows(source_kind,target).values_list(field,flat=True).distinct())
+            if load and kind and query.get('subdivision'):
+                for row in records(run,source_kind,query=query,start=values['StartDate'],end=values['EndDate']):
+                    if all(not selected[key] or row.get(column) in selected[key] for key,column in FILTER_COLUMNS.items() if key!='type'):
+                        matched.append(row)
+    else:
+        for source_kind in ([kind] if kind else allowed_kinds):
+            for row in records(run, source_kind):
+                if not values['StartDate'] <= row['ДатаЗакрытияСделки'] <= values['EndDate']:
+                    continue
+                failed = {key for key, column in FILTER_COLUMNS.items()
+                          if key != 'type' and selected[key] and row.get(column) not in selected[key]}
+                # Primary selectors are independent of previous product/author choices.
+                options['subdivision'].add(row.get('Подразделение'))
+                if kind and query.get('subdivision'):
+                    for key, column in FILTER_COLUMNS.items():
+                        if key not in ('type', 'subdivision') and not (failed - {key}):
+                            options[key].add(row.get(column))
+                    if not failed and load:
+                        matched.append(row)
     filters = []
     for name, _, label, _, multiple in FILTERS['deals']:
         choices = options[name] | set(selected[name])

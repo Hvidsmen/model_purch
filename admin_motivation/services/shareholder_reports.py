@@ -15,25 +15,29 @@ OPTION_FIELDS=dict(subdivision='Подразделение',author='АвторС
 OPTIONS_KEY='report_filter_options_v2'
 
 
-def records(run,dataset):
+def records(run,dataset,*,query=None,author=True,products=True,periods=None):
     from .shareholder_regions import enabled as regional_enabled,REGIONS
-    regional=regional_enabled(run)
-    from .shareholder_scope import current,TAGS
+    from .shareholder_scope import current,TAGS,permits
+    from .report_read_models import ready,model_for,records as indexed
     scope=current.get();kind=TAGS.get(dataset.rsplit('_',1)[-1])
     if scope is not None and kind is not None and kind not in scope.kinds:return
-    chunks=run.chunks.filter(dataset=dataset)
-    if run.scenario=='combined' or dataset in ('mapping','deals') or dataset.endswith('_cur'):
-        chunks=chunks.filter(mode='combined')
-    for chunk in chunks.only('mode','payload').order_by('mode','sequence').iterator(chunk_size=16):
-        for row in chunk.payload:
-            code=period_code(str(row.get('КварталМотивации','')))
-            if dataset.startswith('annual_'):code=str(row.get('Квартал',''))
-            mode='separate' if run.scenario=='separate' and code in '123' and code else 'combined'
-            if dataset in ('mapping','deals','policy_plan_shares','policy_rates','policy_defaults') or dataset.endswith('_cur'):mode='combined'
-            if regional and row.get('Подразделение') in REGIONS:mode='combined'
-            if chunk.mode==mode:
-                from .shareholder_scope import permits
-                if permits(row,dataset,run=run):yield row
+    def source():
+        if ready(run) and model_for(dataset):
+            yield from indexed(run,dataset,query,author=author,products=products,periods=periods)
+        else:
+            chunks=run.chunks.filter(dataset=dataset)
+            if run.scenario=='combined' or dataset in ('mapping','deals') or dataset.endswith('_cur'):
+                chunks=chunks.filter(mode='combined')
+            for chunk in chunks.only('mode','payload').order_by('mode','sequence').iterator(chunk_size=16):
+                for row in chunk.payload:yield chunk.mode,row
+    regional=regional_enabled(run)
+    for chunk_mode,row in source():
+        code=period_code(str(row.get('КварталМотивации','')))
+        if dataset.startswith('annual_'):code=str(row.get('Квартал',''))
+        mode='separate' if run.scenario=='separate' and code in '123' and code else 'combined'
+        if dataset in ('mapping','deals','policy_plan_shares','policy_rates','policy_defaults') or dataset.endswith('_cur'):mode='combined'
+        if regional and row.get('Подразделение') in REGIONS:mode='combined'
+        if chunk_mode==mode and permits(row,dataset,run=run):yield row
 
 
 def options(run):
@@ -136,15 +140,20 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         from .shareholder_scope import execution_basis,current
         scope=current.get()
         branches=set(query.getlist('subdivision'))
-        if scope is not None:
-            # Decode each snapshot once. Only aggregated execution uses the full
-            # branch basis; reapply author rights before building any premiums.
+        from .report_read_models import ready as indexed_ready
+        indexed_run=indexed_ready(run)
+        if indexed_run:
+            raw=list(records(run,'report_'+tag,query=query,products=False))
+            basis=None
             with execution_basis():
-                basis=[row for row in records(run,'report_'+tag)
+                basis_inputs=list(records(run,'basis_'+tag,query=query,author=False,products=False))
+        elif scope is not None:
+            with execution_basis():
+                basis=[row for row in records(run,'report_'+tag,query=query,author=False,products=False)
                        if not branches or row.get('Подразделение') in branches]
             raw=[row for row in basis if scope.permits(row,'report_'+tag,run=run)]
         else:
-            raw=[row for row in records(run,'report_'+tag)
+            raw=[row for row in records(run,'report_'+tag,query=query,author=False,products=False)
                  if not branches or row.get('Подразделение') in branches]
             basis=raw
         # Summary screens never consume detailed execution rows.
@@ -153,7 +162,8 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         source=None
         if detailed or defer_detail:
             contexts={(r.get('Подразделение'),r.get('Год')) for r in selected}
-            performance_source=[row for row in raw if period_code(row['КварталМотивации']) in periods
+            performance_raw=records(run,'execution_'+tag,query=query,author=False,products=False) if indexed_run else raw
+            performance_source=[row for row in performance_raw if period_code(row['КварталМотивации']) in periods
                                 and (not personal or (row.get('Подразделение'),row.get('Год')) in contexts)]
             # Execution reads only plan/fact columns; CEO premium multipliers do
             # not affect these inputs. Keep all authors in the visible branches.
@@ -161,10 +171,10 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         from .coefficient_totals import performance as coefficient_totals
         selected_performance=coefficient_totals(selected,kind,periods,original_rules=original_rules)
         coefficient_performance.extend(selected_performance)
-        same_basis=len(selected)==len(basis)  # selected is a subset of the permitted branch basis.
+        same_basis=not indexed_run and len(selected)==len(basis)  # selected is a subset of the permitted branch basis.
         if original_rules:
             identities={(r.get('Подразделение'),r.get('АвторСделки'),r.get('Год')) for r in selected}
-            eligibility=(r for r in records(run,'eligibility_'+tag)
+            eligibility=(r for r in records(run,'eligibility_'+tag,query=query,products=False)
                          if (r.get('Подразделение'),r.get('АвторСделки'),r.get('Год')) in identities)
             selected=attach(selected,eligibility,curator=tag=='cur')
         if include_lifetime_total:
@@ -197,16 +207,20 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             if personal_source and all(row.get('Подразделение') in REGIONS for row in personal_source):
                 from .shareholder_personal_targets import targets
                 data['personal_plan_targets']=targets(personal_source,periods)
-        perf=filtered_performance(filtered,records(run,'perf_'+tag))
+        perf=filtered_performance(filtered,records(run,'perf_'+tag,query=query,author=False,products=False))
         contexts={(r['Подразделение'],str(r['Год']),r['КварталМотивации']) for r in filtered}
-        dept=[row for row in records(run,'dept_'+tag) if (row['Подразделение'],str(row['Год']),row['КварталМотивации']) in contexts]
-        data['coefficient_performance']=([dict(row) for row in selected_performance] if same_basis
-                                         else coefficient_totals(basis,kind,periods,original_rules=original_rules))
+        dept=[row for row in records(run,'dept_'+tag,query=query,author=False,products=False) if (row['Подразделение'],str(row['Год']),row['КварталМотивации']) in contexts]
+        if indexed_run:
+            from .report_basis import performance as basis_performance
+            data['coefficient_performance']=basis_performance(basis_inputs,kind,periods,original_rules=original_rules)
+        else:
+            data['coefficient_performance']=([dict(row) for row in selected_performance] if same_basis
+                                             else coefficient_totals(basis,kind,periods,original_rules=original_rules))
         data['motivation_performance']=perf;data['department_performance']=dept
         performance.extend(presentation_rows(perf,kind));department.extend(presentation_rows(dept,DEPARTMENT))
         sections.append({'kind':kind,'data':data})
         annual=defaultdict(lambda:ZERO)
-        annual_source=multipliers.apply([row for row in records(run,'annual_'+tag) if matching(row)])
+        annual_source=multipliers.apply([row for row in records(run,'annual_'+tag,query=query) if matching(row)])
         if include_minimum:data['_annual_rows']=annual_source
         for row in annual_source:
             annual[(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',str(row['Квартал']))]+=Decimal(str(row.get('AnnualRUB' if currency=='RUB' else 'AnnualUSD') or 0))
