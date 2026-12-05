@@ -13,6 +13,53 @@ from .director_forms import GlobalDirectorAddForm
 
 
 class DirectorCoefficientTests(TestCase):
+    def test_selected_product_copy_preserves_other_rates_in_draft_and_history(self):
+        from django.db import models
+        from django.contrib.auth import get_user_model
+        from .models import GlobalCoeff, SubdivisionCoeff, TypeCoeff, SegmentCoeff, VariationCalculate
+        from .services.versions import apply_to_subdivisions
+        kind = TypeCoeff.objects.create(type_coeff_name='Политики')
+        segment = SegmentCoeff.objects.create(segment_name='K0')
+        variation = VariationCalculate.objects.create(variation_name='Подразделение')
+        other = Goods.objects.create(goods_key='Other', planning_group_sales='9. OTHER', group='Other', brand='Other')
+        GlobalDirectorCoeff.objects.create(version=self.version, goods=other, k0='.03')
+        for good in (self.goods, other):
+            GlobalCoeff.objects.create(version=self.version, goods=good, type_coeff=kind, segment=segment,
+                motivation_coeff=.02, manager_coeff=1, variation_calculate=variation)
+            SubdivisionCoeff.objects.create(version=self.version, subdivision=self.sub, goods=good, type_coeff=kind,
+                segment=segment, motivation_coeff=.9, manager_coeff=1, variation_calculate=variation)
+            SubdivisionDirectorCoeff.objects.create(version=self.version, subdivision=self.sub, employee=self.first, goods=good, k0='.9')
+        user = get_user_model().objects.get(pk=self.client.session['_auth_user_id'])
+        for historical in (False, True):
+            if historical:
+                models.QuerySet(model=GlobalCoeffVersion).filter(pk=self.version.pk).update(status='approved')
+                self.version.refresh_from_db()
+            apply_to_subdivisions(self.version, [self.sub], groups=['policies', 'directors'],
+                employee=self.first, user=user, goods_ids=[other.pk])
+            self.assertEqual(SubdivisionCoeff.objects.get(goods=self.goods).motivation_coeff, .9)
+            self.assertEqual(SubdivisionDirectorCoeff.objects.get(goods=self.goods).k0, Decimal('.9'))
+            self.assertEqual(SubdivisionCoeff.objects.get(goods=other).motivation_coeff, .02)
+            self.assertEqual(SubdivisionDirectorCoeff.objects.get(goods=other).k0, Decimal('.03'))
+
+    def test_empty_or_missing_product_selection_never_deletes_target(self):
+        from .services.versions import apply_to_subdivisions
+        target = SubdivisionDirectorCoeff.objects.create(version=self.version, goods=self.goods,
+            subdivision=self.sub, employee=self.first, k0='.9')
+        for selection in ([], [999999]):
+            with self.assertRaises(ValidationError):
+                apply_to_subdivisions(self.version, [self.sub], groups=['directors'], employee=self.first, goods_ids=selection)
+            target.refresh_from_db()
+            self.assertEqual(target.k0, Decimal('.9'))
+
+    def test_web_copy_passes_only_selected_products(self):
+        from unittest.mock import patch
+        with patch('admin_motivation.views.apply_to_subdivisions') as copy:
+            response = self.client.post(reverse('gb_act'), {'version': self.version.pk, 'action_button': 'apply_sub',
+                'copy_groups': ['policies'], 'selected_subdivisions': [self.sub.pk],
+                'copy_goods_selection': 'yes', 'copy_goods': [self.goods.pk]})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(copy.call_args.kwargs['goods_ids'], [str(self.goods.pk)])
+
     def test_branch_selects_first_director_by_default_and_keeps_explicit_choice(self):
         url = reverse('coeff_subdivisions_admin_motivation', args=[self.sub.pk])
         response = self.client.get(url)

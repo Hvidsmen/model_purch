@@ -13,20 +13,20 @@ def lock_editable(version_id):
     return latest
 
 
-def copy_rows(source, target_model, version, **scope):
+def copy_rows(source, target_model, version, goods_ids=None, **scope):
     rows = list(source)
     if not rows:
         raise ValidationError('В источнике нет коэффициентов директоров. Текущие настройки сохранены.')
     from .coefficient_matrix_scope import replacing_globals
     with replacing_globals():
-        target_model.objects.filter(version=version, **scope).delete()
+        target_model.objects.filter(version=version, **scope, **({"goods_id__in": goods_ids} if goods_ids is not None else {})).delete()
         target_model.objects.bulk_create([target_model(version=version, goods_id=row.goods_id, variation_calculate_id=row.variation_calculate_id,
             **scope, **{key: getattr(row, key) for key in KEYS}) for row in rows])
     return len(rows)
 
 
 @transaction.atomic
-def copy_directors(version_id, source_id=None, subdivision=None, employee=None, from_global=False):
+def copy_directors(version_id, source_id=None, subdivision=None, employee=None, from_global=False, goods_ids=None):
     version = lock_editable(version_id)
     model = SubdivisionDirectorCoeff if subdivision else GlobalDirectorCoeff
     scope = {'subdivision': subdivision, 'employee': employee} if subdivision else {}
@@ -40,7 +40,9 @@ def copy_directors(version_id, source_id=None, subdivision=None, employee=None, 
         if source_id == version_id or not GlobalCoeffVersion.objects.filter(pk=source_id).exists():
             raise ValidationError('Выберите другую версию-источник.')
         rows = model.objects.filter(version_id=source_id, **scope)
-    return copy_rows(rows, model, version, **scope)
+    if goods_ids is not None:
+        rows = rows.filter(goods_id__in=goods_ids)
+    return copy_rows(rows, model, version, goods_ids=goods_ids, **scope)
 
 
 @transaction.atomic

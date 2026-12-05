@@ -72,7 +72,7 @@ def create_version(effective_from, title='', source_version=None, allow_overwrit
 
 
 @transaction.atomic
-def apply_to_subdivisions(version, subdivisions, groups=None, employee=None, employees_by_subdivision=None, user=None):
+def apply_to_subdivisions(version, subdivisions, groups=None, employee=None, employees_by_subdivision=None, user=None, goods_ids=None):
     from base.access import can_access
     if version.status in ('finance_review', 'director_review'):
         raise ValidationError('Набор на проверке закрыт для изменений.')
@@ -84,6 +84,25 @@ def apply_to_subdivisions(version, subdivisions, groups=None, employee=None, emp
     selected = selected_groups(groups)
     names = {'policies': 'политики', 'sales': 'продажи'}
     type_ids = [kind.pk for kind in TypeCoeff.objects.all() if kind.type_coeff_name.strip().casefold() in {names[group] for group in selected if group in names}]
+    product_filter = {}
+    if goods_ids is not None:
+        try:
+            goods_ids = set(int(pk) for pk in goods_ids)
+        except (ValueError, TypeError):
+            raise ValidationError('Некорректный выбор товаров.')
+        if not goods_ids:
+            raise ValidationError('Отметьте товары для копирования в первом столбце таблицы.')
+        product_filter = {'goods_id__in': goods_ids}
+        # Validate all sources before replacing any target coefficients.
+        for kind_id in type_ids:
+            available = set(version.coefficients.filter(type_coeff_id=kind_id, **product_filter).values_list('goods_id', flat=True))
+            if available != goods_ids:
+                raise ValidationError('Для выбранных товаров нет ставок одной из выбранных групп. Копирование отменено.')
+        if 'directors' in selected:
+            from ..models import GlobalDirectorCoeff
+            available = set(GlobalDirectorCoeff.objects.filter(version=version, **product_filter).values_list('goods_id', flat=True))
+            if available != goods_ids:
+                raise ValidationError('Для выбранных товаров нет глобальных ставок директоров. Копирование отменено.')
     subdivisions = list(subdivisions)
     recipients = {}
     skipped = []
@@ -99,24 +118,24 @@ def apply_to_subdivisions(version, subdivisions, groups=None, employee=None, emp
             raise ValidationError('В выбранных подразделениях нет директоров для копирования. Добавьте их в справочник или выберите другие подразделения.')
     if historical:
         from .historical_global_copy import copy_to_branches
-        copy_to_branches(version, subdivisions, type_ids, recipients, user)
+        copy_to_branches(version, subdivisions, type_ids, recipients, user, goods_ids=goods_ids)
         return skipped
     for sub in subdivisions:
         if type_ids:
             for kind in KindManagerCoeff.objects.all():
                 SubdivisionManagerCoeff.objects.get_or_create(version=version, subdivision=sub, kind=kind, defaults={'coeff': 1})
             # Replace only selected groups. Other groups and employees retain their values.
-            SubdivisionCoeff.objects.filter(version=version, subdivision=sub, type_coeff_id__in=type_ids).delete()
+            SubdivisionCoeff.objects.filter(version=version, subdivision=sub, type_coeff_id__in=type_ids, **product_filter).delete()
             SubdivisionCoeff.objects.bulk_create([
                 SubdivisionCoeff(version=version, subdivision=sub, goods_id=c.goods_id, type_coeff_id=c.type_coeff_id, segment_id=c.segment_id,
                                  motivation_coeff=c.motivation_coeff, manager_coeff=c.manager_coeff,
                                  variation_calculate_id=c.variation_calculate_id)
-                for c in version.coefficients.filter(type_coeff_id__in=type_ids)
+                for c in version.coefficients.filter(type_coeff_id__in=type_ids, **product_filter)
             ])
         if 'directors' in selected:
             from .directors import copy_directors
             for recipient in recipients[sub.pk]:
-                copy_directors(version.pk, subdivision=sub, employee=recipient, from_global=True)
+                copy_directors(version.pk, subdivision=sub, employee=recipient, from_global=True, goods_ids=goods_ids)
     return skipped
 
 

@@ -237,7 +237,8 @@ def gloabal_coeff_action(request):
                         if not request.POST.get('director_employee'):
                             raise ValidationError('Выберите сотрудника-директора.')
                         employee = get_object_or_404(DirectorEmployee, pk=request.POST.get('director_employee'), is_archived=False)
-                skipped = apply_to_subdivisions(version, subdivisions, groups=groups, employee=employee, employees_by_subdivision=recipients, user=request.user)
+                skipped = apply_to_subdivisions(version, subdivisions, groups=groups, employee=employee, employees_by_subdivision=recipients, user=request.user,
+                    goods_ids=request.POST.getlist("copy_goods") if request.POST.get("copy_goods_selection") == "yes" else None)
                 if skipped:
                     messages.warning(request, 'Коэффициенты директоров пропущены в филиалах без сотрудников: ' + ', '.join(skipped) + '. Политики и продажи скопированы, если были выбраны.')
             elif action == 'save_coeff':

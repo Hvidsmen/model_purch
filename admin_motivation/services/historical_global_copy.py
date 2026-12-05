@@ -5,10 +5,11 @@ from ..models import (GlobalCoeff, SubdivisionCoeff, GlobalDirectorCoeff,
     SubdivisionDirectorCoeff, CoefficientGroupCopyLog, GlobalCoeffVersion, touch_version)
 
 
-def copy_to_branches(version, branches, type_ids, recipients, user):
+def copy_to_branches(version, branches, type_ids, recipients, user, goods_ids=None):
     GlobalCoeffVersion.objects.select_for_update().get(pk=version.pk)
-    source = list(GlobalCoeff.objects.filter(version=version, type_coeff_id__in=type_ids))
-    directors = list(GlobalDirectorCoeff.objects.filter(version=version))
+    product_filter = {'goods_id__in': goods_ids} if goods_ids is not None else {}
+    source = list(GlobalCoeff.objects.filter(version=version, type_coeff_id__in=type_ids, **product_filter))
+    directors = list(GlobalDirectorCoeff.objects.filter(version=version, **product_filter))
     if type_ids and not source:
         raise ValidationError('В глобальной группе нет сохранённых коэффициентов.')
     if any(recipients.values()) and not directors:
@@ -21,7 +22,7 @@ def copy_to_branches(version, branches, type_ids, recipients, user):
         for employee in recipients.get(branch.pk, []):
             jobs.append((SubdivisionDirectorCoeff, {'subdivision': branch, 'employee': employee}, {'subdivision': branch, 'employee': employee}, directors))
         for model, filters, scope, rows in jobs:
-            target = model.objects.filter(version=version, **filters)
+            target = model.objects.filter(version=version, **filters, **product_filter)
             before = list(target.values())
             # Bypass draft guards only within this authorized, audited operation.
             models.QuerySet.delete(target)
