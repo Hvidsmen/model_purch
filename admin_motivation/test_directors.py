@@ -60,6 +60,21 @@ class DirectorCoefficientTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(copy.call_args.kwargs['goods_ids'], [str(self.goods.pk)])
 
+    def test_branch_copy_picker_excludes_archived_and_skips_archived_only_branch(self):
+        from .services.versions import apply_to_subdivisions
+        archived = DirectorEmployee.objects.create(full_name='Архивный директор', is_archived=True)
+        archived.subdivisions.add(self.sub, self.other_sub)
+        response = self.client.get(reverse('global_coeff_admin_motivation'), {'version': self.version.pk})
+        branches = {branch.pk: branch for branch in response.context['subdivisions']}
+        self.assertNotIn(archived, branches[self.sub.pk].copy_directors)
+        self.assertEqual(branches[self.other_sub.pk].copy_directors, [])
+        self.assertNotContains(response, f'name="director_employees_{self.sub.pk}" value="{archived.pk}"')
+        skipped = apply_to_subdivisions(self.version, [self.sub, self.other_sub], groups=['directors'],
+            employees_by_subdivision={self.sub.pk: [self.first], self.other_sub.pk: []}, goods_ids=[self.goods.pk])
+        self.assertEqual(skipped, [str(self.other_sub)])
+        self.assertTrue(SubdivisionDirectorCoeff.objects.filter(employee=self.first).exists())
+        self.assertFalse(SubdivisionDirectorCoeff.objects.filter(employee=archived).exists())
+
     def test_branch_selects_first_director_by_default_and_keeps_explicit_choice(self):
         url = reverse('coeff_subdivisions_admin_motivation', args=[self.sub.pk])
         response = self.client.get(url)
