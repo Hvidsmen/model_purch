@@ -7,7 +7,7 @@ import sqlite3
 
 
 class BackupRetentionTests(TestCase):
-    def test_keeps_latest_three_only_for_requested_database(self):
+    def test_keeps_latest_one_only_for_requested_database(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             backups = root / 'backups'; backups.mkdir()
@@ -18,8 +18,8 @@ class BackupRetentionTests(TestCase):
             untouched = ['db.sqlite3', 'manual-copy.sqlite3', 'db-old.sqlite3', 'other-20261001T120000000000Z-1234abcd.sqlite3', 'db.sqlite3-wal']
             for name in untouched: (backups / name).touch()
             removed = prune_backups(root / 'db.sqlite3', backups)
-            self.assertEqual(set(removed), set(files[:2]))
-            self.assertTrue(all(path.exists() for path in files[2:]))
+            self.assertEqual(set(removed), set(files[:4]))
+            self.assertTrue(all(path.exists() for path in files[4:]))
             self.assertTrue(all((backups / name).exists() for name in untouched))
 
     def test_current_verified_backup_is_always_protected(self):
@@ -45,7 +45,7 @@ class BackupRetentionTests(TestCase):
             with sqlite3.connect(database) as db: db.execute('CREATE TABLE example (id int)')
             with patch('model_purch.services.backups.prune_backups', return_value=[]) as prune:
                 path = backup_sqlite(database, root / 'backups')
-                prune.assert_called_once_with(database.resolve(), (root / 'backups').resolve(), keep=3, protected=[path])
+                prune.assert_called_once_with(database.resolve(), (root / 'backups').resolve(), keep=1, protected=[path])
             with patch('model_purch.services.backups.sqlite3.connect', side_effect=RuntimeError('Failed')), patch('model_purch.services.backups.prune_backups') as prune:
                 with self.assertRaises(RuntimeError): backup_sqlite(database, root / 'backups')
                 prune.assert_not_called()
