@@ -38,7 +38,7 @@ def formulas(version, data, subdivision=None, employee=None):
             if good in deleted:continue
             row=existing.get(good)
             if row and row.variation_calculate_id==value or not row and value is None:continue
-            if not row and not any(coefficient_number(data[key]) != 0 for key in data if key.startswith(f'director_coeff={good}=')):
+            if not row and not any(str(data[key]).strip() and (coefficient_number(data[key]) != 0 or data.get('director_blank_placeholders') == 'yes') for key in data if key.startswith(f'director_coeff={good}=')):
                 raise ValidationError('У товара нет директорских ставок. Задайте ставки или создайте их через проверку покрытия.')
             changed[good]=value
         directors=changed

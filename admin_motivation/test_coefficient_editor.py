@@ -66,6 +66,34 @@ class CoefficientEditorTests(TestCase):
         self.assertFalse(GlobalDirectorCoeff.objects.exists())
         self.assertEqual(CoefficientEditLog.objects.get().changed_count,1)
 
+    def test_explicit_zero_director_rates_save_and_copy_to_branch(self):
+        from decimal import Decimal
+        from .models import DirectorEmployee, SubdivisionDirectorCoeff
+        from .services.versions import apply_to_subdivisions
+        payload = self.payload()
+        payload['director_blank_placeholders'] = 'yes'
+        payload.update({f'director_coeff={self.good.pk}={i}': '0%' for i in range(5)})
+        response = self.client.post(reverse('gb_act'), payload)
+        self.assertEqual(response.status_code, 302)
+        row = GlobalDirectorCoeff.objects.get(version=self.first, goods=self.good)
+        self.assertEqual([getattr(row, f'k{i}') for i in range(5)], [Decimal(0)] * 5)
+        employee = DirectorEmployee.objects.create(full_name='Zero director')
+        employee.subdivisions.add(self.sub)
+        self.first.refresh_from_db()
+        apply_to_subdivisions(self.first, [self.sub], groups=['directors'], employee=employee, goods_ids=[self.good.pk])
+        copied = SubdivisionDirectorCoeff.objects.get(version=self.first, goods=self.good, employee=employee)
+        self.assertEqual([getattr(copied, f'k{i}') for i in range(5)], [Decimal(0)] * 5)
+
+    def test_blank_director_placeholders_remain_absent(self):
+        payload = self.payload()
+        payload['director_blank_placeholders'] = 'yes'
+        payload.update({f'director_coeff={self.good.pk}={i}': '' for i in range(5)})
+        self.client.post(reverse('gb_act'), payload)
+        self.assertFalse(GlobalDirectorCoeff.objects.exists())
+        matrix = coefficient_matrix(self.first)
+        good = next(iter(next(iter(next(iter(matrix.values())).values()))))
+        self.assertEqual(good.director_cells[0]['value'], '')
+
     def test_history_csv_and_modeler_action_obey_existing_roles(self):
         self.good.planning_group_sales='=EXTERNAL()';self.good.save()
         self.client.post(reverse('gb_act'),self.payload())

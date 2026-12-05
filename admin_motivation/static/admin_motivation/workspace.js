@@ -170,7 +170,7 @@
                 badge.textContent=dirty ? 'Изменено'+(missing?' · новая ставка':'') : missing ? 'Нет точной' : input.dataset.rateSource;
                 badge.hidden=!document.getElementById('subCoeffForm')&&!dirty&&!missing;
                 badge.classList.toggle('coefficient-source-missing',missing&&!dirty);
-                badge.title=missing ? 'Точная запись отсутствует. Ноль в редакторе не подтверждает наличие коэффициента. Создайте недостающие записи через проверку покрытия.' : 'Сохранённая точная ставка выбранной версии. Изменения вступят в действие после утверждения, выгрузки и расчёта.';
+                badge.title=missing ? 'Точная запись отсутствует. Введите ставку, включая 0%, и сохраните изменения.' : 'Сохранённая точная ставка выбранной версии. Изменения вступят в действие после утверждения, выгрузки и расчёта.';
             });
             document.querySelectorAll('[data-workflow-dirty]').forEach(node => { node.hidden = !count; node.textContent = `Не сохранено: ${count}`; });
             document.getElementById('editor-dirty-count').textContent = `Изменено: ${count}`;
