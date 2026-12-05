@@ -1,0 +1,2 @@
+{% load report_format %}
+<span><small>ОЗС, USD</small><b>{{ node.shipments|report_cash }}</b></span><span><small>Начислено до распределения</small><b>{{ node.earned|report_cash }} {{ ledger.currency }}</b></span><span><small>В годовую премию</small><b>{{ node.annual|report_cash }} {{ ledger.currency }}</b></span>

@@ -1,0 +1,12 @@
+{% load report_format %}
+<section class="partner-premiums" data-partner-premiums><h3>Из каких партнёров сложилась премия</h3>
+{% if not partner_premiums.available %}<p>{{ partner_premiums.reason }}</p>{% else %}
+<form method="get" class="partner-premium-search">{% for key,value in partner_premiums.hidden %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}<label>Партнёр <input type="search" name="partner_search" value="{{ partner_premiums.search }}" placeholder="Найти партнёра"></label><button class="btn btn-outline-primary">Найти</button></form>
+<div class="partner-premium-summary"><strong>Итого по выборке</strong>{% include 'admin_motivation/reports_next/_partner_premium_values.html' with node=partner_premiums.totals %}</div>
+{% if partner_premiums.unknown %}<p class="today-note">Для некоторых строк нет однозначной базы привязки начисления к партнёру; показан прочерк.</p>{% endif %}
+{% for partner in partner_premiums.rows %}<details class="partner-premium-node"><summary class="partner-premium-summary"><span class="partner-premium-label"><strong>{{ partner.label }}</strong><small>{{ partner.description }}</small></span>{% include 'admin_motivation/reports_next/_partner_premium_values.html' with node=partner %}</summary>
+<div class="partner-premium-children">{% for family in partner.children %}<details class="partner-premium-node"><summary class="partner-premium-summary"><strong>{{ family.label }}</strong>{% include 'admin_motivation/reports_next/_partner_premium_values.html' with node=family %}</summary><div class="partner-premium-children">
+{% for product in family.children %}<div class="partner-premium-summary partner-premium-leaf"><span><strong>{{ product.label }}</strong><small>{{ product.description }}</small></span>{% include 'admin_motivation/reports_next/_partner_premium_values.html' with node=product %}</div>{% endfor %}
+</div></details>{% endfor %}</div></details>{% empty %}<p>По выбранным условиям начислений по партнёрам нет.</p>{% endfor %}
+<div class="nr-pagination"><span>Партнёров: {{ partner_premiums.count }} · страница {{ partner_premiums.rows.number }} из {{ partner_premiums.rows.paginator.num_pages }}</span><span>{% if partner_premiums.links.previous %}<a href="{{ partner_premiums.links.previous }}">← Назад</a>{% endif %} {% if partner_premiums.links.next %}<a href="{{ partner_premiums.links.next }}">Далее →</a>{% endif %}</span></div>
+{% endif %}</section>

@@ -61,6 +61,35 @@ class PlanForecastTests(SimpleTestCase):
         self.assertNotIn('GETDATE',HISTORY_SQL)
 
 
+def materialize_fixture(case):
+    """Test-only oracle for the monetary fields produced by the SQL worker."""
+    from .services.sql_plan_forecast import VERSION as SQL_VERSION
+    from .services.plan_premium_forecast import minimum_estimate
+    case.run.metadata['forecast_materialized_version']=SQL_VERSION
+    case.run.save(update_fields=['metadata'])
+    history=[row for chunk in case.run.chunks.filter(dataset='forecast_history') for row in chunk.payload]
+    qs=D(case.run.configuration['quarter_share'])/100;ys=D(case.run.configuration['year_share'])/100
+    fx=D(str(case.run.configuration['forecast_usd_rub'])) if case.run.configuration.get('forecast_usd_rub') else None
+    for chunk in case.run.chunks.filter(dataset__startswith='forecast_plan_'):
+        source=history if chunk.mode=='separate' else [{**r,'Подразделение':'Д-Москва' if r.get('Подразделение')=='ТЕРМОТРЕЙД' else r.get('Подразделение')} for r in history]
+        index=History(source);result=[]
+        for raw in chunk.payload:
+            row=dict(raw)
+            for currency,rate in [('USD',D(1)),('RUB',fx)]:
+                estimate_row=estimate(row,index,qs,ys,rate)
+                minimum=minimum_estimate(row,qs,ys,rate)
+                for prefix,values in [('Forecast',estimate_row),('Minimum',minimum)]:
+                    for part in ('quarter','annual'):
+                        value=values[part];row[prefix+part.title()+currency]=str(value) if value is not None else None
+            values=estimate(row,index,qs,ys)
+            row['forecast_scope']=values['forecast_scope']
+            for i,part in enumerate(values['forecast_parts']):
+                for field,key in [('ForecastWeight','weight'),('ForecastPlan','plan'),('ForecastPremium','premium_usd')]:
+                    value=part[key];row[field+str(i)+('' if field=='ForecastWeight' else 'USD')]=str(value) if value is not None else None
+            result.append(row)
+        chunk.payload=result;chunk.save()
+
+
 class PlanForecastSnapshotTests(TestCase):
     def setUp(self):
         from .test_shareholder_original_rules import OriginalSnapshotTests
@@ -71,6 +100,7 @@ class PlanForecastSnapshotTests(TestCase):
         self.run.save(update_fields=['metadata','configuration'])
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_history',sequence=0,payload=[sale(segment=0,usd=25),sale(segment=2,usd=75)])
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=[plan(),plan(Квартал=2,Марка='Other',СуммаПланUSD='2000')])
+        materialize_fixture(self)
 
     def test_minimum_uses_frozen_product_rates_without_sales_history(self):
         from unittest.mock import patch
@@ -91,7 +121,7 @@ class PlanForecastSnapshotTests(TestCase):
         full=load(self.run,query,['1','5'],['Политики'])
         with patch.object(service,'estimate',wraps=service.estimate) as calculate:
             compact=load(self.run,query,['1','5'],['Политики'],audit=False)
-        self.assertEqual(calculate.call_count,2)  # Two native rows, not three period projections.
+        self.assertEqual(calculate.call_count,0)  # Ready SQL values are read without estimation.
         self.assertTrue(all(not r['forecast_parts'] for r in compact))
         self.assertTrue(all(len(r['forecast_parts'])==5 for r in full))
         self.assertEqual([{k:v for k,v in r.items() if k!='forecast_parts'} for r in compact],
@@ -113,6 +143,7 @@ class PlanForecastSnapshotTests(TestCase):
         from .models import ShareholderSnapshot
         self.run.scenario='separate'
         ShareholderSnapshot.objects.create(calculation=self.run,mode='separate',dataset='forecast_plan_pol',sequence=0,payload=[plan(СуммаПланUSD='4000')])
+        materialize_fixture(self)
         rows=load(self.run,QueryDict(),['1','5'],['Политики'])
         self.assertEqual(sum(r['quarter'] for r in rows),D(80))
         self.assertEqual(sum(r['annual'] for r in rows if r['code']=='5'),D(15))
@@ -123,6 +154,7 @@ class PlanForecastSnapshotTests(TestCase):
         from .services.minimum_plan_premium import enrich as minimum
         from .models import ShareholderSnapshot
         ShareholderSnapshot.objects.filter(calculation=self.run,dataset='forecast_plan_pol').update(payload=[plan(Подразделение='Д-Москва',АвторСделки='Иванов',ГруппаПлановПродаж='1. RAC',ГруппаТоваров='Бытовые кондиционеры',Марка='A')])
+        materialize_fixture(self)
         query=QueryDict('type=Политики&subdivision=Д-Москва&author=Иванов&period=1')
         data=shareholder_reports.data_for(self.run,query,detailed=False,include_forecast=False,include_minimum=True)
         display=present('registry',data,data,['1']);minimum(display,data)
@@ -138,6 +170,7 @@ class PlanForecastSnapshotTests(TestCase):
         from .models import ShareholderSnapshot
         from openpyxl import load_workbook
         ShareholderSnapshot.objects.filter(calculation=self.run,dataset='forecast_plan_pol').update(payload=[plan(Подразделение='Д-Москва',АвторСделки='Иванов',ГруппаПлановПродаж='1. RAC',ГруппаТоваров='Бытовые кондиционеры',Марка='A')])
+        materialize_fixture(self)
         query=QueryDict('type=Политики&subdivision=Д-Москва&period=1')
         data=shareholder_reports.data_for(self.run,query,detailed=False)
         display=present('team',data,data,['1'])
@@ -154,12 +187,15 @@ class PlanForecastSnapshotTests(TestCase):
     def test_combined_moscow_history_includes_thermotrade(self):
         from .models import ShareholderSnapshot
         ShareholderSnapshot.objects.filter(calculation=self.run,dataset='forecast_history').update(payload=[sale(branch='Д-Москва',segment=0),sale(branch='ТЕРМОТРЕЙД',segment=4)])
+        materialize_fixture(self)
         ShareholderSnapshot.objects.filter(calculation=self.run,dataset='forecast_plan_pol').update(payload=[plan(Подразделение='Д-Москва')])
+        materialize_fixture(self)
         combined=load(self.run,QueryDict(),['1'],['Политики'])
         self.assertEqual(combined[0]['quarter'],D(24))
 
     def test_missing_planned_fx_does_not_substitute_current_fact_rate(self):
         self.run.configuration.pop('forecast_usd_rub')
+        materialize_fixture(self)
         rows=load(self.run,QueryDict('currency=RUB'),['1'],['Политики'])
         self.assertIsNone(rows[0]['quarter'])
 

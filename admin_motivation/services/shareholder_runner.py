@@ -151,9 +151,12 @@ def execute(run,connector=None):
                   'quarter_rule':('Q1 always paid; Q2 eligibility Q1+Q2; Q3 Q3; Q4 and year Q1–Q4; annual contributions Q1–Q4; year-end catch-up' if enabled(run) else 'I–III separate if selected; IV and annual Moscow+TT combined')}
         if regions.enabled(run):
             metadata.update(regional_rule=regions.RULE,regional_gate_version=regions.gate_version(run),branches=list(regions.BRANCHES),regional_plan_basis='positive named original-author turnover through cutoff; per subdivision' if config.get('author_allocation')=='original-v1' else 'all 2026 through cutoff, after reassignment; per subdivision',regional_rate_source='approved portal versions frozen at creation')
-        from .plan_premium_forecast import HISTORY_SQL,VERSION as FORECAST_VERSION,plan_sql
+        from .plan_premium_forecast import VERSION as FORECAST_VERSION
         progress(run,'Сохранение статистики ступеней скидки за 2025 год для прогноза')
-        save_query(run,cursor,'combined','forecast_history',HISTORY_SQL)
+        from .sql_plan_forecast import prepare_history,projection,VERSION as SQL_FORECAST_VERSION
+        cursor.execute(prepare_history())
+        save_query(run,cursor,'combined','forecast_history','SELECT * FROM #share_forecast_history')
+        metadata['forecast_materialized_version']=SQL_FORECAST_VERSION
         metadata['plan_forecast_version']=FORECAST_VERSION
         for mode,definition in definitions.items():
             batch=private_sql(definition,mode,run.pk,original_rules=enabled(run),regional_policy=regions.enabled(run),regional_gates=regions.gate_version(run),original_authors=config.get('author_allocation')=='original-v1',planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules',[])))
@@ -187,9 +190,11 @@ def execute(run,connector=None):
                 source="SELECT * FROM #share_report WHERE LTRIM(RTRIM([ТипКоэф]))=N'"+kind+"'"
                 # Sequence keys are per dataset, so each kind has its own named dataset.
                 tag={'Политики':'pol','Продажи':'sales','Директора':'dir'}[kind]
-                save_query(run,cursor,mode,'forecast_plan_'+tag,plan_sql(batch,kind))
+                save_query(run,cursor,mode,'forecast_plan_'+tag,projection(batch,kind,mode,config.get('forecast_usd_rub')))
                 from .shareholder_deals import snapshot_sql
                 save_query(run,cursor,mode,'deals_'+tag,snapshot_sql(kind))
+                from .partner_premium_sql import snapshot_sql as partner_sql
+                save_query(run,cursor,mode,'partners_'+tag,partner_sql(kind,mode,enabled(run)))
                 eligibility_count=0
                 if enabled(run):
                     eligibility_count=save_query(run,cursor,mode,'eligibility_'+tag,"SELECT * FROM #share_eligibility WHERE LTRIM(RTRIM([ТипКоэф]))=N'"+kind+"'")
@@ -229,6 +234,8 @@ def execute(run,connector=None):
         curator_count=shareholder_snapshots(run,cursor,definitions['combined'],save_query)
         metadata['counts']['combined']['report']+=curator_count
         metadata['curator_rows']=curator_count
+        from .partner_premium_sql import VERSION as PARTNER_VERSION
+        metadata['partner_premium_version']=PARTNER_VERSION
         from .department_slices import VERSION as SLICE_VERSION
         metadata['department_slices_version']=SLICE_VERSION
         if not any(item['report'] for item in metadata['counts'].values()):raise ValidationError('Расчёт не вернул строк. Пустой результат не подставлен.')

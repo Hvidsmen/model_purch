@@ -44,7 +44,7 @@ def enrich(display,ledger):
     display['forecast_100']=summary(items)
     display['forecast_100_note']=NOTE
     if not ledger.get('plan_forecast_available'):
-        display['forecast_100_note']+=' В этом снимке нет данных для нового прогноза. Создайте новый акционерный расчёт.'
+        display['forecast_100_note']+=' В этом снимке нет готового прогноза SQL. Выполните новый расчёт премии.'
     elif ledger.get('currency')=='RUB' and not ledger.get('forecast_usd_rub'):
         display['forecast_100_note']+=' Плановый курс USD/RUB не задан; прогноз в RUB недоступен.'
     sources=sorted({r['forecast_scope'] for r in ledger.get('plan_forecast_rows',[])})

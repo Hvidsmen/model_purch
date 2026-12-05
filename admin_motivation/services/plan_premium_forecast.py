@@ -1,4 +1,4 @@
-"""Frozen plan-only estimates using positive 2025 sales to distribute K0–K4."""
+"""Read SQL-materialized plan forecasts; retain a reference model for parity tests."""
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 import re
@@ -123,7 +123,9 @@ def _load(run,query,periods,kinds,*,audit=True,minimum_only=False):
     from .shareholder_reports import matcher,KINDS
     from .shareholder_regions import enabled,REGIONS
     if run.metadata.get('plan_forecast_version')!=VERSION:return []
-    history_rows=None;histories={}
+    from .sql_plan_forecast import VERSION as SQL_VERSION
+    materialized=run.metadata.get('forecast_materialized_version')==SQL_VERSION
+    if not minimum_only and not materialized:return []
     quarter_share=number(run.configuration['quarter_share'])/100
     year_share=number(run.configuration['year_share'])/100
     fx=Decimal(1) if query.get('currency','USD')=='USD' else number(run.configuration.get('forecast_usd_rub'))
@@ -141,15 +143,17 @@ def _load(run,query,periods,kinds,*,audit=True,minimum_only=False):
                     mode='separate' if run.scenario=='separate' and code in ('1','2','3') else 'combined'
                     if enabled(run) and row.get('Подразделение') in REGIONS:mode='combined'
                     if chunk.mode!=mode:continue
+                    if item is None and materialized:
+                        prefix='Minimum' if minimum_only else 'Forecast'
+                        currency=query.get('currency','USD')
+                        item={**row,'quarter':number(row.get(prefix+'Quarter'+currency)),
+                              'annual':number(row.get(prefix+'Annual'+currency)),'forecast_parts':[]}
+                        if audit and not minimum_only:
+                            item['forecast_parts']=[{'step':f'K{i}','weight':number(row.get(f'ForecastWeight{i}')),
+                                'plan':number(row.get(f'ForecastPlan{i}USD')),'rate':number(row.get(f'K{i}')),
+                                'premium_usd':number(row.get(f'ForecastPremium{i}USD'))} for i in range(5)]
                     if item is None and minimum_only:
                         item=minimum_estimate(row,quarter_share,year_share,fx)
-                    if item is None:
-                        if history_rows is None:
-                            history_rows=[r for chunk in run.chunks.filter(dataset='forecast_history',mode='combined').only('payload').order_by('sequence') for r in chunk.payload]
-                        if mode not in histories:
-                            histories[mode]=History(history_rows if mode=='separate' else
-                                ({**r,'Подразделение':'Д-Москва' if r.get('Подразделение')=='ТЕРМОТРЕЙД' else r.get('Подразделение')} for r in history_rows))
-                        item=estimate(row,histories[mode],quarter_share,year_share,fx,audit=audit)
                     result.append({**item,'kind':kind,'code':code,'quarter':ZERO if code=='5' else item['quarter']})
     return result
 
@@ -174,7 +178,7 @@ def _cached_load(run,query,periods,kinds,*,audit=True,cache_result=False,minimum
     from .shareholder_scope import current
     scope=current.get()
     inputs={key:run.configuration.get(key) for key in ('quarter_share','year_share','forecast_usd_rub','regional_rule')}
-    identity=[str(run.pk),run.completed_at.isoformat(),run.scenario,inputs,run.metadata.get('plan_forecast_version'),
+    identity=[str(run.pk),run.completed_at.isoformat(),run.scenario,inputs,run.metadata.get('plan_forecast_version'),run.metadata.get('forecast_materialized_version'),
               sorted((key,query.getlist(key)) for key in ('subdivision','author','planning','goods','brand','search','currency')),
               list(periods),list(kinds),audit,minimum_only,compact,scope.cache_identity() if scope else 'unrestricted']
     key='report-plan-v2:'+hashlib.sha256(json.dumps(identity,sort_keys=True,default=str).encode()).hexdigest()
