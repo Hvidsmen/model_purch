@@ -119,6 +119,25 @@ class MainJobTests(TestCase):
         with self.assertRaises(RuntimeError):service.prepared_token(lambda *args:(conn,cur))
         conn.close.assert_called_once()
 
+    def test_prepared_probe_releases_session_lock_before_pooled_close(self):
+        conn, cur = Mock(), Mock()
+        events = []
+        cur.execute.side_effect = lambda sql: events.append('release' if 'sp_releaseapplock' in sql else 'query')
+        conn.close.side_effect = lambda: events.append('close')
+        for token in ('ready-set', None):
+            events.clear()
+            cur.fetchone.side_effect = [(0,), (token,) if token else None]
+            self.assertEqual(service.prepared_token(lambda *args: (conn, cur)), token)
+            self.assertEqual(events[-2:], ['release', 'close'])
+        events.clear()
+        cur.fetchone.side_effect = [(0,)]
+        def fail_read(sql):
+            if 'PortalPreparedSalesActive' in sql:raise RuntimeError('read failed')
+            events.append('release' if 'sp_releaseapplock' in sql else 'query')
+        cur.execute.side_effect = fail_read
+        with self.assertRaises(RuntimeError):service.prepared_token(lambda *args: (conn, cur))
+        self.assertEqual(events[-2:], ['release', 'close'])
+
     def test_post_settings_and_run_use_main_endpoint_not_moscow(self):
         url=reverse('motivation_main_calculations')
         with patch('admin_motivation.services.calculation_jobs.sync_job'):

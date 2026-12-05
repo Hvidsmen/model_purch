@@ -115,11 +115,13 @@ def execute(run,connector=None):
     from .manager_detail import grouped_sql
     from .motivation_performance import grouped_sql as performance_sql,department_sql
     connection=None
+    locked=False
     try:
         progress(run,'Подключение и проверка общего подготовленного факта')
         connection,cursor=(connector or connect_database)('vm-dwh','DataWH');connection.autocommit=True;connection.timeout=1800
         cursor.execute("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'PortalMotivationCalculation',@LockMode=N'Shared',@LockOwner=N'Session',@LockTimeout=0;SELECT @r;")
         if cursor.fetchone()[0]<0:raise ValidationError('Сейчас идёт подготовка факта или общий расчёт. Повторите отдельное задание позже.')
+        locked=True
         cursor.execute("SELECT r.RunId,r.CompletedAt,r.RowCount_ FROM motivation.PortalPreparedSalesActive a JOIN motivation.PortalPreparedSalesRun r ON r.RunId=a.RunId WHERE a.Id=1 AND r.State_=N'completed'")
         ready=cursor.fetchone()
         if not ready:raise ValidationError('Нет опубликованного подготовленного факта.')
@@ -236,7 +238,11 @@ def execute(run,connector=None):
             metadata[OPTIONS_KEY]['author_subdivisions']={author:sorted(getattr(run,'_author_subdivisions',{}).get(author,())) for author in metadata[OPTIONS_KEY]['author']}
         ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(state='completed',stage='Готово · все отчёты используют один снимок',metadata=serial(metadata),completed_at=timezone.now())
     finally:
-        if connection is not None:connection.close()
+        if connection is not None:
+            try:
+                if locked:
+                    cursor.execute("EXEC sys.sp_releaseapplock @Resource=N'PortalMotivationCalculation',@LockOwner=N'Session';")
+            finally:connection.close()
 
 
 def run_calculation(pk,connector=None):

@@ -245,6 +245,7 @@ class WorkerSnapshotTests(TestCase):
         self.assertEqual(self.run.metadata['plan_forecast_version'],'plan-2025-segments-v1')
         self.assertEqual(self.run.metadata['prepared_run'],str(prepared));connection.close.assert_called_once()
         self.assertIn("@LockMode=N'Shared'",cursor.execute.call_args_list[0].args[0])
+        self.assertIn("sp_releaseapplock", cursor.execute.call_args_list[-1].args[0])
 
     def test_executor_closes_connection_on_late_partial_snapshot_failure(self):
         from uuid import uuid4
@@ -255,6 +256,7 @@ class WorkerSnapshotTests(TestCase):
         with patch.object(runner,'prepare_mapping',return_value=[]),patch.object(runner,'private_sql',return_value='SELECT * INTO #plan_2024 FROM plans'),patch.object(runner,'save_query',side_effect=[1,1,RuntimeError('disk')]):
             with self.assertRaises(RuntimeError):runner.execute(self.run,lambda *args:(connection,cursor))
         self.run.refresh_from_db();self.assertEqual(self.run.state,'running');connection.close.assert_called_once()
+        self.assertIn("sp_releaseapplock", cursor.execute.call_args_list[-1].args[0])
 
 class FilteredPerformanceTests(SimpleTestCase):
     def test_personal_product_bases_follow_filters_but_global_base_is_preserved(self):

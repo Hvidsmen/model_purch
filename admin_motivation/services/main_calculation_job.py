@@ -11,15 +11,21 @@ from . import shareholder_runner as runner
 def prepared_token(connector=None):
     from ..conns import connect_database
     connection,cursor=(connector or connect_database)('vm-dwh','DataWH')
+    locked=False
     try:
         connection.timeout=15
         # Do not consume a trigger while preparation or a dependent Agent job runs.
         cursor.execute("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'PortalMotivationCalculation',@LockMode=N'Shared',@LockOwner=N'Session',@LockTimeout=0; SELECT @r;")
         if cursor.fetchone()[0]<0:return None
+        locked=True
         cursor.execute("SELECT r.RunId FROM motivation.PortalPreparedSalesActive a JOIN motivation.PortalPreparedSalesRun r ON r.RunId=a.RunId WHERE a.Id=1 AND r.State_=N'completed' AND NOT EXISTS (SELECT 1 FROM msdb.dbo.sysjobactivity x JOIN msdb.dbo.sysjobs j ON j.job_id=x.job_id WHERE j.name IN (N'PortalMotivation_PrepareSales_Daily',N'PortalMotivation_PrepareSales') AND x.session_id=(SELECT MAX(session_id) FROM msdb.dbo.syssessions) AND x.start_execution_date IS NOT NULL AND x.stop_execution_date IS NULL)")
         row=cursor.fetchone()
         return str(row[0]) if row else None
-    finally:connection.close()
+    finally:
+        try:
+            if locked:
+                cursor.execute("EXEC sys.sp_releaseapplock @Resource=N'PortalMotivationCalculation',@LockOwner=N'Session';")
+        finally:connection.close()
 
 
 def validate(job):
