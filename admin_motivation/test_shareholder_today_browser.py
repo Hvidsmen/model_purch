@@ -66,6 +66,9 @@ class TodayBrowserTests(TestCase):
                 page.add_script_tag(content=(static/'shareholder_today.js').read_text())
                 if page.locator('.today-products').get_attribute('open') is not None:
                     page.locator('.today-products>summary').click()
+                expect(page.locator('[data-today-period-details] .nr-card-grid')).to_be_hidden()
+                page.locator('[data-today-period-details]>summary').click()
+                expect(page.locator('[data-today-period-details] .nr-card-grid')).to_be_visible()
                 expect(page.locator('[data-today-average-rates] table')).to_have_count(2)
                 expect(page.locator('[data-today-average-rates]')).to_contain_text('RAC')
                 expect(page.locator('.today-money-grid>article')).to_have_count(4)
