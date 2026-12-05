@@ -69,7 +69,7 @@ class TodayBrowserTests(TestCase):
                 expect(page.locator('[data-today-period-details] .nr-card-grid')).to_be_hidden()
                 page.locator('[data-today-period-details]>summary').click()
                 expect(page.locator('[data-today-period-details] .nr-card-grid')).to_be_visible()
-                expect(page.locator('[data-today-average-rates] table')).to_have_count(2)
+                expect(page.locator('[data-today-average-rates] .today-rate-card')).to_have_count(8)
                 expect(page.locator('[data-today-average-rates]')).to_contain_text('RAC')
                 expect(page.locator('.today-money-grid>article')).to_have_count(4)
                 expect(page.locator('.today-money-grid')).to_contain_text('За всё время')

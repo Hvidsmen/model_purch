@@ -6,6 +6,6 @@
 
 .today-money-grid.today-money-grid-four{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:1100px){.today-money-grid.today-money-grid-four{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:540px){.today-money-grid.today-money-grid-four{grid-template-columns:1fr}}
 
-.today-rate-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;margin:12px 0 20px}.today-rate-table th,.today-rate-table td{padding:10px 6px;border-bottom:1px solid #e8e3f2;text-align:right;overflow-wrap:anywhere}.today-rate-table th:first-child,.today-rate-table td:first-child{text-align:left}.today-rate-table thead{background:#f6f3fc}.today-rate-table caption{caption-side:top;text-align:left;color:var(--today-ink);font-weight:600;padding:8px 0}.today-rate-table td{font-variant-numeric:tabular-nums}@media(max-width:540px){.today-rate-table{font-size:11px}.today-rate-table th,.today-rate-table td{padding:8px 2px}}
+.today-rate-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.today-rate-caption{font-size:13px;font-weight:600;margin:18px 0 10px}.today-rate-card>span{font-weight:600}.today-rate-card>strong{margin-bottom:0}@media(max-width:850px){.today-rate-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.today-rate-cards{grid-template-columns:1fr}}
 
 .today-period-details>summary{cursor:pointer;font-size:18px;font-weight:600}.today-period-details[open]>summary{margin-bottom:20px}
