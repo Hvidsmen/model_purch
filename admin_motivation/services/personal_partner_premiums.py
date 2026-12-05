@@ -33,7 +33,7 @@ def build(run,query):
     multipliers=ReportMultipliers(physical=True,mode=run.metadata.get('manager_correction_mode','legacy'))
     matching=reports.matcher(query);rows=[]
     for kind in kinds:
-        source=[dict(r,ТипКоэф=kind) for r in reports.records(run,'partners_'+reports.KINDS[kind])
+        source=[dict(r,ТипКоэф=kind) for r in reports.records(run,'partners_'+reports.KINDS[kind],query=query,periods=periods)
                 if str(r.get('Code')) in periods and matching(r) and query.get('search','').strip().casefold() in str(r.get('АвторСделки') or '').casefold()]
         for raw in multipliers.apply(source):
             partner=raw.get('Партнер') or 'Без партнёра'

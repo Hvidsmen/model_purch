@@ -81,7 +81,9 @@ def save_query(run,cursor,mode,dataset,sql,args=(),kind=None):
                         run._author_subdivisions.setdefault(str(value['АвторСделки']),set()).add(str(value['Подразделение']))
                     for key,field in OPTION_FIELDS.items():
                         if value.get(field):choices[key].add(str(value[field]))
-        ShareholderSnapshot.objects.create(calculation=run,mode=mode,dataset=dataset,sequence=sequence,payload=payload)
+        chunk=ShareholderSnapshot.objects.create(calculation=run,mode=mode,dataset=dataset,sequence=sequence,payload=payload)
+        from .report_read_models import write
+        write(chunk)
         sequence+=1;count+=len(payload)
     return count
 
@@ -195,6 +197,10 @@ def execute(run,connector=None):
                 save_query(run,cursor,mode,'deals_'+tag,snapshot_sql(kind))
                 from .partner_premium_sql import snapshot_sql as partner_sql
                 save_query(run,cursor,mode,'partners_'+tag,partner_sql(kind,mode,enabled(run)))
+                from .report_basis import queries as basis_queries
+                basis_sql,execution_sql=basis_queries(kind)
+                save_query(run,cursor,mode,'basis_'+tag,basis_sql)
+                save_query(run,cursor,mode,'execution_'+tag,execution_sql)
                 eligibility_count=0
                 if enabled(run):
                     eligibility_count=save_query(run,cursor,mode,'eligibility_'+tag,"SELECT * FROM #share_eligibility WHERE LTRIM(RTRIM([ТипКоэф]))=N'"+kind+"'")
@@ -236,6 +242,8 @@ def execute(run,connector=None):
         metadata['curator_rows']=curator_count
         from .partner_premium_sql import VERSION as PARTNER_VERSION
         metadata['partner_premium_version']=PARTNER_VERSION
+        from .report_read_models import VERSION as READ_VERSION
+        metadata['report_read_models_version']=READ_VERSION
         from .department_slices import VERSION as SLICE_VERSION
         metadata['department_slices_version']=SLICE_VERSION
         if not any(item['report'] for item in metadata['counts'].values()):raise ValidationError('Расчёт не вернул строк. Пустой результат не подставлен.')

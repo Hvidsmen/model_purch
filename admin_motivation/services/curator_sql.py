@@ -191,6 +191,10 @@ def shareholder_snapshots(run,cursor,definition,save_query):
         save_query(run,cursor,'combined','deals_cur',snapshot_sql('Кураторы'))
         from .partner_premium_sql import snapshot_sql as partner_sql
         save_query(run,cursor,'combined','partners_cur',partner_sql('Кураторы','combined',enabled(run)))
+        from .report_basis import queries as basis_queries
+        basis_sql,execution_sql=basis_queries('Кураторы')
+        save_query(run,cursor,'combined','basis_cur',basis_sql)
+        save_query(run,cursor,'combined','execution_cur',execution_sql)
         perf=performance_sql(source,coefficient_type='Директора').replace('DataWH.motivation.PlanFactAll2026','#share_plan_fact')
         dept=department_sql(source).replace('DataWH.motivation.PlanFactAll2026','#share_plan_fact')
         if enabled(run):

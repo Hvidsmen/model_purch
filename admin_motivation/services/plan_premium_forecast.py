@@ -131,30 +131,36 @@ def _load(run,query,periods,kinds,*,audit=True,minimum_only=False):
     fx=Decimal(1) if query.get('currency','USD')=='USD' else number(run.configuration.get('forecast_usd_rub'))
     search=query.get('search','').strip().casefold();result=[]
     matching=matcher(query)
+    from .report_read_models import ready,records as indexed
+    def source(kind):
+        dataset='forecast_plan_'+KINDS[kind]
+        if ready(run):yield from indexed(run,dataset,query)
+        else:
+            for chunk in run.chunks.filter(dataset=dataset).only('mode','payload').order_by('mode','sequence'):
+                for row in chunk.payload:yield chunk.mode,row
     for kind in kinds:
-        for chunk in run.chunks.filter(dataset='forecast_plan_'+KINDS[kind]).only('mode','payload').order_by('mode','sequence'):
-            for row in chunk.payload:
-                from .shareholder_scope import permits
-                if not permits(row,kind=kind,run=run):continue
-                if not matching(row) or search and search not in str(row.get('АвторСделки') or '').casefold():continue
-                item=None
-                for code in periods:
-                    if code!='5' and str(row['Квартал'])!=code:continue
-                    mode='separate' if run.scenario=='separate' and code in ('1','2','3') else 'combined'
-                    if enabled(run) and row.get('Подразделение') in REGIONS:mode='combined'
-                    if chunk.mode!=mode:continue
-                    if item is None and materialized:
-                        prefix='Minimum' if minimum_only else 'Forecast'
-                        currency=query.get('currency','USD')
-                        item={**row,'quarter':number(row.get(prefix+'Quarter'+currency)),
-                              'annual':number(row.get(prefix+'Annual'+currency)),'forecast_parts':[]}
-                        if audit and not minimum_only:
-                            item['forecast_parts']=[{'step':f'K{i}','weight':number(row.get(f'ForecastWeight{i}')),
-                                'plan':number(row.get(f'ForecastPlan{i}USD')),'rate':number(row.get(f'K{i}')),
-                                'premium_usd':number(row.get(f'ForecastPremium{i}USD'))} for i in range(5)]
-                    if item is None and minimum_only:
-                        item=minimum_estimate(row,quarter_share,year_share,fx)
-                    result.append({**item,'kind':kind,'code':code,'quarter':ZERO if code=='5' else item['quarter']})
+        for source_mode,row in source(kind):
+            from .shareholder_scope import permits
+            if not permits(row,kind=kind,run=run):continue
+            if not matching(row) or search and search not in str(row.get('АвторСделки') or '').casefold():continue
+            item=None
+            for code in periods:
+                if code!='5' and str(row['Квартал'])!=code:continue
+                mode='separate' if run.scenario=='separate' and code in ('1','2','3') else 'combined'
+                if enabled(run) and row.get('Подразделение') in REGIONS:mode='combined'
+                if source_mode!=mode:continue
+                if item is None and materialized:
+                    prefix='Minimum' if minimum_only else 'Forecast'
+                    currency=query.get('currency','USD')
+                    item={**row,'quarter':number(row.get(prefix+'Quarter'+currency)),
+                          'annual':number(row.get(prefix+'Annual'+currency)),'forecast_parts':[]}
+                    if audit and not minimum_only:
+                        item['forecast_parts']=[{'step':f'K{i}','weight':number(row.get(f'ForecastWeight{i}')),
+                            'plan':number(row.get(f'ForecastPlan{i}USD')),'rate':number(row.get(f'K{i}')),
+                            'premium_usd':number(row.get(f'ForecastPremium{i}USD'))} for i in range(5)]
+                if item is None and minimum_only:
+                    item=minimum_estimate(row,quarter_share,year_share,fx)
+                result.append({**item,'kind':kind,'code':code,'quarter':ZERO if code=='5' else item['quarter']})
     return result
 
 

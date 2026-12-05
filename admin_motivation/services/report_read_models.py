@@ -1,0 +1,100 @@
+"""Indexed SQL read tables, built with the immutable calculation publication."""
+from datetime import date
+from django.db.models import Q
+from .. import models
+
+VERSION='report-read-models-v1'
+FIELDS={'subdivision':'Подразделение','author':'АвторСделки','planning':'ГруппаПлановПродаж','goods':'ГруппаТоваров','brand':'Марка','channel':'Канал','partner':'Партнер'}
+
+
+def model_for(dataset):
+    for prefix,name in [('report_','Premium'),('forecast_plan_','Forecast'),('partners_','Partner'),('deals_','Deal'),('annual_','Annual'),('eligibility_','Annual'),('perf_','Execution'),('dept_','Execution'),('basis_','Execution'),('execution_','Execution')]:
+        if dataset.startswith(prefix):return getattr(models,'Shareholder'+name+'Read')
+    return None
+
+
+def ready(run):return run.state=='completed' and run.metadata.get('report_read_models_version')==VERSION
+
+
+def write(chunk):
+    model=model_for(chunk.dataset)
+    if model is None:return
+    from .reports_next import period_code
+    objects=[]
+    for position,row in enumerate(chunk.payload):
+        values={key:row.get(field) for key,field in FIELDS.items()}
+        if values['author'] is None:values['author']=row.get('ScopeAuthor')
+        code=str(row.get('Code') or row.get('code') or '')
+        if not code:code=period_code(row.get('КварталМотивации') or row.get('period') or '')
+        if chunk.dataset.startswith(('annual_','forecast_plan_')):code=str(row.get('Квартал') or '')
+        closed=row.get('ДатаЗакрытияСделки')
+        try:closed=date.fromisoformat(str(closed)[:10]) if closed else None
+        except ValueError:closed=None
+        objects.append(model(calculation_id=chunk.calculation_id,chunk=chunk,position=position,
+            mode=chunk.mode,sequence=chunk.sequence,dataset=chunk.dataset,period=code,closed_date=closed,payload=row,**values))
+    model.objects.bulk_create(objects,batch_size=500)
+
+
+def queryset(run,dataset,query=None,*,author=True,products=True,periods=None,start=None,end=None):
+    model=model_for(dataset)
+    if model is None:return None
+    from .shareholder_scope import current,TAGS,_basis
+    scope=current.get();kind=TAGS.get(dataset.rsplit('_',1)[-1])
+    rows=model.objects.filter(calculation_id=run.pk,dataset=dataset)
+    if dataset.startswith('deals_'):
+        months=[month for quarter in run.quarters for month in range((int(quarter)-1)*3+1,int(quarter)*3+1)]
+        rows=rows.filter(closed_date__lte=run.as_of,closed_date__year=2026,closed_date__month__in=months)
+    if scope is not None and kind:
+        if kind not in scope.kinds:return rows.none()
+        rule,branches=scope.worker(kind)
+        rows=rows.filter(subdivision__in=branches)
+        if not _basis.get() and not dataset.startswith('dept_') and not rule.get('all_authors'):
+            permitted=Q(author=rule.get('author'))
+            if dataset.startswith('perf_'):permitted|=Q(author__isnull=True)|Q(author='')
+            rows=rows.filter(permitted)
+    if run.scenario=='combined' or dataset.endswith('_cur'):rows=rows.filter(mode='combined')
+    if query is not None:
+        for key in FIELDS:
+            if key=='author' and not author or key in ('planning','goods','brand') and not products:continue
+            values=query.getlist(key)
+            if values:rows=rows.filter(**{key+'__in':values})
+    if periods is not None:rows=rows.filter(period__in=periods)
+    if start:rows=rows.filter(closed_date__gte=start)
+    if end:rows=rows.filter(closed_date__lte=end)
+    return rows
+
+
+def records(run,dataset,query=None,**options):
+    rows=queryset(run,dataset,query,**options)
+    if rows is None:return
+    # No archive chunk JSON or another employee's payload is deserialized.
+    for mode,payload in rows.order_by('mode','sequence','position').values_list('mode','payload').iterator(chunk_size=500):
+        yield mode,payload
+
+
+def rebuild(run):
+    """Offline only: publish all indexes atomically, without DWH or payout changes."""
+    from django.db import transaction
+    from django.core.exceptions import ValidationError
+    from .report_basis import archive_inputs
+    from .shareholder_runner import serial
+    with transaction.atomic():
+        run=models.ShareholderCalculation.objects.select_for_update().get(pk=run.pk)
+        if run.state!='completed':raise ValidationError('Индексировать можно только завершённый расчёт.')
+        run.chunks.filter(dataset__startswith='basis_').delete()
+        run.chunks.filter(dataset__startswith='execution_').delete()
+        for prefix in ('Premium','Forecast','Partner','Deal','Execution','Annual'):
+            getattr(models,'Shareholder'+prefix+'Read').objects.filter(calculation=run).delete()
+        groups={};count=0
+        for chunk in run.chunks.order_by('mode','dataset','sequence').iterator(chunk_size=16):
+            write(chunk);count+=len(chunk.payload) if model_for(chunk.dataset) else 0
+            if chunk.dataset.startswith('report_'):
+                groups.setdefault((chunk.mode,chunk.dataset.rsplit('_',1)[-1]),[]).extend(chunk.payload)
+        for (mode,tag),rows in groups.items():
+            inputs,execution=archive_inputs(rows)
+            for dataset,values in [('basis_'+tag,inputs),('execution_'+tag,execution)]:
+                chunk=models.ShareholderSnapshot.objects.create(calculation=run,mode=mode,dataset=dataset,sequence=0,payload=serial(values))
+                write(chunk)
+        run.metadata={**run.metadata,'report_read_models_version':VERSION}
+        run.save(update_fields=['metadata'])
+    return count
