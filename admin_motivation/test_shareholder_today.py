@@ -83,7 +83,9 @@ class TodayReportTests(TestCase):
         expected=max((m for m in source if m['period']!='Итого'),key=lambda m:period_code(m['period']))
         actual=response.context['today_department'][0]
         for field in ('plan','fact','ratio'):self.assertEqual(actual[field],expected[field])
-        self.assertContains(response,'План вида · Политики · Д-Москва')
+        self.assertContains(response,'<span>Политики · Д-Москва</span>',html=True)
+        self.assertNotContains(response,'План вида ·')
+        self.assertNotContains(response,'Последняя выбранная цель по каждому виду и подразделению')
         self.assertNotContains(response,'Подразделение · Д-Москва · Политики')
 
     def test_multiple_authors_require_selection_instead_of_mixed_personal_metrics(self):
