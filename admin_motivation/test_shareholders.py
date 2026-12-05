@@ -236,8 +236,9 @@ class WorkerSnapshotTests(TestCase):
             return 1
         with patch.object(runner,'prepare_mapping',return_value=[]),patch.object(runner,'private_sql',return_value='SELECT * INTO #plan_2024 FROM plans'),patch.object(runner,'save_query',side_effect=save):
             runner.execute(self.run,lambda *args:(connection,cursor))
-        self.run.refresh_from_db();self.assertEqual(self.run.state,'completed');self.assertEqual(len(seen),27)
-        self.assertTrue({'deals_pol','deals_sales','deals_dir'}.issubset(seen))
+        self.run.refresh_from_db();self.assertEqual(self.run.state,'completed');self.assertEqual(len(seen),30)
+        self.assertTrue({'deals_pol','deals_sales','deals_dir','partners_pol','partners_sales','partners_dir'}.issubset(seen))
+        self.assertEqual(self.run.metadata['partner_premium_version'],'partner-premiums-v1')
         self.assertEqual(self.run.metadata['closed_deals_version'],'closed-deals-v1')
         self.assertTrue({'dept_'+name+'_'+tag for name in ('dpp','heat') for tag in ('pol','sales','dir')}.issubset(seen))
         self.assertEqual(self.run.metadata['department_slices_version'],'dpp-heat-v1')

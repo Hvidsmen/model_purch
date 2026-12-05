@@ -213,7 +213,9 @@ def report(request,pk,kind):
             if kind=='today' and today_section not in ('','products','forecast'):
                 return HttpResponseBadRequest('Неизвестный раздел кабинета.')
             today_full=kind!='today' or bool(today_section) or bool(query.get('export'))
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today' and today_full,include_products=today_full,include_lifetime_total=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry'),include_slices=kind=='team',minimum_summary=kind in ('team','registry'))
+            product_view=query.get('product_view','products') if kind=='today' else 'products'
+            if product_view not in ('products','partners'):return HttpResponseBadRequest('Неизвестный вид товарной премии.')
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today' and today_full and product_view!='partners',include_products=today_full and product_view!='partners',include_lifetime_total=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry'),include_slices=kind=='team',minimum_summary=kind in ('team','registry'))
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             if kind in ('team','registry'):
@@ -239,8 +241,15 @@ def report(request,pk,kind):
                     from .services.premium_period_overview import period_tabs
                     context['today_periods'] = period_tabs(query, periods)
                     lazy_query=query.copy();lazy_query.pop('export',None)
-                    context.update(today_full=today_full,today_section=today_section,
-                        today_forecast_url='?'+dict_query(lazy_query,today_section='forecast').urlencode(),
+                    context['product_view']=product_view
+                    context['product_view_links']=[{'key':key,'label':label,'active':product_view==key,
+                        'url':'?'+dict_query(lazy_query,today_section='products',product_view=key).urlencode()+'#today-products'}
+                        for key,label in [('products','По товарам'),('partners','По партнёрам')]]
+                    if product_view=='partners' and today_full:
+                        from .services.personal_partner_premiums import build as partner_premiums
+                        context['partner_premiums']=partner_premiums(run,query)
+                    context.update(today_full=today_full,today_forecast_ready=today_full and product_view!='partners',today_section=today_section,
+                        today_forecast_url='?'+dict_query(lazy_query,today_section='forecast',product_view='products').urlencode(),
                         today_products_url='?'+dict_query(lazy_query,today_section='products').urlencode()+'#today-products')
             if kind=='detail':
                 from .services.manager_detail import combine_reports
@@ -264,6 +273,11 @@ def report(request,pk,kind):
             audit=kind=='detail' and query.get('audit')=='1';context['audit']=audit
             if audit:context['audit_page']=Paginator(list(reports.audit_rows(run,query)),50).get_page(query.get('page',1))
             if query.get('export')=='xlsx':
+                if kind=='today' and product_view=='partners':
+                    partners=context['partner_premiums']
+                    if not partners['available']:return HttpResponseBadRequest(partners['reason'])
+                    output=plain_excel('Премия по партнёрам',['Подразделение','Сотрудник','Вид мотивации','Партнёр','Семейство','Группа планов','Группа товаров','Бренд','Модель','ОЗС, USD','Начислено до распределения, '+data['currency'],'В годовую премию, '+data['currency']],partners['export'],meta)
+                    return FileResponse(output,as_attachment=True,filename=f'premium-partners-{run.pk}.xlsx')
                 if audit:
                     from decimal import Decimal
                     trace=list(reports.audit_rows(run,query))

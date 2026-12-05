@@ -23,7 +23,7 @@ class TodayReportTests(TestCase):
                 self.assertEqual(today.context['presentation']['total'],mine.context['presentation']['total'])
                 self.assertContains(today,'На сегодня')
                 self.assertNotContains(today,'nr-personal-horizontal')
-                self.assertContains(today,'shareholder_today.css?v=overall-rate-v7')
+                self.assertContains(today,'shareholder_today.css?v=partner-view-v8')
                 self.assertNotContains(today,'Сделки учитываются по исходным авторам')
                 self.assertNotContains(today,'Фильтры применяются к показу и Excel')
                 self.assertContains(today,'20.11.2026')

@@ -189,6 +189,8 @@ def shareholder_snapshots(run,cursor,definition,save_query):
         total+=report_count
         from .shareholder_deals import snapshot_sql
         save_query(run,cursor,'combined','deals_cur',snapshot_sql('Кураторы'))
+        from .partner_premium_sql import snapshot_sql as partner_sql
+        save_query(run,cursor,'combined','partners_cur',partner_sql('Кураторы','combined',enabled(run)))
         perf=performance_sql(source,coefficient_type='Директора').replace('DataWH.motivation.PlanFactAll2026','#share_plan_fact')
         dept=department_sql(source).replace('DataWH.motivation.PlanFactAll2026','#share_plan_fact')
         if enabled(run):
