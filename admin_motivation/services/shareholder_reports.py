@@ -118,7 +118,7 @@ def filtered_performance(source,stored):
     return result
 
 
-def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False,minimum_summary=False):
+def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False,minimum_summary=False,include_products=True):
     if run.state!='completed':raise ValidationError('Результаты доступны только после успешного завершения всего задания.')
     periods,kinds=selection(run,query);currency=query.get('currency','USD')
     from .closing_coefficient import ReportMultipliers
@@ -168,7 +168,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             selected=attach(selected,eligibility,curator=tag=='cur')
         filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in periods])
         if detailed and not defer_detail:
-            data=manager_detail_report(filtered,currency,performance_rows=source)
+            data=manager_detail_report(filtered,currency,performance_rows=source,include_products=include_products)
         else:
             from .first_quarter_inputs import normalize
             from .manager_detail import period_motivation_summary
