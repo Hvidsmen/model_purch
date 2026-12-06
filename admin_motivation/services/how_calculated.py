@@ -19,6 +19,10 @@ def report(run,query,mode,kinds):
     quarter/=100;annual/=100
     fx=Decimal(1) if query.get('currency')=='USD' else number(run.configuration.get('forecast_usd_rub'))
     rows=load(run,query,PERIODS,kinds,audit=True) if mode=='discounts' else load_minimum(run,query,PERIODS,kinds)
+    return format_rows(rows,mode,quarter,annual,fx)
+
+
+def format_rows(rows,mode,quarter,annual,fx):
     people={}
     for row in rows:
         identity=(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',row['kind'])
@@ -142,5 +146,5 @@ def employee_links(run,kinds):
 
 
 def selected_report(run,query,kinds):
-    selection=[sorted((key,query.getlist(key)) for key in ('subdivision','author','type','currency')),list(kinds)]
-    return cached_plan(run,'coefficients',selection,lambda:report(run,query,'coefficients',kinds))
+    from .coefficient_report_store import read
+    return read(run,query,kinds)

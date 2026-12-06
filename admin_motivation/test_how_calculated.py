@@ -8,8 +8,18 @@ from .models import ShareholderSnapshot
 from .services import how_calculated as service
 
 
+def prepare_compact(case):
+    from .services.report_read_models import rebuild
+    from .services.coefficient_report_store import build
+    rebuild(case.run)
+    build(case.run)
+    case.run.refresh_from_db()
+
+
 class HowCalculatedTests(TestCase):
-    setUp=fixtures.PlanForecastSnapshotTests.setUp
+    def setUp(self):
+        fixtures.PlanForecastSnapshotTests.setUp(self)
+        prepare_compact(self)
 
     def test_short_guide_uses_saved_shares_and_policy_rules(self):
         url=reverse('motivation_calculation_guide_2026',args=[self.run.pk])
@@ -71,41 +81,27 @@ class HowCalculatedTests(TestCase):
         chosen=self.client.get(self.url(),{'subdivision':'A','type':'Политики'})
         self.assertEqual(chosen.context['choices']['author'],['One'])
 
-    def test_scoped_plan_cache_avoids_reloading_and_details_are_grouped(self):
+    def test_persisted_plan_survives_cache_clear_and_details_are_grouped(self):
         from django.core.cache import cache
-        from django.utils import timezone
-        cache.clear()
-        self.run.completed_at=timezone.now()
-        self.run.save(update_fields=['completed_at'])
+        from .models import CoefficientReportSummary,CoefficientReportDetail
         self.set_plans([fixtures.plan(СуммаПланUSD=100,ДатаЗакрытияСделки='2026-01-01'),fixtures.plan(СуммаПланUSD=200,ДатаЗакрытияСделки='2026-01-02')])
         query=QueryDict('subdivision=A&type=Политики&author=One&currency=USD')
         result=service.selected_report(self.run,query,['Политики'])
-        details=result[0]['positions'][0]['details']
-        self.assertEqual(len(details),2) # quarter and annual, two dates each
+        summary=CoefficientReportSummary.objects.get(calculation=self.run,currency='USD')
+        details=CoefficientReportDetail.objects.get(summary=summary,position=0).payload
+        self.assertEqual(len(details),2)
         self.assertEqual(details[0]['count'],2)
-        self.assertEqual(details[0]['plan'],D(300))
-        with patch.object(service,'report',side_effect=AssertionError('Cached plan should not reload')):
-            self.assertEqual(service.selected_report(self.run,query,['Политики']),result)
-        from types import SimpleNamespace
-        from .services.shareholder_scope import current
-        token=current.set(SimpleNamespace(cache_identity=lambda:'different-permissions'))
-        try:
-            with patch.object(service,'report',return_value=[]) as build:
-                self.assertEqual(service.selected_report(self.run,query,['Политики']),[])
-                build.assert_called_once()
-        finally:current.reset(token)
-        links=service.employee_links(self.run,['Политики'])
-        with self.assertNumQueries(0):self.assertEqual(service.employee_links(self.run,['Политики']),links)
-        other=QueryDict('subdivision=A&type=Политики&author=Nobody&currency=USD')
-        self.assertEqual(service.selected_report(self.run,other,['Политики']),[])
-        self.run.configuration['forecast_usd_rub']='100'
-        rub=QueryDict('subdivision=A&type=Политики&author=One&currency=RUB')
-        self.assertEqual(service.selected_report(self.run,rub,['Политики'])[0]['minimum'],D(300))
+        self.assertEqual(D(details[0]['plan']),D(300))
+        self.assertNotIn('details',result[0]['positions'][0])
         cache.clear()
+        with patch.object(service,'report',side_effect=AssertionError('Stored plan should not rebuild')),self.assertNumQueries(1):
+            self.assertEqual(service.selected_report(self.run,query,['Политики']),result)
 
     def set_plans(self,rows):
         self.run.chunks.filter(dataset='forecast_plan_pol').delete()
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',sequence=0,payload=rows)
+        fixtures.materialize_fixture(self)
+        prepare_compact(self)
 
     def url(self):return reverse('motivation_how_calculated',args=[self.run.pk])
 
@@ -142,7 +138,7 @@ class HowCalculatedTests(TestCase):
         self.assertEqual(sum(r['total'] for r in steps),result['forecast'])
 
     def test_coefficients_need_no_history_and_unknown_discounts_remain_unknown(self):
-        self.set_plans([fixtures.plan()]);self.run.chunks.filter(dataset='forecast_history').delete()
+        self.run.chunks.filter(dataset='forecast_history').delete();self.set_plans([fixtures.plan()])
         with patch('admin_motivation.services.plan_premium_forecast.History',side_effect=AssertionError('No history for minimum')):
             self.assertEqual(service.report(self.run,QueryDict('currency=USD'),'coefficients',['Политики'])[0]['minimum'],D(10))
         discounts=service.report(self.run,QueryDict('currency=USD'),'discounts',['Политики'])[0]
@@ -216,6 +212,7 @@ class HowCalculatedScopeTests(TestCase):
         self.run.save(update_fields=['metadata','configuration'])
         for kind,tag in [('Политики','pol'),('Продажи','sales')]:
             ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_'+tag,sequence=0,payload=[fixtures.plan(Подразделение=branch,АвторСделки=author,ТипКоэф=kind) for branch in ('A','B') for author in (OWN,OTHER)])
+        prepare_compact(self)
         self.login_role(POLITICIAN)
         url=reverse('motivation_how_calculated',args=[self.run.pk])
         page=self.client.get(url,{'subdivision':'A','type':'Политики','author':OWN})

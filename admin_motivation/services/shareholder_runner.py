@@ -253,6 +253,10 @@ def execute(run,connector=None):
             from .shareholder_reports import OPTIONS_KEY
             metadata[OPTIONS_KEY]={key:sorted(values) for key,values in run._report_options.items()}
             metadata[OPTIONS_KEY]['author_subdivisions']={author:sorted(getattr(run,'_author_subdivisions',{}).get(author,())) for author in metadata[OPTIONS_KEY]['author']}
+        progress(run,'Подготовка компактной таблицы коэффициентов')
+        from .coefficient_report_store import build as build_coefficients,VERSION as COEFFICIENT_VERSION
+        build_coefficients(run,metadata=metadata)
+        metadata['coefficient_report_version']=COEFFICIENT_VERSION
         ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(state='completed',stage='Готово · все отчёты используют один снимок',metadata=serial(metadata),completed_at=timezone.now())
     finally:
         if connection is not None:
