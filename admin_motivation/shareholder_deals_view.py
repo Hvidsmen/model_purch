@@ -5,14 +5,14 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from time import perf_counter
-from .services import shareholder_deals, shareholder_reports
+from .services import shareholder_deals
 from .services.deal_presentation import COLUMNS, page_csv
 
 
 def report(request, run):
     started=perf_counter()
     # Caller has checked shareholder access and the completed snapshot version.
-    from .services.shareholder_scope import query as scoped_query,report_kinds
+    from .services.shareholder_scope import query as scoped_query
     query = scoped_query(request.GET)
     choices_only = query.pop('_choices', None) == ['1']
     for field in ('period', 'currency', 'year', 'execution'):
@@ -50,16 +50,13 @@ def report(request, run):
             rows.append([row.get(key) for key, _, _ in COLUMNS])
         output = plain_excel('Факт закрытых сделок', [title for _, title, _ in COLUMNS], rows, metadata(run))
         return FileResponse(output, as_attachment=True, filename=f'shareholder-deals-{run.pk}.xlsx')
-    navigation = []
-    for key, title in shareholder_reports.TITLES.items():
-        if key not in report_kinds(request.user):continue
-        target = query.copy()
-        for field in ('run', 'export', 'page', 'start', 'end', 'deal_view', '_partner', '_partner_rows'):
-            target.pop(field, None)
-        for field in list(target):
-            if field.startswith('col_') or field.startswith('_column_') or field.startswith('partner_col_') or field.startswith('_partner_column_'):target.pop(field,None)
-        navigation.append(dict(title=title, active=key == 'deals', url=reverse(
-            'motivation_shareholder_report', args=[run.pk, key]) + '?' + target.urlencode()))
+    from .services.shareholder_navigation import navigation as report_navigation
+    target=query.copy()
+    for field in ('run','export','page','start','end','deal_view','_partner','_partner_rows'):
+        target.pop(field,None)
+    for field in list(target):
+        if field.startswith(('col_','_column_','partner_col_','_partner_column_')):target.pop(field,None)
+    navigation=report_navigation(request.user,run,'deals',target)
     csv_query = query.copy(); csv_query['export'] = 'csv'; csv_query['run'] = '1'
     excel_query = query.copy(); excel_query['export'] = 'xlsx'; excel_query.pop('page', None)
     audit_query = query.copy(); audit_query['audit'] = '1'
