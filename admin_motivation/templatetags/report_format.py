@@ -95,3 +95,20 @@ def manager_detail_tree(nodes):
     """Only fields consumed by manager_detail.js; formula trees stay server-side."""
     return [{**{key:node[key] for key in ('label','level','values','unallocated') if key in node},
              'children':manager_detail_tree(node.get('children',[]))} for node in nodes]
+
+
+@register.filter
+def target_failed_conditions(target,conditions):
+    """Align detailed report warnings with the card's quarter/year window."""
+    from ..services.reports_next import period_code
+    code=str(target.get('code') or period_code(target.get('label','')))
+    codes={'4','5'} if 'годовая часть' in str(target.get('display_label') or target.get('label','')) else {code}
+    return [condition for condition in (conditions or [])
+            if codes.intersection(condition.get('codes') or [condition.get('code')])]
+
+
+@register.filter
+def row_failed_conditions(row,conditions):
+    return [condition for condition in (conditions or [])
+            if all(not row.get(field) or row[field]==condition.get(key)
+                   for field,key in (('kind','kind'),('subdivision','branch'),('author','author'))) ]

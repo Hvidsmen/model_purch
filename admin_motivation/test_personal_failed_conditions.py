@@ -77,6 +77,10 @@ class PersonalFailureBannerReportTests(TestCase):
         self.assertNotContains(page,'data-personal-explanation-trigger')
         self.assertNotContains(page,'при требуемых')
         self.assertEqual(page.context['ledger']['total'],0)
+        detail=self.client.get(OriginalSnapshotTests.url(self,'detail'),{'currency':'USD','period':'2','type':'Политики','subdivision':'Д-Питер','author':'Иванов'})
+        self.assertEqual(detail.status_code,200)
+        self.assertTrue(detail.context['personal_failed_conditions'])
+        self.assertContains(detail,'Что осталось до выполнения условий выплаты')
 
 
 class GoalConditionPlacementTests(SimpleTestCase):
@@ -96,3 +100,22 @@ class GoalConditionPlacementTests(SimpleTestCase):
         self.assertIn('Годовое условие',cards[3])
         self.assertEqual(html.count('Годовое условие'),1)
         self.assertNotIn('Что осталось до выполнения условий выплаты',cards[4])
+
+
+class DetailedConditionPlacementTests(SimpleTestCase):
+    def test_detail_card_filters_period_kind_and_branch(self):
+        conditions=[dict(code=code,codes=[code],period=code,label=label,remaining=D(10),kind=kind,branch=branch)
+                    for code,label,kind,branch in [('2','Нужное условие','Политики','Д-Питер'),('3','Другой период','Политики','Д-Питер'),('2','Другой вид','Продажи','Д-Питер'),('2','Другой филиал','Политики','Д-Ростов')]]
+        context=dict(kind='detail',row=dict(kind='Политики',subdivision='Д-Питер',formula='',scope_author=''),target=dict(code='2',remaining=D(20)),personal_failed_conditions=conditions)
+        html=render_to_string('admin_motivation/reports_next/_target_card.html',context)
+        self.assertIn('Нужное условие',html)
+        for label in ('Другой период','Другой вид','Другой филиал'):self.assertNotIn(label,html)
+        context['kind']='team'
+        self.assertNotIn('Нужное условие',render_to_string('admin_motivation/reports_next/_target_card.html',context))
+
+    def test_personal_conditions_do_not_depend_on_layout_flag(self):
+        goal=dict(period='2 квартал',plan=D(100),fact=D(50),remaining=D(50))
+        condition=dict(code='2',codes=['2'],period='2 квартал',label='План отдела',remaining=D(10))
+        html=render_to_string('admin_motivation/reports_next/_my_goals.html',dict(presentation={'goals_with_total':[goal]},personal_failed_conditions=[condition],combine_personal_explanations=True))
+        self.assertIn('Что осталось до выполнения условий выплаты',html)
+        self.assertIn('10,00',html)
