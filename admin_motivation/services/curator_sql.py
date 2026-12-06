@@ -48,7 +48,7 @@ def pair_batch(definition,variant='all_2026',*,original_rules=False,group_table=
         source=source.replace('Separate2026','All2026').replace('PortalSeparateSubdivisions','PortalCalculationSubdivisions')
         # Undo the transition-only Moscow rate lookup for the curator's own rates.
         source=re.sub(r"COALESCE\(\(SELECT TOP \(1\) m.TargetName FROM DataWH.motivation.PortalSubdivisionMerge m WHERE m.SourceName=(\w+\.SubdivisionName)\),\1\)",r'\1',source,flags=re.I)
-    batch=private_sql(source,'combined',uuid4(),original_rules=original_rules,group_table=group_table,preserve_main_scope=main_scope)
+    batch=private_sql(source,'combined',uuid4(),original_rules=original_rules,group_table=group_table,preserve_main_scope=main_scope,missing_plan_actual=True)
     from .planning_group_rules import for_curator
     batch=for_curator(batch)
     batch=batch.replace(ALLOCATION_SQL,'SELECT * INTO #share_transformed FROM #portal_motivation_sales;\n')

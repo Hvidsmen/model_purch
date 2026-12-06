@@ -25,9 +25,9 @@ def unique_ratio(rows,zero=False):
     values=set()
     for row in rows:
         plan,fact=number(row.get('plan')),number(row.get('fact'))
-        if plan is None or fact is None:return None
-        value=fact/plan if plan else ZERO if zero else None
-        if value is None:return None
+        if plan is None and fact is None:return None  # No saved execution window, not a missing target.
+        from .plan_execution import execution
+        value=execution(plan,fact)
         values.add(value)
     return next(iter(values)) if len(values)==1 else None
 
@@ -70,7 +70,8 @@ class Reasons:
                 actual=percent(value,6) if percent(value)==percent(threshold) else percent(value)
                 context=prefix if personal else self.kind+' · '+branch+': '
                 result.append(context+'не пройден '+label+': '+actual+' при требуемых '+percent(threshold)+'.')
-                pairs={(number(r.get('plan')),number(r.get('fact'))) for r in inputs}
+                from .plan_execution import inputs as execution_inputs
+                pairs={execution_inputs(r.get('plan'),r.get('fact')) for r in inputs}
                 plan,fact=next(iter(pairs)) if len(pairs)==1 else (None,None)
                 remaining=max(plan*threshold-fact,ZERO) if plan is not None and plan>0 and fact is not None else None
                 title=('План подразделения' if label=='порог подразделения' else 'Личный план' if label=='порог личного плана'
@@ -80,6 +81,7 @@ class Reasons:
                     failed_seen.add(failure_key)
                     self.failed[branch,author,str(year),code].append({'label':title,'remaining':remaining,
                         'small_remaining':remaining is not None and ZERO<remaining<Decimal('.01'),
+                        'no_fact':len(pairs)==1 and fact==ZERO,
                         'plan':plan,'fact':fact,'threshold':threshold,'branch':branch,'kind':self.kind,'author':author,'code':code})
 
         def matching(rows):return [r for r in rows if r.get('subdivision')==branch and str(r.get('year'))==str(year) and period_code(r.get('period'))==code]

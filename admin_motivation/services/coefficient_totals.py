@@ -32,9 +32,12 @@ def performance(rows,kind,periods,*,original_rules=True):
             for name in ('plan','fact'):
                 values[name]=(sum((item[name] for item in inputs),Decimal(0))
                               if all(q in quarters for q in coverage) and all(item[name] is not None for item in inputs) else None)
+            if all(q in quarters for q in coverage) and all(v is not None for v in values.values()):
+                from .plan_execution import inputs
+                values['plan'],values['fact']=inputs(values['plan'],values['fact'])
             result.append({'subdivision':branch,'year':year,'kind':kind,
                            'coefficient_total':True,
                            'formula':'Общая база вида мотивации','scope_author':'Всё подразделение',
                            'period':'Итого' if code=='total' else 'Год' if code=='5' else code+' квартал',**values,
-                           'ratio':ratio(values['fact'],values['plan']) if all(v is not None for v in values.values()) else None})
+                           'ratio':ratio(values['fact'],values['plan'],True) if all(v is not None for v in values.values()) else None})
     return result

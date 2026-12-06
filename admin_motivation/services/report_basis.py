@@ -38,9 +38,12 @@ def performance(inputs,kind,periods,*,original_rules):
                 rows=[quarters[q] for q in window if q in quarters]
                 values[field]=sum((Decimal(str(r[field])) for r in rows),Decimal(0)) if len(rows)==len(window) and all(r.get(field) is not None for r in rows) else None
             plan,fact=values['PlanUSD'],values['FactUSD']
+            if all(q in quarters for q in window) and plan is not None and fact is not None:
+                from .plan_execution import inputs as execution_inputs
+                plan,fact=execution_inputs(plan,fact)
             result.append(dict(subdivision=branch,year=year,kind=kind,coefficient_total=True,
                 formula='Общая база вида мотивации',scope_author='Всё подразделение',period='Итого' if code=='total' else 'Год' if code=='5' else code+' квартал',
-                plan=plan,fact=fact,ratio=ratio(fact,plan) if plan is not None and fact is not None else None))
+                plan=plan,fact=fact,ratio=ratio(fact,plan,True) if plan is not None and fact is not None else None))
     return result
 
 

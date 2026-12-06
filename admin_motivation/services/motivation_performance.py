@@ -11,11 +11,15 @@ def plan_fact_table(variant):
 
 def presentation_rows(rows, kind):
     from .reports import number, ratio
-    return [{'kind': kind, 'subdivision': row['Подразделение'], 'year': row['Год'],
-             'period': row['КварталМотивации'], 'formula': row.get('VariationCalculate') or 'Подразделение',
-             'scope_author': row.get('ScopeAuthor') or 'Всё подразделение',
-             'plan': number(row.get('Plan_')), 'fact': number(row.get('Fact_')),
-             'ratio': ratio(number(row.get('Fact_')), number(row.get('Plan_')))} for row in rows]
+    from .plan_execution import inputs
+    result=[]
+    for row in rows:
+        plan,fact=inputs(row.get('Plan_'),row.get('Fact_'))
+        result.append({'kind':kind,'subdivision':row['Подразделение'],'year':row['Год'],
+                       'period':row['КварталМотивации'],'formula':row.get('VariationCalculate') or 'Подразделение',
+                       'scope_author':row.get('ScopeAuthor') or 'Всё подразделение',
+                       'plan':plan,'fact':fact,'ratio':ratio(fact,plan,True)})
+    return result
 
 
 def department_sql(source, calculation_variant='all_2026'):

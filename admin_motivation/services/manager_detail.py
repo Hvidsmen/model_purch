@@ -50,6 +50,10 @@ def metrics(rows, currency='USD', overall=False, coefficients=True):
                 and all(row.get('СуммаОтгрузокUSDКвартал') is not None for row in quarters)):
             fact=total(quarters,'СуммаОтгрузокUSDКвартал')
     motive_plan, motive_fact = (total(inputs, 'СуммаПланUSD'), total(inputs, 'СуммаОтгрузокUSD')) if inputs is not None else (None, None)
+    if inputs:
+        from .plan_execution import inputs as execution_inputs
+        plan,fact=execution_inputs(plan,fact)
+        motive_plan,motive_fact=execution_inputs(motive_plan,motive_fact)
     paid = total(rows, f'СуммаМотивации{prefix}УчетПроцента')
     bonus = total(rows, 'ОстатокRUR' if currency == 'RUB' else 'Остаток')
     averages = []
@@ -180,6 +184,8 @@ def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=Fal
             values[14:17] = [None, None, None]
         else:
             plan, fact = total(department, 'СуммаПланUSD'), total(department, 'СуммаОтгрузокUSD')
+            from .plan_execution import inputs as execution_inputs
+            plan,fact=execution_inputs(plan,fact)
             values[14:17] = [plan, fact, ratio(fact, plan, True)]
         return values
 
@@ -222,6 +228,9 @@ def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=Fal
     for row in (performance_rows or []) if include_products else []:
         plan, fact = number(row.get('СуммаПланUSDКвартал')), number(row.get('СуммаОтгрузокUSDКвартал'))
         motive_plan, motive_fact = number(row.get('СуммаПланUSD')), number(row.get('СуммаОтгрузокUSD'))
+        from .plan_execution import inputs as execution_inputs
+        plan,fact=execution_inputs(plan,fact)
+        motive_plan,motive_fact=execution_inputs(motive_plan,motive_fact)
         performance.append({'subdivision': row.get('Подразделение') or '—', 'year': row.get('Год'),
             'period': row.get('КварталМотивации') or 'Без периода',
             'values': [plan, fact, ratio(fact, plan, True), motive_plan, motive_fact, ratio(motive_fact, motive_plan, True)]})

@@ -68,7 +68,7 @@ JOIN dbo.Subdivisions sub ON sub.SubdivisionKey=s.Subdivision;
 """
 
 
-def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=False,regional_gates=None,original_authors=False,planning_groups=False,group_table='#share_group_rules',preserve_main_scope=False):
+def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=False,regional_gates=None,original_authors=False,planning_groups=False,group_table='#share_group_rules',preserve_main_scope=False,missing_plan_actual=False):
     from .version_thresholds import unpatch
     definition=unpatch(definition) if definition else definition
     from .main_formula_scope import shareholder_source
@@ -137,6 +137,9 @@ SELECT * INTO #share_subdivisions FROM dbo.Subdivisions WHERE SubdivisionName IN
     if planning_groups:
         from .group_rule_performance import materialize
         source=materialize(source,table=group_table)
+    if missing_plan_actual:
+        from .plan_execution import patch as patch_execution
+        source=patch_execution(source)
     if original_rules:
         from .shareholder_original_rules import restore
         source=restore(source)
