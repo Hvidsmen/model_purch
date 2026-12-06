@@ -16,10 +16,6 @@
         });
         if (focus) tab.focus();
     }
-    const products = root.querySelector('[data-today-products-url]');
-    products?.addEventListener('toggle', () => {
-        if (products.open) window.location.assign(products.dataset.todayProductsUrl);
-    });
     if (root.dataset.todaySection === 'forecast') select(tabs.find(tab => tab.dataset.todayTab === 'today-forecast'));
     tabs.forEach((tab, index) => {
         tab.addEventListener('click', () => select(tab));

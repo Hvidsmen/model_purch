@@ -59,7 +59,7 @@ class TodayRateReportTests(TestCase):
         chunk.save()
         response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':'1'})
         self.assertEqual(response.status_code,200)
-        self.assertFalse(response.context['today_full'])
+        self.assertTrue(response.context['today_full'])
         result=response.context['today_average_rates']
         self.assertEqual(len(result),1)
         self.assertEqual(result[0]['rows'][0]['rate'],D('.015'))
