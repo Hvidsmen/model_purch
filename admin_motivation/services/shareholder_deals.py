@@ -54,6 +54,18 @@ def records(run, kind, *, query=None, start=None, end=None):
         yield row
 
 
+def scoped_rows(run,kind,query,*,start=None,end=None):
+    from .report_read_models import queryset
+    from .shareholder_regions import enabled,REGIONS
+    from django.db.models import Q
+    rows=queryset(run,'deals_'+KINDS[kind],query,start=start,end=end)
+    if run.scenario=='separate' and kind!='Кураторы':
+        normal=Q(mode='separate',closed_date__month__lt=10)|Q(mode='combined',closed_date__month__gte=10)
+        if enabled(run):normal=(normal & ~Q(subdivision__in=REGIONS))|Q(mode='combined',subdivision__in=REGIONS)
+        rows=rows.filter(normal)
+    return rows
+
+
 def build(run, query, *, load=True):
     from .deal_partners import mode
     view=mode(query)
@@ -67,21 +79,17 @@ def build(run, query, *, load=True):
     allowed_kinds=current.get().kinds if current.get() else list(KINDS)
     options['type'].update(allowed_kinds)
     matched = []
-    from .report_read_models import ready,queryset as indexed_query
+    from .report_read_models import ready
     if ready(run):
-        from .shareholder_regions import enabled,REGIONS
-        from django.db.models import Q
+        if load and '_column_choices' in query:
+            from .deal_column_choices_sql import column_choices
+            return {'column_choices':column_choices(run,query,values)},[]
         source_kinds=[kind] if kind else allowed_kinds
         def sql_rows(source_kind,target):
-            rows=indexed_query(run,'deals_'+KINDS[source_kind],target,start=values['StartDate'],end=values['EndDate'])
-            if run.scenario=='separate' and source_kind!='Кураторы':
-                normal=Q(mode='separate',closed_date__month__lt=10)|Q(mode='combined',closed_date__month__gte=10)
-                if enabled(run):normal=(normal & ~Q(subdivision__in=REGIONS))|Q(mode='combined',subdivision__in=REGIONS)
-                rows=rows.filter(normal)
-            return rows
+            return scoped_rows(run,source_kind,target,start=values['StartDate'],end=values['EndDate'])
         for source_kind in source_kinds:
             for field in FILTER_COLUMNS:
-                if field=='type' or query.get('_partner_rows')=='1':continue
+                if field=='type' or query.get('_partner_rows')=='1' or '_column_choices' in query:continue
                 target=query.copy()
                 for key in list(FILTER_COLUMNS):
                     if field in ('type','subdivision') or key==field:target.pop(key,None)
@@ -98,6 +106,9 @@ def build(run, query, *, load=True):
                     continue
                 failed = {key for key, column in FILTER_COLUMNS.items()
                           if key != 'type' and selected[key] and row.get(column) not in selected[key]}
+                if '_column_choices' in query:
+                    if not failed and load:matched.append(row)
+                    continue
                 # Primary selectors are independent of previous product/author choices.
                 options['subdivision'].add(row.get('Подразделение'))
                 if kind and query.get('subdivision'):
@@ -115,10 +126,10 @@ def build(run, query, *, load=True):
         return None, filters
     if query.get('_partner_rows')=='1':
         matched=[r for r in matched if (r.get('Партнер') or '')==query.get('_partner','')]
-    matched.sort(key=lambda r: (-r['ДатаЗакрытияСделки'].toordinal(), str(r.get('Номер') or ''),
-                                str(r.get('Модель') or ''), str(r.get('АвторСделки') or '')))
     from .deal_column_filters import apply,choices
     if '_column_choices' in query:return dict(column_choices=choices(matched,query)),filters
+    matched.sort(key=lambda r: (-r['ДатаЗакрытияСделки'].toordinal(), str(r.get('Номер') or ''),
+                                str(r.get('Модель') or ''), str(r.get('АвторСделки') or '')))
     matched=apply(matched,query)
     from .deal_partners import aggregate
     from .partner_column_filters import COLUMNS as PARTNER_COLUMNS,headers
