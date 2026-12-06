@@ -309,3 +309,13 @@ class OverviewQuarterAccrualTests(SimpleTestCase):
         rows[0]['annual_accrual']=None
         policies=next(row for row in macro_rows({'rows':rows},['1','2','5']) if row['kind']=='Политики')
         self.assertIsNone(policies['cells'][0]['annual_accrual'])
+
+
+class YearAccrualTotalTests(SimpleTestCase):
+    def test_year_only_uses_saved_quarter_sum_and_mixed_selection_does_not_double_count(self):
+        from .services.annual_accrual import total
+        year={'code':'5','annual_accrual':Decimal(100)}
+        quarter={'code':'1','annual_accrual':Decimal(25)}
+        self.assertEqual(total([year]),100)
+        self.assertEqual(total([quarter,year]),25)
+        self.assertIsNone(total([{'code':'5','annual_accrual':None}]))
