@@ -45,21 +45,37 @@ class SubdivisionPremiumCardsTests(SimpleTestCase):
         groups=cards(ledger,display,['1'])
         self.assertEqual([(g['subdivision'],g['cells'][0]['amount']) for g in groups],[('A',D(10)),('B',D(99))])
 
-    def test_kind_cards_include_all_forecasts_and_year_only_catchup(self):
+    def test_both_card_groups_use_agreed_fields_and_minimum_from_saved_plans(self):
         from .services.shareholder_reports import macro_rows
-        from .services.subdivision_premium_cards import enrich_kind_forecasts
-        ledger=data(('2','5'));display=present('registry',ledger,ledger,['2','5'])
-        groups=macro_rows(ledger,['2','5']);enrich_kind_forecasts(groups,display)
-        self.assertEqual(groups[0]['cells'][0]['forecast_quarter'],D(100))
-        self.assertEqual(groups[0]['cells'][0]['forecast_annual'],D(25))
-        self.assertEqual(groups[0]['cells'][1]['forecast_annual'],D(50))
-        for cell in groups[0]['cells']:
-            html=render_to_string('admin_motivation/reports_next/_overview_premium_period.html',dict(cell=cell,ledger=ledger,presentation=display))
-            if cell['code']=='5':
-                self.assertIn('Итого к выплате за год',html)
-                self.assertIn('Возможная доплата за кварталы',html)
-                self.assertIn('Прогноз годовой премии при 100% плана',html)
-            else:
-                self.assertIn('Прогноз при 100% плана · квартальная часть',html)
-                self.assertIn('Прогноз при 100% плана · в годовую премию',html)
-                self.assertNotIn('Возможная доплата за кварталы',html)
+        from .services.subdivision_premium_cards import enrich_kind_minimums
+        ledger=data(('2','5'))
+        extra=deepcopy(ledger['rows'])
+        for row in extra:row['kind']='Продажи'
+        ledger['rows']+=extra
+        ledger['minimum_plan_rows']=[dict(Подразделение='A',АвторСделки='Person',kind=kind,code=code,quarter=quarter,annual=annual)
+            for kind,quarter,annual in [('Политики',D(80),D(40)),('Продажи',D(120),D(60))] for code in ('2','5')]
+        display=present('registry',ledger,ledger,['2','5'])
+        subdivisions=cards(ledger,display,['2','5'])
+        groups=macro_rows(ledger,['2','5']);enrich_kind_minimums(groups,ledger)
+        self.assertEqual([c['minimum_plan'] for c in subdivisions[0]['cells']],[D(200),D(100)])
+        self.assertEqual([c['minimum_plan'] for c in groups[0]['cells']],[D(80),D(40)])
+        for group in [*subdivisions,*groups]:
+            for cell in group['cells']:
+                html=render_to_string('admin_motivation/reports_next/_overview_premium_period.html',dict(cell=cell,ledger=ledger,presentation=display))
+                self.assertIn('Начислено до распределения',html)
+                self.assertIn('Мин. премия при 100% плана',html)
+                self.assertIn('+ к годовой при вып. плана',html)
+                self.assertNotIn('Возможная',html)
+                self.assertNotIn('Прогноз при 100%',html)
+                if cell['code']=='5':
+                    self.assertIn('Доплата к выплате',html)
+                    self.assertEqual(cell['total'],cell['amount']+cell['bonus'])
+                else:self.assertIn('В годовую премию',html)
+
+    def test_unknown_minimum_is_not_replaced_by_actual_or_possible_premium(self):
+        from .services.shareholder_reports import macro_rows
+        from .services.subdivision_premium_cards import enrich_kind_minimums
+        ledger=data(('2',));display=present('registry',ledger,ledger,['2'])
+        self.assertIsNone(cards(ledger,display,['2'])[0]['cells'][0]['minimum_plan'])
+        groups=macro_rows(ledger,['2']);enrich_kind_minimums(groups,ledger)
+        self.assertIsNone(groups[0]['cells'][0]['minimum_plan'])

@@ -3,14 +3,16 @@ from collections import defaultdict
 from decimal import Decimal
 
 
-def enrich(display,ledger):
+def total(items):
+    items=list(items)
+    return sum(items,Decimal(0)) if items and all(value is not None for value in items) else None
+
+
+def lookup(ledger):
     index=defaultdict(list)
     for row in ledger.get('minimum_plan_rows',[]):
         key=(row.get('Подразделение'),row.get('АвторСделки') or '—',row['kind'],row['code'])
         index[key].append(row['annual'] if row['code']=='5' else row['quarter'])
-    def total(items):
-        items=list(items)
-        return sum(items,Decimal(0)) if items and all(value is not None for value in items) else None
     def value(rows):
         values=[]
         for row in rows:
@@ -21,6 +23,11 @@ def enrich(display,ledger):
                 continue
             values.extend(index.get(key,[None]))
         return total(values)
+    return value
+
+
+def enrich(display,ledger):
+    value=lookup(ledger)
     for card in display['period_cards']:
         card['minimum_plan']=value(row for row in ledger['rows'] if row['code']==card['code'])
         for item in card.get('type_totals',[]):
