@@ -161,7 +161,7 @@ def execute(run,connector=None):
         metadata['forecast_materialized_version']=SQL_FORECAST_VERSION
         metadata['plan_forecast_version']=FORECAST_VERSION
         for mode,definition in definitions.items():
-            batch=private_sql(definition,mode,run.pk,original_rules=enabled(run),regional_policy=regions.enabled(run),regional_gates=regions.gate_version(run),original_authors=config.get('author_allocation')=='original-v1',planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules',[])))
+            batch=private_sql(definition,mode,run.pk,original_rules=enabled(run),regional_policy=regions.enabled(run),regional_gates=regions.gate_version(run),original_authors=config.get('author_allocation')=='original-v1',planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules',[])),missing_plan_actual=True)
             from .version_thresholds import patch as patch_thresholds,TABLE as THRESHOLD_TABLE
             if config.get('payout_threshold_timeline'):batch=patch_thresholds(batch,table='#share_payout_thresholds',required=True)
             batch=batch.replace(THRESHOLD_TABLE,'#share_payout_thresholds')
@@ -244,6 +244,8 @@ def execute(run,connector=None):
         metadata['partner_premium_version']=PARTNER_VERSION
         from .report_read_models import VERSION as READ_VERSION
         metadata['report_read_models_version']=READ_VERSION
+        from .plan_execution import VERSION as EXECUTION_VERSION
+        metadata['missing_plan_policy']=EXECUTION_VERSION
         from .department_slices import VERSION as SLICE_VERSION
         metadata['department_slices_version']=SLICE_VERSION
         if not any(item['report'] for item in metadata['counts'].values()):raise ValidationError('Расчёт не вернул строк. Пустой результат не подставлен.')

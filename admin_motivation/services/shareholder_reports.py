@@ -135,6 +135,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     matching=matcher(query);personal_matching=matcher(query,products=False)
     sections=[];rows=[];performance=[];department=[];coefficient_performance=[]
     lifetime_total=ZERO
+    missing_plan_requires_recalculation=False
     for kind in kinds:
         tag=KINDS[kind]
         search=query.get('search','').strip().casefold()
@@ -161,6 +162,9 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             basis=raw
         # Summary screens never consume detailed execution rows.
         selected=[row for row in raw if matching(row) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
+        from .plan_execution import VERSION as EXECUTION_VERSION
+        if run.metadata.get('missing_plan_policy')!=EXECUTION_VERSION:
+            missing_plan_requires_recalculation|=any(period_code(row.get('КварталМотивации')) in ('2','3','4','5') and not Decimal(str(row.get('СуммаПланUSD') or 0)) and Decimal(str(row.get('СуммаОтгрузокUSD') or 0))!=0 for row in selected)
         if personal and not selected:continue
         source=None
         if detailed or defer_detail:
@@ -262,7 +266,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     minimum_rows=load_minimum(run,query,periods,kinds,cache_result=True,compact=minimum_summary) if include_minimum else []
     from .department_slices import read as read_slices,VERSION as SLICE_VERSION
     slices=read_slices(run,query,periods,kinds,rows) if include_slices else []
-    return {'lifetime_total':lifetime_total if include_lifetime_total else None,'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('forecast_materialized_version')=='sql-plan-forecast-v1',
+    return {'missing_plan_requires_recalculation':missing_plan_requires_recalculation,'lifetime_total':lifetime_total if include_lifetime_total else None,'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('forecast_materialized_version')=='sql-plan-forecast-v1',
         'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
         'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
         'currency':currency,'payout_threshold_year':2026,'payout_threshold_as_of':str(run.as_of),'payout_threshold_timeline':run.configuration.get('payout_threshold_timeline',[]),'payout_threshold':for_date(run.configuration.get('payout_threshold_timeline',[]),run.as_of,run.configuration['payout_threshold'])}

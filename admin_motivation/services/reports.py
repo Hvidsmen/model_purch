@@ -191,7 +191,8 @@ def total(rows, key):
 
 
 def ratio(actual, plan, zero_plan_is_actual=False):
-    if not plan: return Decimal(1) if actual and zero_plan_is_actual else None
+    if actual is None and plan is None:return None
+    if not plan: return (Decimal(1) if actual else Decimal(0)) if zero_plan_is_actual else None
     return actual / plan
 
 

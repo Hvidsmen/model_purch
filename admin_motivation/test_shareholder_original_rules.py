@@ -135,8 +135,9 @@ class OriginalSnapshotTests(TestCase):
         self.assertFalse(response.context['presentation']['show_catchup'])
         self.assertEqual(response.context['presentation']['potential_bonus'],300)
         self.assertEqual(response.context['presentation']['total'],0)
-        self.assertContains(response,'+ к годовой при вып. плана',count=2)
-        self.assertContains(response,'300,00 USD',count=2)
+        cards=response.content.decode().split('id="my-premium-periods"',1)[1].split('id="today-products"',1)[0]
+        self.assertEqual(cards.count('+ к годовой при вып. плана'),2)
+        self.assertEqual(cards.count('300,00 USD'),2)
 
     def test_worker_requires_and_saves_year_gates_before_publication(self):
         from uuid import uuid4

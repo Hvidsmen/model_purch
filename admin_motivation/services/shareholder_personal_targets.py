@@ -21,5 +21,7 @@ def targets(rows,periods):
         if not all(q in quarters and quarters[q][2] for q in coverage):continue
         plan=sum((quarters[q][0] for q in coverage),Decimal(0))
         fact=sum((quarters[q][1] for q in coverage),Decimal(0))
-        result[code]={'plan':plan,'fact':fact,'ratio':ratio(fact,plan),'personal_plan':True}
+        from .plan_execution import inputs
+        plan,fact=inputs(plan,fact)
+        result[code]={'plan':plan,'fact':fact,'ratio':ratio(fact,plan,True),'personal_plan':True}
     return result

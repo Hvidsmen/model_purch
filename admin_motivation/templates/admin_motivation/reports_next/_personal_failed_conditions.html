@@ -1,6 +1,6 @@
 {% load report_format %}{% if personal_failed_conditions %}
 <section class="nr-note" role="note" aria-label="Невыполненные условия выплаты">
 <strong>Что осталось до выполнения условий выплаты</strong>
-<ul>{% for condition in personal_failed_conditions %}<li><strong>{{ condition.period }} · {{ condition.label }}</strong> — {% if condition.remaining != None %}осталось {% if condition.small_remaining %}менее 0,01{% else %}{{ condition.remaining|report_cash }}{% endif %} USD до порога выплаты.{% else %}остаток нельзя определить по сохранённой базе плана.{% endif %}</li>{% endfor %}</ul>
+<ul>{% for condition in personal_failed_conditions %}<li><strong>{{ condition.period }} · {{ condition.label }}</strong> — {% if condition.remaining != None %}осталось {% if condition.small_remaining %}менее 0,01{% else %}{{ condition.remaining|report_cash }}{% endif %} USD до порога выплаты.{% elif condition.no_fact %}факт продаж отсутствует, выполнение — 0%.{% else %}остаток нельзя определить по сохранённой базе плана.{% endif %}</li>{% endfor %}</ul>
 </section>
 {% endif %}
