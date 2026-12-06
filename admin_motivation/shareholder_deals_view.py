@@ -4,11 +4,13 @@ from django.http import FileResponse, JsonResponse
 from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import reverse
+from time import perf_counter
 from .services import shareholder_deals, shareholder_reports
 from .services.deal_presentation import COLUMNS, page_csv
 
 
 def report(request, run):
+    started=perf_counter()
     # Caller has checked shareholder access and the completed snapshot version.
     from .services.shareholder_scope import query as scoped_query,report_kinds
     query = scoped_query(request.GET)
@@ -28,7 +30,11 @@ def report(request, run):
     except ValidationError as exc:
         errors = exc.messages
     if '_column_choices' in query or '_partner_column_choices' in query:
-        return JsonResponse({'errors':errors},status=400) if errors else JsonResponse((data or {}).get('column_choices',{'options':[],'more':False}))
+        response=JsonResponse({'errors':errors},status=400) if errors else JsonResponse((data or {}).get('column_choices',{'options':[],'more':False}))
+        from .services.report_read_models import ready
+        response['Server-Timing']=f'column_choices;dur={(perf_counter()-started)*1000:.1f}'
+        response['X-Report-Read-Layer']='sql' if ready(run) else 'archive'
+        return response
     if choices_only:
         return JsonResponse({'errors': errors}, status=400) if errors else JsonResponse({
             'html': render_to_string('admin_motivation/reports_next/_deal_filter_fields.html', {'filters': filters}, request=request)})
