@@ -167,6 +167,7 @@ def main():
     parser.add_argument('--source')
     parser.add_argument('--workspace')
     parser.add_argument('--resume-snapshot',action='store_true')
+    parser.add_argument('--reuse-export',action='store_true')
     parser.add_argument('--retry-database')
     parser.add_argument('--snapshot-only',action='store_true')
     parser.add_argument('--run-prepared',action='store_true')
@@ -178,6 +179,7 @@ def main():
     from portal.sqlserver_trial_config import database_config,trial_name
     trial_name(options.database)
     base=ROOT/'.local'/'sqlserver-trial'
+    if options.reuse_export and not options.resume_snapshot:raise RuntimeError('--reuse-export применяется только при продолжении переноса.')
     if options.run_prepared and options.resume_snapshot:raise RuntimeError('Выберите только один режим продолжения.')
     if options.retry_database and not options.resume_snapshot:raise RuntimeError('--retry-database применяется только с --resume-snapshot.')
     if options.run_prepared:
@@ -193,7 +195,10 @@ def main():
             workspace,metadata=resumable_snapshot(base,options.workspace)
             if options.retry_database:metadata=retarget_snapshot(workspace,metadata,options.retry_database)
             print('Продолжение с готовой копии; повторное копирование SQLite не требуется: '+str(workspace),flush=True)
-            export_snapshot(workspace)
+            if options.reuse_export:
+                if not (workspace/'data.json').is_file():raise RuntimeError('Нет сохранённого data.json.')
+                print('Используется существующая выгрузка data.json без повторного создания.',flush=True)
+            else:export_snapshot(workspace)
         else:
             workspace=Path(options.workspace).resolve() if options.workspace else base/(datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6])
             if workspace.exists():raise RuntimeError('Рабочая папка тестового запуска уже существует; перезапись запрещена.')
@@ -217,7 +222,7 @@ def main():
         managed(env,'migrate','--noinput','--verbosity=1')
         managed(env,'sqlserver_trial_data','clear-seeds')
         print('6. Загрузка данных…',flush=True)
-        managed(env,'loaddata',str(workspace/'data.json'),'--verbosity=1')
+        managed(env,'sqlserver_trial_load',str(workspace/'data.json'),'--verbosity=1')
         managed(env,'sqlserver_trial_data','reseed')
         print('7. Сверка всех таблиц, связей и JSON…',flush=True)
         managed(env,'sqlserver_trial_data','verify','--report='+str(workspace/'verified.json'))
