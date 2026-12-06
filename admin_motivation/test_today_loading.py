@@ -9,23 +9,28 @@ class TodayLoadingTests(TestCase):
     setUp=fixtures.SnapshotTests.setUp
     url=fixtures.SnapshotTests.url
 
-    def test_initial_screen_skips_forecast_and_product_tree_without_changing_cards(self):
+    def test_initial_screen_shows_product_tree_and_skips_hidden_forecast_without_changing_cards(self):
         query={'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'RUB','period':'1'}
         with patch('admin_motivation.services.plan_premium_forecast.load',side_effect=AssertionError('Hidden forecast must not load')):
             with patch.object(shareholder_reports,'manager_detail_report',wraps=manager_detail_report) as build:
                 initial=self.client.get(self.url('today'),query)
         self.assertEqual(initial.status_code,200)
-        self.assertFalse(initial.context['today_full'])
+        self.assertTrue(initial.context['today_full'])
+        self.assertFalse(initial.context['today_forecast_ready'])
         self.assertTrue(build.called)
-        self.assertTrue(all(call.kwargs['include_products'] is False for call in build.call_args_list))
+        self.assertTrue(all(call.kwargs['include_products'] is True for call in build.call_args_list))
         full=self.client.get(self.url('today'),{**query,'today_section':'products'})
         self.assertTrue(full.context['today_full'])
         for field in ('total','base','annual_accrual'):
             self.assertEqual(initial.context['presentation'][field],full.context['presentation'][field])
         for field in ('today_goals','today_department'):
             self.assertEqual(initial.context[field],full.context[field])
-        self.assertNotContains(initial,'data-premium-schema')
-        self.assertContains(initial,'data-today-products-url=')
+        self.assertContains(initial,'data-premium-schema')
+        self.assertNotContains(initial,'data-today-products-url=')
+        self.assertNotContains(initial,'Открыть товарную матрицу')
+        self.assertNotContains(initial,'id="today-products" open')
+        self.assertContains(initial,'id="today-products"')
+        self.assertTrue(any(section['data']['nodes'] for section in initial.context['ledger']['sections']))
         self.assertEqual(initial.context['query']['period'],'1')
 
     def test_requested_forecast_loads_only_on_demand_and_preserves_filters(self):

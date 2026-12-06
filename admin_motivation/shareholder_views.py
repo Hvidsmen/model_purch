@@ -202,10 +202,11 @@ def report(request,pk,kind):
             today_section=query.get('today_section','') if kind=='today' else ''
             if kind=='today' and today_section not in ('','products','forecast'):
                 return HttpResponseBadRequest('Неизвестный раздел кабинета.')
-            today_full=kind!='today' or bool(today_section) or bool(query.get('export'))
+            today_full=True
             product_view=query.get('product_view','products') if kind=='today' else 'products'
             if product_view not in ('products','partners'):return HttpResponseBadRequest('Неизвестный вид товарной премии.')
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=kind=='today' and today_full and product_view!='partners',include_products=today_full and product_view!='partners',include_lifetime_total=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry'),include_slices=kind=='team',minimum_summary=kind in ('team','registry'))
+            today_forecast_ready=kind=='today' and (today_section=='forecast' or bool(query.get('export'))) and product_view!='partners'
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=today_forecast_ready,include_products=today_full and product_view!='partners',include_lifetime_total=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry'),include_slices=kind=='team',minimum_summary=kind in ('team','registry'))
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             if kind in ('team','registry'):
@@ -238,7 +239,7 @@ def report(request,pk,kind):
                     if product_view=='partners' and today_full:
                         from .services.personal_partner_premiums import build as partner_premiums
                         context['partner_premiums']=partner_premiums(run,query)
-                    context.update(today_full=today_full,today_forecast_ready=today_full and product_view!='partners',today_section=today_section,
+                    context.update(today_full=today_full,today_forecast_ready=today_forecast_ready,today_section=today_section,
                         today_forecast_url='?'+dict_query(lazy_query,today_section='forecast',product_view='products').urlencode(),
                         today_products_url='?'+dict_query(lazy_query,today_section='products').urlencode()+'#today-products')
             if kind=='detail':
