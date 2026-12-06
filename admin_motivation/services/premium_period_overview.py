@@ -4,16 +4,18 @@ PERIODS = (('1', '1 квартал'), ('2', '2 квартал (1–2)'), ('3', '
 
 
 def period_tabs(query, selected):
+    selected = set(selected)
     tabs = []
     for code, label in PERIODS:
         params = query.copy()
         for key in list(params):
             if key in ('export', 'page') or key.startswith('page_'):
                 params.pop(key, None)
-        params.setlist('period', [code])
-        active = list(selected) == [code]
+        active = code in selected
+        next_selected = selected - {code} if active and len(selected) > 1 else selected | {code}
+        params.setlist('period', [value for value, _ in PERIODS if value in next_selected])
         tabs.append({'label': label, 'code': code, 'url': '?' + params.urlencode(), 'active': active})
-    return {'tabs': tabs, 'label': dict(PERIODS).get(selected[0], '') if len(selected) == 1 else ''}
+    return {'tabs': tabs, 'label': ', '.join(label for code, label in PERIODS if code in selected)}
 
 
 def default_period(run):

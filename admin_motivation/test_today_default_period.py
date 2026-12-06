@@ -23,3 +23,18 @@ class TodayDefaultPeriodTests(TestCase):
             self.assertEqual(response.context['query'].getlist('period'),[expected])
             self.assertEqual([tab['code'] for tab in response.context['today_periods']['tabs'] if tab['active']],[expected])
             self.assertNotContains(response,'data-premium-period="all"')
+
+
+class MultiplePeriodLinkTests(SimpleTestCase):
+    def test_toggle_adds_removes_and_preserves_filters(self):
+        from django.http import QueryDict
+        from urllib.parse import parse_qs
+        from .services.premium_period_overview import period_tabs
+        query=QueryDict('period=1&period=3&author=Иванов&currency=RUB&today_section=forecast&page=2')
+        tabs=period_tabs(query,['1','3'])['tabs']
+        for code,expected in [('1',['3']),('2',['1','2','3']),('3',['1'])]:
+            params=parse_qs(next(tab['url'][1:] for tab in tabs if tab['code']==code))
+            self.assertEqual(params['period'],expected)
+            self.assertEqual(params['author'],['Иванов'])
+            self.assertEqual(params['today_section'],['forecast'])
+            self.assertNotIn('page',params)

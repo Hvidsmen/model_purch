@@ -81,7 +81,7 @@ class TodayReportTests(TestCase):
                     params=parse_qs(urlsplit(tab['url']).query)
                     self.assertEqual(params['author'],['Иванов'])
                     self.assertEqual(params['currency'],['USD'])
-                    self.assertEqual(params['period'],[tab['code']])
+                    self.assertEqual(params['period'],sorted({code,tab['code']}))
                 self.assertContains(response,'data-premium-period="4"')
             response=self.client.get(self.url('today'),query)
             self.assertEqual(response.context['query'].getlist('period'),['4'])
