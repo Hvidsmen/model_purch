@@ -100,8 +100,10 @@ def lookup(rows):
 
 
 def total(rows):
-    """Quarter contributions only: selecting the year must not count them twice."""
-    values = [row.get('annual_accrual') for row in rows if row['code'] in ('1', '2', '3', '4')]
+    """Use the saved yearly quarter sum only when no quarters are selected."""
+    rows = list(rows)
+    quarters = [row for row in rows if row['code'] in ('1', '2', '3', '4')]
+    values = [row.get('annual_accrual') for row in (quarters or [row for row in rows if row['code'] == '5'])]
     return sum(values, Decimal(0)) if values and all(value is not None for value in values) else None
 
 

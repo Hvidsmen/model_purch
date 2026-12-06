@@ -254,7 +254,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
                     'potential_bonus':potential[(item['subdivision'],item['author'],code)],
                     'bonus_quarters':bonus_quarters.get((item['subdivision'],item['author']),{}) if code=='5' else {},
                     'possible':item.get('possible_values',[None]*len(summary['columns']))[index],
-                    'annual_accrual':annual[(item['subdivision'],item['author'],code)] if code in '1234' else None,
+                    'annual_accrual':annual[(item['subdivision'],item['author'],code)] if code in '1234' else sum((annual[(item['subdivision'],item['author'],quarter)] for quarter in '1234'),ZERO),
                     'detail_url':reverse('motivation_shareholder_report',args=[run.pk,'detail'])+'?'+target.urlencode()})
     from .distribution_reporting import apply as apply_distribution
     from .distribution_sources import main_execution

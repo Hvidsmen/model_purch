@@ -13,6 +13,17 @@ class TodayReportTests(TestCase):
     setUp=fixtures.SnapshotTests.setUp
     url=fixtures.SnapshotTests.url
 
+    def test_year_tile_uses_all_quarter_contributions_and_shows_catchup(self):
+        from .models import ShareholderSnapshot
+        ShareholderSnapshot.objects.update_or_create(calculation=self.run,mode='combined',dataset='annual_pol',sequence=0,defaults={'payload':[
+            {'Подразделение':'Д-Москва','АвторСделки':'Иванов','Год':2026,'Квартал':q,'AnnualUSD':q*10,'AnnualRUB':q*100}
+            for q in range(1,5)]})
+        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','period':'5','currency':'RUB'})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.context['presentation']['annual_accrual'],D(1000))
+        self.assertContains(response,'+ к годовой премии')
+        self.assertNotContains(response,'Доплата к выплате')
+
     def test_saved_money_matches_personal_report_both_currencies_without_live_sql(self):
         with patch('admin_motivation.conns.connect_database',side_effect=AssertionError('Live SQL forbidden')):
             for currency in ('USD','RUB'):
@@ -23,7 +34,7 @@ class TodayReportTests(TestCase):
                 self.assertEqual(today.context['presentation']['total'],mine.context['presentation']['total'])
                 self.assertContains(today,'На сегодня')
                 self.assertNotContains(today,'nr-personal-horizontal')
-                self.assertContains(today,'shareholder_today.css?v=partner-view-v8')
+                self.assertContains(today,'shareholder_today.css?v=annual-cards-v9')
                 self.assertNotContains(today,'Сделки учитываются по исходным авторам')
                 self.assertNotContains(today,'Фильтры применяются к показу и Excel')
                 self.assertContains(today,'20.11.2026')
