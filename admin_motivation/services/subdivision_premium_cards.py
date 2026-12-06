@@ -5,6 +5,8 @@ from .annual_accrual import total as annual_total
 
 
 def cards(ledger,display,periods):
+    from .minimum_plan_premium import lookup
+    minimum=lookup(ledger)
     rows=defaultdict(list)
     for row in ledger['rows']:
         if row['code'] in periods:rows[row['subdivision'],row['code']].append(row)
@@ -21,7 +23,7 @@ def cards(ledger,display,periods):
             selected=rows[branch,code]
             if not selected:continue
             cell=dict(code=code,label='Год' if code=='5' else code+' квартал',
-                      annual_accrual=annual_total(selected))
+                      annual_accrual=annual_total(selected),minimum_plan=minimum(selected))
             for key in ('amount','possible','bonus','potential_bonus','total'):
                 cell[key]=total(row.get(key) for row in selected)
             for key in ('quarter','annual'):
@@ -43,3 +45,13 @@ def enrich_kind_forecasts(groups,display):
             values=forecasts[group['subdivision'],group['kind'],cell['code']]
             for metric in ('quarter','annual'):
                 cell['forecast_'+metric]=total(row.get(metric) for row in values)
+
+
+def enrich_kind_minimums(groups,ledger):
+    from .minimum_plan_premium import lookup
+    minimum=lookup(ledger)
+    selected=defaultdict(list)
+    for row in ledger['rows']:selected[row['subdivision'],row['kind'],row['code']].append(row)
+    for group in groups:
+        for cell in group['cells']:
+            cell['minimum_plan']=minimum(selected[group['subdivision'],group['kind'],cell['code']])

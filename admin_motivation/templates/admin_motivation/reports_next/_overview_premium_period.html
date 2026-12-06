@@ -1,8 +1,8 @@
 {% load report_format %}
 <article class="sh-premium-card" {% if subdivision_card %}data-subdivision-premium="{{ cell.code }}"{% else %}data-kind-premium="{{ cell.code }}"{% endif %}><header><h3>{{ cell.label|shareholder_period_label }}</h3><span class="sh-card-currency">{{ ledger.currency }}</span></header>
-<span class="sh-card-caption">{% if cell.code == '5' %}Годовая премия{% else %}Премия{% endif %} с учётом выполнения плана</span><strong class="sh-card-amount">{{ cell.amount|report_cash }}</strong>
+<span class="sh-card-caption">Начислено до распределения</span><strong class="sh-card-amount">{{ cell.total|report_cash }}</strong>
+<div class="sh-card-possible"><span>Мин. премия при 100% плана</span><b>{{ cell.minimum_plan|report_cash }}</b></div>
 {% if cell.code != '5' %}<div class="sh-card-accrual"><span>В годовую премию</span><b>{{ cell.annual_accrual|report_cash }}</b></div>{% endif %}
-<div class="sh-card-possible"><span>{% if cell.code == '5' %}Возможная годовая премия{% else %}Возможная премия{% endif %}</span><b>{{ cell.possible|report_cash }}</b></div>
-{% if cell.code == '5' %}{% if presentation.show_catchup %}<div class="sh-card-possible"><span>Доплата за кварталы с учётом выполнения</span><b>{{ cell.bonus|report_cash }}</b></div><div class="sh-card-possible"><span>Возможная доплата за кварталы</span><b>{{ cell.potential_bonus|report_cash }}</b></div>{% endif %}<div class="sh-card-accrual"><span>Итого к выплате за год</span><b>{{ cell.total|report_cash }}</b></div>
-{% else %}{% endif %}
+<div class="sh-card-possible" title="Невыплаченные квартальные премии. Справочная сумма при выполнении годового условия; в начисление не включена."><span>+ к годовой при вып. плана</span><b>{{ cell.potential_bonus|report_cash }}</b></div>
+{% if cell.code == '5' %}<div class="sh-card-accrual"><span>Доплата к выплате</span><b>{{ cell.bonus|report_cash }}</b></div>{% endif %}
 </article>

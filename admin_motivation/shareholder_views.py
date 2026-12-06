@@ -206,7 +206,7 @@ def report(request,pk,kind):
             product_view=query.get('product_view','products') if kind=='today' else 'products'
             if product_view not in ('products','partners'):return HttpResponseBadRequest('Неизвестный вид товарной премии.')
             today_forecast_ready=kind=='today' and (today_section=='forecast' or bool(query.get('export'))) and product_view!='partners'
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=today_forecast_ready,include_products=today_full and product_view!='partners',include_lifetime_total=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry'),include_slices=kind=='team',minimum_summary=kind in ('team','registry'))
+            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=today_forecast_ready,include_products=today_full and product_view!='partners',include_lifetime_total=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry','executive'),include_slices=kind=='team',minimum_summary=kind in ('team','registry','executive'))
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             if kind in ('team','registry'):
@@ -256,7 +256,10 @@ def report(request,pk,kind):
                 from .services.subdivision_premium_cards import cards as subdivision_premium_cards
                 context['subdivision_premiums']=subdivision_premium_cards(data,display,periods)
             if kind=='executive':
-                macro=reports.macro_rows(data,periods);context['macro_rows']=macro
+                macro=reports.macro_rows(data,periods)
+                from .services.subdivision_premium_cards import enrich_kind_minimums
+                enrich_kind_minimums(macro,data)
+                context['macro_rows']=macro
                 from .services.reports_next_presenter import performance_matrix
                 global_bases=[r for r in data['plan_fact'] if r['formula']=='Подразделение(Глобально)']
                 context['macro_bases']=performance_matrix(global_bases,display['period_columns'])
