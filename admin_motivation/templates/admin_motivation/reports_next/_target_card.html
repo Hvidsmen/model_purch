@@ -19,5 +19,6 @@
 <div class="nr-target-track" role="progressbar" aria-label="Выполнение плана: {{ row.subdivision }} · {{ row.kind }} · {{ target.label }}" aria-valuemin="0" aria-valuemax="100"{% if target.ratio != None %} aria-valuenow="{{ target.progress|stringformat:'.2f' }}"{% endif %}><i style="width:{{ target.progress|stringformat:'.2f' }}%"></i></div>
 <div class="nr-target-facts"><div><span>Факт</span><strong>{{ target.fact|report_cash }} USD</strong></div><div><span>План · 100%</span><strong>{{ target.plan|report_cash }} USD</strong></div></div>
 {% endif %}
+{% if kind == 'detail' and personal_failed_conditions %}{% with row_conditions=row|row_failed_conditions:personal_failed_conditions %}{% include 'admin_motivation/reports_next/_personal_failed_conditions.html' with personal_failed_conditions=target|target_failed_conditions:row_conditions %}{% endwith %}{% endif %}
 </article>
 

@@ -215,6 +215,9 @@ def report(request,pk,kind):
             for section in display['team_sections']:section['page']=Paginator(section['rows'],50).get_page(query.get(section['page_parameter'],1))
             context.update(ledger=data,presentation=display,has_distribution=any(row.get("distributed_total") is not None for row in data["rows"]),page_query=query.urlencode(),
                 employee_page=Paginator(display['employees'],50).get_page(query.get('page',1)),ledger_page=Paginator(display['registry_rows'],50).get_page(query.get('page',1)))
+            if kind in ('mine','detail'):
+                from .services.personal_period_explanations import failed_conditions
+                context['personal_failed_conditions']=failed_conditions(data)
             if kind in ('mine','today'):
                 display.update(rewrite_links(personal_details({**data,'shareholder_forecast':False} if kind=='today' else data,query,period_codes=periods),run))
                 from .services.personal_period_explanations import enrich as enrich_personal_explanations
@@ -223,9 +226,6 @@ def report(request,pk,kind):
                 enrich_minimum(display,data)
                 from .services.personal_matrix_premiums import enrich as enrich_matrix_premiums
                 enrich_matrix_premiums(display,data)
-                if kind=='mine':
-                    from .services.personal_period_explanations import failed_conditions
-                    context['personal_failed_conditions']=failed_conditions(data)
                 if kind=='today':
                     from .services.shareholder_today import enrich as enrich_today
                     enrich_today(context,data,display,query,run)
