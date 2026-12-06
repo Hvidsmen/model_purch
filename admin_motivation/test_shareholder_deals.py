@@ -112,6 +112,21 @@ class ClosedDealsTests(TestCase):
         for column, _, _ in shareholder_deals.COLUMNS:
             self.assertIn('[' + column + ']', sql)
 
+    def test_navigation_keeps_explanations_and_cleans_deal_specific_parameters(self):
+        from urllib.parse import urlsplit,parse_qs
+        response=self.client.get(self.url,self.query('&author=Иванов&col_11=D&col_sort=6&deal_view=partners'))
+        self.assertEqual(response.status_code,200)
+        navigation=response.context['navigation']
+        self.assertEqual([item['title'] for item in navigation if item['active']],['Факт закрытых сделок'])
+        for label in ('Коэффициенты и сегменты','Как считается премия · кратко'):
+            item=next(item for item in navigation if item['title']==label)
+            self.assertContains(response,label)
+            self.assertIn(str(self.run.pk),item['url'])
+            params=parse_qs(urlsplit(item['url']).query)
+            self.assertEqual(params['author'],['Иванов'])
+            self.assertEqual(params['subdivision'],['Д-Питер'])
+            for key in ('col_11','col_sort','deal_view','start','end'):self.assertNotIn(key,params)
+
     def test_initial_screen_and_access_control(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)

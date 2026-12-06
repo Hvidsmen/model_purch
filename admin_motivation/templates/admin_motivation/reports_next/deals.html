@@ -4,7 +4,7 @@
 {% if shareholder_report %}<link rel="stylesheet" href="{% static 'admin_motivation/shareholders.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'admin_motivation/deal_views.css' %}?v=partner-single-scroll-v2">
 <section class="content native-report nr-page nr-deals-page">
-{% if shareholder_report %}<a class="nr-back" href="{% url 'motivation_shareholders' %}">← Расчёты для акционеров</a><nav class="sh-nav" aria-label="Отчёты одного расчёта">{% for item in navigation %}<a href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.title }}</a>{% endfor %}</nav>{% else %}{% include 'admin_motivation/reports_next/_tabs.html' with new_reports=True %}
+{% if shareholder_report %}<a class="nr-back" href="{% url 'motivation_shareholders' %}">← Расчёты для акционеров</a>{% include 'admin_motivation/reports_next/_shareholder_navigation.html' %}{% else %}{% include 'admin_motivation/reports_next/_tabs.html' with new_reports=True %}
 <a class="nr-back" href="{% url 'motivation_reports' %}">← Отчёты</a>
 {% include 'admin_motivation/reports_next/_navigation.html' %}{% endif %}
 <div class="nr-heading"><div>{% if not shareholder_report %}<span class="nr-eyebrow">Мотивация / фактические отгрузки</span>{% endif %}<h1>Факт закрытых сделок</h1>{% if not shareholder_report %}<p class="nr-subtitle">От отгрузок — к возможной мотивации. Все поля прежнего отчёта сохранены.</p>{% endif %}</div><span class="nr-status">Факт · USD</span></div>
