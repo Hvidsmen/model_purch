@@ -21,8 +21,25 @@ class TodayReportTests(TestCase):
         response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','period':'5','currency':'RUB'})
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.context['presentation']['annual_accrual'],D(1000))
+        self.assertEqual(response.context['presentation']['cumulative']['annual_accrual'],D(1000))
         self.assertContains(response,'+ к годовой премии')
         self.assertNotContains(response,'Доплата к выплате')
+
+    def test_cumulative_card_includes_previous_quarters_without_changing_selected_card(self):
+        from .models import ShareholderSnapshot
+        chunk=self.run.chunks.get(dataset='report_pol')
+        first=[r for r in chunk.payload if period_code(r['КварталМотивации'])=='1']
+        chunk.payload.extend(dict(row,КварталМотивации='2 Квартал(1-2 кв)') for row in first)
+        chunk.save()
+        query={'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD'}
+        for code in ('2','3','5'):
+            page=self.client.get(self.url('today'),{**query,'period':code})
+            reference=self.client.get(self.url('mine'),{**query,'period':[str(i) for i in range(1,int(code)+1)]})
+            display=page.context['presentation']
+            self.assertEqual(display['cumulative']['total'],reference.context['presentation']['total'])
+            self.assertTrue({card['code'] for card in display['period_cards']} <= {code})
+            self.assertEqual(display['cumulative']['label'],'Итого за год' if code=='5' else 'Итого за ('+', '.join(str(i) for i in range(1,int(code)+1))+' кв.)')
+            self.assertContains(page,display['cumulative']['label'])
 
     def test_saved_money_matches_personal_report_both_currencies_without_live_sql(self):
         with patch('admin_motivation.conns.connect_database',side_effect=AssertionError('Live SQL forbidden')):

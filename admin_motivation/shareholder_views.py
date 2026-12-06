@@ -226,6 +226,8 @@ def report(request,pk,kind):
                 enrich_minimum(display,data)
                 from .services.personal_matrix_premiums import enrich as enrich_matrix_premiums
                 enrich_matrix_premiums(display,data)
+                from .services.personal_cumulative_summary import enrich as enrich_cumulative
+                enrich_cumulative(display,data,query,run)
                 if kind=='today':
                     from .services.shareholder_today import enrich as enrich_today
                     enrich_today(context,data,display,query,run)
