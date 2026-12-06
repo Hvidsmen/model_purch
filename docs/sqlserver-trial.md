@@ -203,3 +203,25 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 
 Папка Workspace должна соответствовать вашему запуску. Ошибочная тестовая
 база не удаляется; рабочая SQLite не переключается до завершения проверок.
+
+### MemoryError при загрузке большого data.json
+
+`sqlserver_trial_load` читает JSON-массив по одному объекту, сохраняя штатные
+транзакции, IDENTITY и связи Django. Память зависит от крупнейшей записи,
+а не размера всей выгрузки. Команда разрешена только в помеченной базе
+текущего тестового запуска на этапе `loading`. Оборванная выгрузка вызывает
+ошибку и откат транзакции; сверка и probe остаются обязательными.
+
+После обновления кода существующую выгрузку можно использовать повторно:
+
+```powershell
+$trialPath = 'D:\model_purch\.local\sqlserver-trial\20261206-000626-bec6b5'
+$retryDatabase = 'Portal_Test_' + (Get-Date -Format 'yyyyMMddHHmmss')
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\sqlserver_trial.ps1 -Mode Resume -Workspace $trialPath -RetryDatabase $retryDatabase -ReuseExport -TrustServerCertificate -Launch
+```
+
+`-ReuseExport` допустим только с `Resume`: новые SQLite-копии и новый JSON
+не создаются. Выгрузка должна соответствовать подготовленной копии источника.
+Используется новая пустая тестовая база; предыдущая тестовая база не удаляется.
+При повреждении/обрыве JSON повторите Resume без `-ReuseExport`, чтобы
+пересоздать выгрузку из существующей копии SQLite.

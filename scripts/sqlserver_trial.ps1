@@ -7,6 +7,7 @@
     [ValidateSet("Prepare","Resume","Run")][string]$Mode = "Prepare",
     [int]$Port = 8010,
     [switch]$Launch,
+    [switch]$ReuseExport,
     [switch]$TrustServerCertificate,
     [string]$RetryDatabase = ""
 )
@@ -40,6 +41,7 @@ if ($Workspace) { $trialArgs += @("--workspace", $Workspace) }
 if ($RetryDatabase) { $trialArgs += @("--retry-database", $RetryDatabase) }
 if ($Mode -eq "Run") { $trialArgs += "--run-prepared" }
 elseif ($Mode -eq "Resume") { $trialArgs += "--resume-snapshot" }
+if ($ReuseExport) { $trialArgs += "--reuse-export" }
 if ($Launch -and $Mode -ne "Run") { $trialArgs += "--serve" }
 & $trialPython -X utf8 @trialArgs
 if ($LASTEXITCODE -ne 0) { throw "Тестовый перенос остановлен. Рабочая база и start.ps1 не изменены." }
