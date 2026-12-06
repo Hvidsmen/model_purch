@@ -139,7 +139,7 @@ def financier_read_request(request):
     if match and match.url_name in {'motivation_reviews', 'motivation_review'}:
         return True
     allowed = {
-        'motivation_how_calculated', 'motivation_calculation_guide_2026', 'motivation_calculation_guide', 'motivation_distributions', 'motivation_distribution_detail',
+        'motivation_how_calculated','motivation_coefficient_details', 'motivation_calculation_guide_2026', 'motivation_calculation_guide', 'motivation_distributions', 'motivation_distribution_detail',
         'index_admin_motivation', 'coeff_subdivisions_admin_motivation',
         'motivation_directors_local', 'motivation_discount_segments', 'motivation_coefficient_coverage','motivation_planning_group_rules',
         'motivation_main_job_monitor', 'motivation_calculation_monitor', 'motivation_prepared_sales_monitor', 'motivation_main_calculations', 'motivation_moscow_reports', 'motivation_main_plan_report', 'motivation_reports', 'motivation_report', 'motivation_plan_summary', 'motivation_reports_next', 'motivation_report_next', 'motivation_report_all_2026',

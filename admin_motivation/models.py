@@ -1244,3 +1244,31 @@ from .fao_models import FaoWorkflow, FaoReview, FaoDocument, FaoCorrection, FaoP
 from .employee_directory_models import PoliticianEmployee, EmployeeDirectoryImport, EmployeeDirectoryImportLock
 
 from .staff_plan_models import StaffPlanCalculation
+
+
+class CoefficientReportSummary(models.Model):
+    calculation = models.ForeignKey(ShareholderCalculation, on_delete=models.CASCADE, related_name='coefficient_summaries')
+    subdivision = models.CharField(max_length=255)
+    author = models.CharField(max_length=255)
+    kind = models.CharField(max_length=32)
+    currency = models.CharField(max_length=3)
+    payload = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['calculation','subdivision','author','kind','currency'], name='coefficient_summary_identity')]
+
+
+class CoefficientReportDetail(models.Model):
+    summary = models.ForeignKey(CoefficientReportSummary, on_delete=models.CASCADE, related_name='details')
+    position = models.PositiveIntegerField()
+    payload = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['summary','position'], name='coefficient_detail_position')]
+
+
+class CoefficientReportState(models.Model):
+    calculation = models.OneToOneField(ShareholderCalculation, on_delete=models.CASCADE, primary_key=True)
+    version = models.CharField(max_length=64)
+    configuration = models.JSONField(default=dict)
+    prepared_at = models.DateTimeField(auto_now=True)
