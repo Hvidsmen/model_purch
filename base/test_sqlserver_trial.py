@@ -141,11 +141,12 @@ class TrialExportEncodingTests(SimpleTestCase):
             backup_sqlite(source,workspace/'source-original.sqlite3')
             backup_sqlite(source,workspace/'source.sqlite3')
             metadata={'database':'Portal_Test','server':'vm-dwh','run_id':'trial','source_sqlite':str(source)}
-            (workspace/'run.json').write_text(json.dumps(metadata),encoding='utf-8')
-            with patch('scripts.sqlserver_trial.backup_sqlite',side_effect=AssertionError('must not back up')):
-                found,saved=resumable_snapshot(base)
-            self.assertEqual(found,workspace)
-            self.assertEqual(saved,metadata)
+            for encoding in ('utf-8','utf-8-sig'):
+                (workspace/'run.json').write_text(json.dumps(metadata),encoding=encoding)
+                with patch('scripts.sqlserver_trial.backup_sqlite',side_effect=AssertionError('must not back up')):
+                    found,saved=resumable_snapshot(base)
+                self.assertEqual(found,workspace)
+                self.assertEqual(saved,metadata)
             (workspace/'source.sqlite3').unlink()
             with self.assertRaisesRegex(RuntimeError,'source.sqlite3'):resumable_snapshot(base)
 
