@@ -119,7 +119,7 @@ def resumable_snapshot(base,workspace=None):
         if not candidates:raise RuntimeError('Не найдена папка предыдущего переноса.')
         workspace=candidates[0]
     workspace=Path(workspace).resolve()
-    metadata=json.loads((workspace/'run.json').read_text(encoding='utf-8'))
+    metadata=json.loads((workspace/'run.json').read_text(encoding='utf-8-sig'))
     from portal.sqlserver_trial_config import trial_name
     trial_name(metadata.get('database'))
     if not metadata.get('run_id'):raise RuntimeError('В снимке нет идентификатора переноса.')
@@ -183,11 +183,11 @@ def main():
     if options.run_prepared and options.resume_snapshot:raise RuntimeError('Выберите только один режим продолжения.')
     if options.retry_database and not options.resume_snapshot:raise RuntimeError('--retry-database применяется только с --resume-snapshot.')
     if options.run_prepared:
-        workspace=Path(options.workspace).resolve() if options.workspace else Path(json.loads((base/'latest.json').read_text(encoding='utf-8'))['workspace'])
-        metadata=json.loads((workspace/'run.json').read_text(encoding='utf-8'))
-        if not (workspace/'verified.json').exists() or not json.loads((workspace/'verified.json').read_text(encoding='utf-8'))['passed']:
+        workspace=Path(options.workspace).resolve() if options.workspace else Path(json.loads((base/'latest.json').read_text(encoding='utf-8-sig'))['workspace'])
+        metadata=json.loads((workspace/'run.json').read_text(encoding='utf-8-sig'))
+        if not (workspace/'verified.json').exists() or not json.loads((workspace/'verified.json').read_text(encoding='utf-8-sig'))['passed']:
             raise RuntimeError('Нет успешного отчёта сверки.')
-        if not (workspace/'probe.json').exists() or not json.loads((workspace/'probe.json').read_text(encoding='utf-8'))['passed']:
+        if not (workspace/'probe.json').exists() or not json.loads((workspace/'probe.json').read_text(encoding='utf-8-sig'))['passed']:
             raise RuntimeError('Нет успешной проверки совместимости SQL Server.')
         env=trial_environment(workspace,metadata)
     else:
