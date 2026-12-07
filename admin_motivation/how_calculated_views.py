@@ -65,12 +65,16 @@ def report(request,pk):
             'periods':periods,'people':[],'mode':mode,'coefficients_url':'?'+target.urlencode(),
             'reports_url':reverse('motivation_reports')+'?year=2026','skip_motivation_workflow':True})
     fields=('subdivision','type','author')
-    if any(len(request.GET.getlist(field))>1 for field in fields):
-        return HttpResponseBadRequest('Выберите одно подразделение, один вид коэффициента и одного сотрудника.')
+    # Cross-report navigation may carry multiselects. Rights were already
+    # validated above; leave ambiguous selectors empty rather than fail.
+    for field in fields:
+        if len(query.getlist(field))>1:query.pop(field,None)
     ready=all(len(query.getlist(field))==1 and query.get(field) and request.GET.get(field) for field in fields)
     scope=current.get();available_kinds=[kind for kind in KINDS if scope is None or kind in scope.kinds]
     employee_links=compact.employee_links(run,available_kinds)
     choices={'subdivision':sorted(employee_links),'author':employee_links.get(query.get('subdivision'),{}).get(query.get('type'),[])}
+    if not query.get('type'):
+        choices['author']=sorted({author for authors in employee_links.get(query.get('subdivision'),{}).values() for author in authors})
     try:people=how_calculated.selected_report(run,query,kinds) if ready and run.state=='completed' else []
     except ValidationError as error:return HttpResponseBadRequest(' '.join(error.messages))
     from django.core.paginator import Paginator
