@@ -149,7 +149,12 @@ class HowCalculatedTests(TestCase):
         with patch('admin_motivation.how_calculated_views.how_calculated.report',side_effect=AssertionError('No forecast before selection')):
             page=self.client.get(self.url())
             self.assertEqual(self.client.get(self.url(),{'subdivision':'A','type':'Политики'}).context['people'],[])
-        self.assertEqual(self.client.get(self.url(),{'author':['One','Two']}).status_code,400)
+        self.assertEqual(self.client.get(self.url(),{'author':['One','Two']}).status_code,200)
+        multiple=self.client.get(self.url(),{'subdivision':'A','author':'One','type':['Политики','Продажи'],'currency':'RUB'})
+        self.assertEqual(multiple.status_code,200)
+        self.assertFalse(multiple.context['ready'])
+        self.assertEqual(multiple.context['selected'],{'subdivision':'A','author':'One','type':''})
+        self.assertContains(multiple,'Выберите вид коэффициента')
         self.assertEqual(page.status_code,200);self.assertEqual(page.context['mode'],'coefficients')
         self.assertContains(page,'Коэффициенты');self.assertContains(page,'Скидки')
         self.assertContains(self.client.get(reverse('motivation_reports'),{'year':'2026'}),'Как считается')
