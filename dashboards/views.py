@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 def options(query, as_of):
     result = {}
-    for field, allowed, default in [('method', ('threshold', 'abc'), 'threshold'),
+    for field, allowed, default in [('method', ('threshold', 'abc', 'dealer_size'), 'threshold'),
                                     ('scope', ('company', 'branch'), 'company'),
                                     ('measure', ('quantity', 'amount'), 'quantity'),
                                     ('period_mode', ('ltm', 'calendar'), 'ltm')]:
@@ -43,7 +43,7 @@ def options(query, as_of):
             raise ValidationError('Слишком длинное значение фильтра.')
     for field, default in [('s_max', 10), ('m_max', 50), ('l_max', 250)]:
         try:
-            result[field] = int(query.get(field, default))
+            result[field] = {'s_max':100,'m_max':499,'l_max':1999}[field] if result['method']=='dealer_size' else int(query.get(field, default))
         except (TypeError, ValueError):
             raise ValidationError('Границы размеров должны быть целыми числами.')
     if not 0 < result['s_max'] < result['m_max'] < result['l_max'] <= 1_000_000_000:
@@ -115,7 +115,7 @@ def dealer_export(request):
     response['Content-Disposition'] = 'attachment; filename="dealer-base-dynamics.csv"'
     response.write('\ufeff')
     writer = csv.writer(response, delimiter=';')
-    writer.writerow(['Границы S / M / L (шт.)', *report['thresholds']])
+    writer.writerow(['Границы мелких / средних / крупных (шт.)' if report['method']=='dealer_size' else 'Границы S / M / L (шт.)', *report['thresholds']])
     writer.writerow(['Период', 'Начало', 'Конец (не включая)', 'Группа', 'Дилеров', 'Значение', 'Мера', 'Масштаб'])
     for period in report['overview']:
         for group in period['groups']:

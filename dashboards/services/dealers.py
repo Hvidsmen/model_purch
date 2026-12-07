@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 THRESHOLD_GROUPS = ('S', 'M', 'L', 'XL')
+DEALER_SIZE_GROUPS = ('Мелкие', 'Средние', 'Крупные', 'Крупнейшие')
 ABC_GROUPS = ('C', 'B', 'A')
 ABSENT = 'Нет продаж'
 
@@ -22,9 +23,11 @@ def periods(as_of, mode='ltm'):
 
 def segment(values, method, measure, thresholds=(10, 50, 250)):
     active = {key: item for key, item in values.items() if item['quantity'] > 0}
-    if method == 'threshold':
+    if method in ('threshold','dealer_size'):
+        names=DEALER_SIZE_GROUPS if method=='dealer_size' else THRESHOLD_GROUPS
+        if method=='dealer_size':thresholds=(100,499,1999)
         s_max, m_max, l_max = thresholds
-        return {key: 'S' if item['quantity'] <= s_max else 'M' if item['quantity'] <= m_max else 'L' if item['quantity'] <= l_max else 'XL'
+        return {key: names[0] if item['quantity'] <= s_max else names[1] if item['quantity'] <= m_max else names[2] if item['quantity'] <= l_max else names[3]
                 for key, item in active.items()}
     weights = {key: max(item[measure], Decimal(0)) for key, item in active.items()}
     total = sum(weights.values())
@@ -41,7 +44,8 @@ def segment(values, method, measure, thresholds=(10, 50, 250)):
 def analyze(rows, options, as_of):
     method, scope, measure = options['method'], options['scope'], options['measure']
     thresholds = tuple(options.get(key, default) for key, default in [('s_max', 10), ('m_max', 50), ('l_max', 250)])
-    groups = ABC_GROUPS if method == 'abc' else THRESHOLD_GROUPS
+    if method=='dealer_size':thresholds=(100,499,1999)
+    groups = ABC_GROUPS if method == 'abc' else DEALER_SIZE_GROUPS if method=='dealer_size' else THRESHOLD_GROUPS
     rank = {name: index for index, name in enumerate(groups)}
     timeline = periods(as_of, options['period_mode'])
     valid_years = {period['year'] for period in timeline}
@@ -246,6 +250,7 @@ def analyze(rows, options, as_of):
             'filters': filter_choices,
             'rules': {'active': 'Активный дилер: чистое количество за период больше нуля в выбранном масштабе и в отображаемых филиалах. Возвраты сохраняют свой знак.',
                       'threshold': f'S: 0–{thresholds[0]} шт.; M: свыше {thresholds[0]}–{thresholds[1]}; L: свыше {thresholds[1]}–{thresholds[2]}; XL: свыше {thresholds[2]}. Пороги всегда в штуках.',
+                      'dealer_size': 'Мелкие: 0–100 шт.; средние: 101–499 шт.; крупные: 500–1999 шт.; крупнейшие: от 2000 шт. Группы всегда определяются по штукам, независимо от выбранной меры.',
                       'abc': 'A: первые 80%, B: следующие 15%, C: последние 5% положительной выбранной меры. Пересекающий границу дилер остаётся в предыдущей группе.',
                       'history': 'Новые в 2021 году — начальная наблюдаемая база; более ранняя история неизвестна.',
                       'scope': 'При масштабе «Компания» группы считаются по всей компании, фильтр филиала меняет только отображаемые продажи. В масштабе «Филиал» один дилер может учитываться в нескольких филиалах.'}}
