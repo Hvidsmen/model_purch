@@ -2,7 +2,6 @@
 import re
 from decimal import Decimal, InvalidOperation
 from .reports_next import period_code
-from .premium_period_overview import PERIODS
 
 GROUPS=('RAC','VRF','PROF','Остальное')
 ZERO=Decimal(0)
@@ -22,13 +21,16 @@ def group(value):
 
 
 def tables(ledger):
-    result=[]
+    groups={key:[{'sum':ZERO,'weight':ZERO,'missing':False} for _ in range(5)] for key in GROUPS}
+    found=False
     for section in ledger.get('sections',[]):
-        periods={}
-        for row in section.get('data',{}).get('_source_rows',[]):
-            code=period_code(row.get('КварталМотивации'))
-            if code not in dict(PERIODS):continue
-            groups=periods.setdefault(code,{key:[{'sum':ZERO,'weight':ZERO,'missing':False} for _ in range(5)] for key in GROUPS})
+        data=section.get('data',{})
+        source=data.get('_average_rate_rows',data.get('_source_rows',[]))
+        quarters=[row for row in source if period_code(row.get('КварталМотивации')) in ('1','2','3','4')]
+        # Annual rows repeat the quarter turnover; use them only for old
+        # snapshots that have no quarterly rows, never add both projections.
+        for row in quarters or [row for row in source if period_code(row.get('КварталМотивации'))=='5']:
+            found=True
             cells=groups[group(row.get('ГруппаПлановПродаж'))]
             for i,cell in enumerate(cells):
                 weight=number(row.get(f'K{i}Weight'))
@@ -36,10 +38,10 @@ def tables(ledger):
                 if weight is None or weight==0:continue
                 if weighted is None:cell['missing']=True;continue
                 cell['sum']+=weighted;cell['weight']+=weight
-        def average(cells):
-            weight=sum((cell['weight'] for cell in cells),ZERO)
-            return sum((cell['sum'] for cell in cells),ZERO)/weight if weight!=0 and not any(cell['missing'] for cell in cells) else None
-        for code,groups in sorted(periods.items()):
-            result.append({'kind':section['kind'],'period':dict(PERIODS)[code],
-                'rows':[{'label':'Общая ставка','rate':average([cell for cells in groups.values() for cell in cells]),'overall':True}, *[{'label':key,'rate':average(groups[key])} for key in GROUPS]]})
-    return result
+    def average(cells):
+        weight=sum((cell['weight'] for cell in cells),ZERO)
+        return sum((cell['sum'] for cell in cells),ZERO)/weight if weight!=0 and not any(cell['missing'] for cell in cells) else None
+    if not found:return []
+    return [{'period':'За все периоды','rows':[
+        {'label':'Общая ставка','rate':average([cell for cells in groups.values() for cell in cells]),'overall':True},
+        *[{'label':key,'rate':average(groups[key])} for key in GROUPS]]}]
