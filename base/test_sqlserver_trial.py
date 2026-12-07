@@ -24,6 +24,14 @@ class TrialConfigurationTests(SimpleTestCase):
         for name in ('DataWH','ModelPurch','master','Portal','Portal_Test;DROP DATABASE DataWH'):
             with self.assertRaises(ImproperlyConfigured):
                 database_config({'PORTAL_TRIAL_SERVER':'vm-dwh','PORTAL_TRIAL_DATABASE':name})
+    def test_trial_query_timeout_allows_long_constraint_checks(self):
+        env={'PORTAL_TRIAL_SERVER':'vm-dwh'}
+        self.assertEqual(database_config(env)['OPTIONS']['query_timeout'],3600)
+        for value in ('0','7200'):
+            self.assertEqual(database_config({**env,'PORTAL_TRIAL_QUERY_TIMEOUT':value})['OPTIONS']['query_timeout'],int(value))
+        for value in ('-1','abc','1.5'):
+            with self.assertRaises(ImproperlyConfigured):database_config({**env,'PORTAL_TRIAL_QUERY_TIMEOUT':value})
+
     def test_unsafe_host_and_driver_are_rejected(self):
         with self.assertRaises(ImproperlyConfigured):database_config({'PORTAL_TRIAL_SERVER':'vm-dwh;DATABASE=DataWH'})
         with self.assertRaises(ImproperlyConfigured):database_config({'PORTAL_TRIAL_SERVER':'vm-dwh','PORTAL_TRIAL_DRIVER':'unapproved'})
