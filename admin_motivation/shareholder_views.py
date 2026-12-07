@@ -221,7 +221,7 @@ def report(request,pk,kind):
             if kind in ('mine','today'):
                 display.update(rewrite_links(personal_details({**data,'shareholder_forecast':False} if kind=='today' else data,query,period_codes=periods),run))
                 from .services.personal_period_explanations import enrich as enrich_personal_explanations
-                enrich_personal_explanations(display)
+                enrich_personal_explanations(display,data)
                 from .services.minimum_plan_premium import enrich as enrich_minimum
                 enrich_minimum(display,data)
                 from .services.personal_matrix_premiums import enrich as enrich_matrix_premiums

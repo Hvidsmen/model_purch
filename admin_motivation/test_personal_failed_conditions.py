@@ -119,3 +119,17 @@ class DetailedConditionPlacementTests(SimpleTestCase):
         html=render_to_string('admin_motivation/reports_next/_my_goals.html',dict(presentation={'goals_with_total':[goal]},personal_failed_conditions=[condition],combine_personal_explanations=True))
         self.assertIn('Что осталось до выполнения условий выплаты',html)
         self.assertIn('10,00',html)
+
+
+class PopoverDollarConditionsTests(SimpleTestCase):
+    def test_popover_uses_failed_gate_usd_instead_of_percent_or_passed_personal_gate(self):
+        from .services.personal_period_explanations import enrich
+        display={'period_cards':[{'code':'5','label':'Год','zero_reasons':['Не пройден порог: 65,74% при требуемых 80%.']}],
+                 'goals_with_total':[{'period':'Год','threshold_remaining':D(0),'threshold':D('.8'),'personal_plan':True}]}
+        condition={'code':'5','label':'План отдела','remaining':D('2213868.11'),'plan':D(100),'fact':D(60)}
+        enrich(display,{'rows':[{'failed_conditions':[condition]}]})
+        html=render_to_string('admin_motivation/reports_next/_personal_explanation_content.html',{'panel':display['personal_explanations'][0],'presentation':display,'ledger':{'currency':'RUB'}})
+        self.assertIn('2 213 868,11',html.replace('\xa0',' '))
+        self.assertIn('USD до порога выплаты',html)
+        self.assertNotIn('%',html)
+        self.assertNotIn('Порог достигнут',html)
