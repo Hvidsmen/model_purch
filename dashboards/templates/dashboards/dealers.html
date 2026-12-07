@@ -5,7 +5,7 @@
 <details class="dash-filter-panel" open>
 <summary>Фильтры и параметры отчёта</summary>
 <form class="dash-filters" id="dashboard-filters">
-<label>Сегментация<select name="method"><option value="threshold">Размер S / M / L / XL</option><option value="abc">ABC · 80 / 15 / 5%</option></select></label>
+<label>Сегментация<select name="method"><option value="threshold">Размер S / M / L / XL</option><option value="abc">ABC · 80 / 15 / 5%</option><option value="dealer_size">Объём дилера · мелкие / средние / крупные / крупнейшие, шт.</option></select></label>
 <label>Масштаб групп<select name="scope"><option value="company">Компания</option><option value="branch">Внутри филиала</option></select></label>
 <label>Мера<select name="measure"><option value="quantity">Штуки</option><option value="amount">Выручка без IT, USD</option></select></label>
 <label>Периоды<select name="period_mode"><option value="ltm">Полные годы + текущий LTM</option><option value="calendar">Только полные годы</option></select></label>
@@ -13,7 +13,7 @@
 <div class="dash-multi-field"><span>Бренд</span><select name="brand" multiple aria-label="Бренды"><option disabled>Загрузка…</option></select></div>
 <div class="dash-multi-field"><span>Оборудование</span><select name="equipment" multiple aria-label="Оборудование"><option disabled>Загрузка…</option></select></div>
 <label>Первый период<select name="start" aria-label="Первый период"></select></label><label>Последний период<select name="end" aria-label="Последний период"></select></label>
-<details class="dash-thresholds"><summary>Настроить размеры S / M / L / XL</summary><div class="dash-inline"><label>S — до, шт.<input name="s_max" type="number" value="10" min="1" max="1000000000" step="1" required></label><label>M — до, шт.<input name="m_max" type="number" value="50" min="2" max="1000000000" step="1" required></label><label>L — до, шт.<input name="l_max" type="number" value="250" min="3" max="1000000000" step="1" required></label></div><p>XL — всё выше границы L. Настройки применяются ко всем страницам и CSV, сохраняются в ссылке. ABC от этих границ не зависит.</p></details><div class="dash-filter-actions"><button class="dash-button" type="submit">Применить</button><button class="dash-button secondary" type="button" id="dashboard-reset">Сбросить</button></div>
+<details class="dash-thresholds"><summary>Настроить размеры S / M / L / XL</summary><div class="dash-inline"><label>S — до, шт.<input name="s_max" type="number" value="10" min="1" max="1000000000" step="1" required></label><label>M — до, шт.<input name="m_max" type="number" value="50" min="2" max="1000000000" step="1" required></label><label>L — до, шт.<input name="l_max" type="number" value="250" min="3" max="1000000000" step="1" required></label></div><p>XL — всё выше границы L. Настройки применяются ко всем страницам и CSV, сохраняются в ссылке. ABC и сегментация «Объём дилера» от этих границ не зависят. Для объёма дилера: 0–100, 101–499, 500–1999 и от 2000 шт.</p></details><div class="dash-filter-actions"><button class="dash-button" type="submit">Применить</button><button class="dash-button secondary" type="button" id="dashboard-reset">Сбросить</button></div>
 <p class="dash-filter-help">Пустой список — все значения. Откройте список и отметьте нужные значения; доступны «Выбрать всё» и «Снять всё». Все фильтры применяются ко всем страницам.</p>
 </form>
 </details>
@@ -29,5 +29,5 @@
 <section data-panel="branches" role="tabpanel" hidden><article class="dash-card"><h2>Структура филиалов в одной шкале</h2><div id="branches-chart"></div></article><article class="dash-card"><h2>Доля групп и изменение</h2><p>Доли положительных продаж. Отрицательные корректировки показаны в чистом объёме филиала.</p><div id="branch-heatmap"></div></article></section>
 <section data-panel="dealer" role="tabpanel" hidden><article class="dash-card"><h2>Карточка дилера</h2><form id="dealer-search" class="dash-inline"><label>Найти по имени или коду<input name="search" type="search" placeholder="Имя или код дилера" maxlength="255"></label><button type="submit" class="dash-button secondary">Найти</button><label>Дилер<select name="dealer" form="dashboard-filters" id="dealer-choice"><option value="">Выберите дилера</option></select></label><button type="submit" form="dashboard-filters" class="dash-button">Открыть</button></form><p id="dealer-search-count"></p><div id="dealer-card"></div></article></section>
 </div></main>
-<script src="{% static 'dashboards/dealers.js' %}?v=project-snapshots-20261024" defer></script>
+<script src="{% static 'dashboards/dealers.js' %}?v=dealer-size-segments-v1" defer></script>
 {% endblock %}

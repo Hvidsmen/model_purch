@@ -17,6 +17,10 @@
       ? "—"
       : fmt(Number(value) * 100) + "%";
   const colors = {
+    Мелкие: "#aab7d2",
+    Средние: "#70b9b5",
+    Крупные: "#8e84ce",
+    Крупнейшие: "#5e4db4",
     S: "#aab7d2",
     M: "#70b9b5",
     L: "#8e84ce",
@@ -66,6 +70,21 @@
   for (const key of ["s_max", "m_max", "l_max"]) {
     if (initial.has(key)) form.elements[key].value = initial.get(key);
   }
+  function syncSegmentationControls() {
+    const custom = form.elements.method.value === "threshold";
+    const limits = form.querySelector(".dash-thresholds");
+    if (limits) {
+      limits.hidden = !custom;
+      limits.querySelectorAll("input").forEach((input) => { input.disabled = !custom; });
+    }
+    const collapse = form.elements.collapse_low;
+    if (collapse) {
+      collapse.disabled = !custom;
+      collapse.closest("label").hidden = !custom;
+    }
+  }
+  form.elements.method.addEventListener("change", syncSegmentationControls);
+  syncSegmentationControls();
   const multis = [];
   for (const select of form.querySelectorAll("select[multiple]")) {
     select.classList.add("dash-multi-native");

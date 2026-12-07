@@ -151,6 +151,19 @@ class DashboardAccessTests(TestCase):
         self.assertEqual(self.client.get(reverse('dealer_dashboard_data')).status_code,302)
         self.assertEqual(self.client.get(reverse('dealer_dashboard_data'),HTTP_ACCEPT='application/json').status_code,401)
 
+    def test_dealer_size_method_is_available_in_page_api_and_csv(self):
+        self.client.force_login(self.admin)
+        query={'method':'dealer_size','measure':'amount'}
+        with patch('dashboards.views.load_sales',return_value={'rows':fixture(),'loaded_at':'2026-10-24T10:00:00Z','end_exclusive':'2026-10-01'}):
+            page=self.client.get(reverse('dealer_dashboard'))
+            self.assertContains(page,'value="dealer_size"')
+            data=self.client.get(reverse('dealer_dashboard_data'),query)
+            self.assertEqual(data.status_code,200)
+            self.assertEqual(data.json()['groups'],['Мелкие','Средние','Крупные','Крупнейшие'])
+            export=self.client.get(reverse('dealer_dashboard_export'),query)
+            self.assertEqual(export.status_code,200)
+            self.assertIn('100;499;1999',export.content.decode('utf-8-sig'))
+
     def test_invalid_thresholds_are_rejected_before_reading_data(self):
         self.client.force_login(self.admin)
         with patch('dashboards.views.load_sales') as source:
@@ -205,3 +218,24 @@ class DashboardAccessTests(TestCase):
                 with self.assertRaises(RuntimeError):fetch_sales(date(2026,10,24))
             self.assertEqual(connect.call_count,2)
         self.assertEqual(connection.close.call_count,2)
+
+
+class DealerSizeSegmentTests(SimpleTestCase):
+    def test_fixed_quantity_boundaries_and_measure_independence(self):
+        counts=(1,100,101,499,500,1999,2000,10000)
+        values={str(q):{'quantity':Decimal(q),'amount':Decimal(100000-q)} for q in counts}
+        expected=['Мелкие','Мелкие','Средние','Средние','Крупные','Крупные','Крупнейшие','Крупнейшие']
+        for measure in ('quantity','amount'):
+            self.assertEqual(list(segment(values,'dealer_size',measure,(1,2,3)).values()),expected)
+
+    def test_options_report_transitions_and_totals_use_new_groups(self):
+        from .views import options
+        from django.http import QueryDict
+        selected=options(QueryDict('method=dealer_size&s_max=bad&measure=amount'),date(2026,12,7))
+        self.assertEqual([selected[key] for key in ('s_max','m_max','l_max')],[100,499,1999])
+        data=[sale('A',2024,100),sale('A',2025,101),sale('B',2024,1999),sale('B',2025,2000)]
+        report=analyze(data,{**OPTIONS,**selected,'start':2024,'end':2025},date(2026,12,7))
+        self.assertEqual(report['groups'],['Мелкие','Средние','Крупные','Крупнейшие'])
+        self.assertEqual(report['thresholds'],(100,499,1999))
+        self.assertTrue(report['bridge']['balanced'])
+        self.assertEqual({(item['source'],item['target']) for item in report['flows']},{('Мелкие','Средние'),('Крупные','Крупнейшие')})
