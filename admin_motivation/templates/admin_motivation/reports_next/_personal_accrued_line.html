@@ -1,3 +1,2 @@
 {% load report_format %}
 <div class="nr-period-line"><span>Начислено до распределения</span><b>{{ accrued|report_cash }} {{ ledger.currency }}</b></div>
-{% if breakdown|length > 1 %}<details class="nr-card-explanation"><summary>По видам мотивации</summary>{% for item in breakdown %}{% if item.total != None %}<div class="nr-period-line"><span>{{ item.kind }}</span><b>{{ item.total|report_cash }} {{ ledger.currency }}</b></div>{% endif %}{% endfor %}</details>{% endif %}
