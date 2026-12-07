@@ -203,6 +203,7 @@ def report(request,pk,kind):
             today_section=query.get('today_section','') if kind=='today' else ''
             if kind=='today' and today_section not in ('','products','forecast'):
                 return HttpResponseBadRequest('Неизвестный раздел кабинета.')
+            if today_section=='forecast':today_section=''
             today_full=True
             product_view=query.get('product_view','products') if kind=='today' else 'products'
             if product_view not in ('products','partners'):return HttpResponseBadRequest('Неизвестный вид товарной премии.')

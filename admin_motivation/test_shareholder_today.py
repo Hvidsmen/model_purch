@@ -54,6 +54,8 @@ class TodayReportTests(TestCase):
                 self.assertEqual(today.status_code,200)
                 self.assertEqual(today.context['presentation']['total'],mine.context['presentation']['total'])
                 self.assertContains(today,'На сегодня')
+                self.assertNotContains(today,'data-today-tab=')
+                self.assertNotContains(today,'id="today-forecast"')
                 self.assertNotContains(today,'nr-personal-horizontal')
                 self.assertContains(today,'shareholder_today.css?v=annual-cards-v9')
                 self.assertNotContains(today,'Сделки учитываются по исходным авторам')
