@@ -1187,7 +1187,7 @@ def export_to_excel(request):
     headers = [
         'ID', 'Сценарий', 'План. группа', 'План. продажи', 'Группа товаров',
         'Бренд', 'Закупка', 'Вид закупки', 'Объём',
-        'EXW USD', 'DDP USD', 'KDDP', 'Запас (дни)', 'Остаток на конец года, %', 'Объём контейнера, м³', 'Пошлина, %', 'Фрахт за товар, USD', 'CIF, USD', 'Таможенный платёж, USD', 'Доставка за товар, USD', 'Загран доставка без DDP за товар, USD', 'НР_Таможенный НДС за товар, USD', 'Ср. взв. DDP, USD', 'Вес за единицу, кг'
+        'EXW USD', 'DDP USD', 'KDDP', 'Запас (дни)', 'Остаток на конец года, %', 'Объём контейнера, м³', 'Пошлина, %', 'Фрахт за товар, USD', 'CIF, USD', 'Таможенный платёж, USD', 'Доставка за товар, USD', 'Загран доставка без DDP за товар, USD', 'НР_Таможенный НДС за товар, USD', 'Ср. взв. DDP, USD', 'Вес за единицу, кг', 'Объём по плану за единицу, м³'
     ]
 
     for col_num, header in enumerate(headers, 1):
@@ -1199,7 +1199,7 @@ def export_to_excel(request):
         cell.alignment = header_alignment
         cell.border = thin_border
 
-    column_widths = [8, 25, 20, 20, 30, 20, 20, 20, 12, 12, 12, 12, 12, 12, 24, 14, 22, 18, 24, 24, 32, 30, 20, 22]
+    column_widths = [8, 25, 20, 20, 30, 20, 20, 20, 12, 12, 12, 12, 12, 12, 24, 14, 22, 18, 24, 24, 32, 30, 20, 22, 30]
     column_widths[13] = 28
     for col_num, width in enumerate(column_widths, 1):
         ws.column_dimensions[get_column_letter(col_num)].width = width
@@ -1231,6 +1231,7 @@ def export_to_excel(request):
             item.freight_usd, item.cif_usd, item.customs_payment_usd, item.warehouse_delivery_usd, item.foreign_delivery_usd, item.nr_customs_vat_usd,
             item.weighted_ddp_usd,
             item.weight_kg,
+            item.plan_volume,
         ]
 
         for col_num, value in enumerate(data, 1):
@@ -1238,9 +1239,11 @@ def export_to_excel(request):
             cell.border = thin_border
             if col_num in (14, 16):
                 cell.number_format = '0.00%'
+            if headers[col_num - 1] == 'Объём по плану за единицу, м³':
+                cell.number_format = '0.000000'
             if headers[col_num - 1] == 'Ср. взв. DDP, USD':
                 cell.number_format = '0.00'
-            if col_num in [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23]:
+            if col_num in [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 25]:
                 cell.alignment = Alignment(horizontal='right')
             else:
                 cell.alignment = Alignment(horizontal='left')
