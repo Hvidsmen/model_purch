@@ -3,7 +3,7 @@ from collections import defaultdict
 from .reports_next import period_code
 
 
-def enrich(display):
+def enrich(display,ledger=None):
     goals=defaultdict(list);totals=[]
     for goal in display.get('goals_with_total',[]):
         if goal.get('is_total'):totals.append(goal)
@@ -21,6 +21,11 @@ def enrich(display):
         panel['personal_plan']=any(g.get('personal_plan') for g in panel['goals'])
         panel['global_scope']=any(g.get('global_scope') for g in panel['goals'])
         panel['first_quarter']=any(g.get('first_quarter') for g in panel['goals'])
+    if ledger is not None:
+        conditions=failed_conditions(ledger)
+        for panel in panels:
+            panel['failed_conditions']=[condition for condition in conditions if panel['is_total'] or panel['code'] in condition['codes']]
+            panel['reasons']=[reason for reason in panel['reasons'] if '%' not in reason]
     display['personal_explanations']=panels
 
 
