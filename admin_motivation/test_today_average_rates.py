@@ -37,14 +37,13 @@ class WeightedRateTests(SimpleTestCase):
         self.assertEqual(result[0]['rate'],D(0))
         self.assertIsNone(result[1]['rate'])
 
-    def test_periods_and_kinds_are_never_mixed_and_returns_remain_signed(self):
+    def test_all_quarters_and_kinds_combine_without_repeating_annual_turnover(self):
         data=ledger([row('1. RAC',[100]*5,[.01]*5),row('1. RAC',[-20]*5,[.02]*5),
                      row('1. RAC',[100]*5,[.9]*5,'Год')])
         data['sections']+=ledger([row('1. RAC',[100]*5,[.5]*5)],'Директора')['sections']
         result=tables(data)
-        self.assertEqual(result[0]['rows'][0]['rate'],D('.0075'))
-        self.assertEqual(result[1]['rows'][0]['rate'],D('.9'))
-        self.assertEqual(result[2]['rows'][0]['rate'],D('.5'))
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]['rows'][0]['rate'],D('50.6')/D(180))
         for label in ('4. VENT','',None,'RACCOON'):
             self.assertEqual(group(label),'Остальное')
 
@@ -63,6 +62,11 @@ class TodayRateReportTests(TestCase):
         result=response.context['today_average_rates']
         self.assertEqual(len(result),1)
         self.assertEqual(result[0]['rows'][0]['rate'],D('.015'))
+        year=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':'5'})
+        mixed=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':['1','5']})
+        self.assertEqual(result,year.context['today_average_rates'])
+        self.assertEqual(result,mixed.context['today_average_rates'])
+        self.assertContains(response,'За все периоды')
         self.assertContains(response,'data-today-average-rates')
         self.assertContains(response,'Остальное')
         self.assertContains(response,'С весом по обороту ОЗС')
