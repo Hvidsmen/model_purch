@@ -22,6 +22,10 @@ class TodayReportTests(TestCase):
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.context['presentation']['annual_accrual'],D(1000))
         self.assertEqual(response.context['presentation']['cumulative']['annual_accrual'],D(1000))
+        mixed=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','period':['4','5'],'currency':'RUB'})
+        self.assertEqual({tab['code'] for tab in mixed.context['today_periods']['tabs'] if tab['active']},{'4','5'})
+        for field in ('annual_accrual','potential_bonus'):
+            self.assertEqual(mixed.context['presentation'][field],response.context['presentation'][field])
         self.assertContains(response,'+ к годовой премии')
         self.assertNotContains(response,'Доплата к выплате')
 

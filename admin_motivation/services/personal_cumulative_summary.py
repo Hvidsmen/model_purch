@@ -5,6 +5,15 @@ def enrich(display,ledger,query,run):
     from .shareholder_original_rules import enrich as original_enrich
     from .minimum_plan_premium import enrich as minimum_enrich
     codes=query.getlist('period')
+    if '5' in codes:
+        year=next((card for card in display.get('period_cards',[]) if card['code']=='5'),None)
+        if year is not None:
+            for field in ('annual_accrual','potential_bonus'):
+                display[field]=year.get(field)
+            for item in display.get('type_totals',[]):
+                annual_kind=next((value for value in year.get('type_totals',[]) if value['kind']==item['kind']),None)
+                if annual_kind is not None:
+                    for field in ('annual_accrual','potential_bonus'):item[field]=annual_kind.get(field)
     end=max(int(code) for code in codes)
     cumulative=[str(code) for code in range(1,end+1)]
     if set(cumulative)==set(codes):
