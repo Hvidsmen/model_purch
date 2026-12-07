@@ -20,12 +20,15 @@ def database_config(env=None):
     driver=env.get('PORTAL_TRIAL_DRIVER','ODBC Driver 17 for SQL Server')
     if driver not in ('ODBC Driver 17 for SQL Server','ODBC Driver 18 for SQL Server'):
         raise ImproperlyConfigured('Для теста нужен Microsoft ODBC Driver 17 или 18.')
+    try:query_timeout=int(env.get('PORTAL_TRIAL_QUERY_TIMEOUT','3600'))
+    except (TypeError,ValueError):raise ImproperlyConfigured('PORTAL_TRIAL_QUERY_TIMEOUT должен быть целым числом секунд.') from None
+    if query_timeout<0:raise ImproperlyConfigured('PORTAL_TRIAL_QUERY_TIMEOUT не может быть отрицательным.')
     trust='yes' if env.get('PORTAL_TRIAL_TRUST_CERTIFICATE','').lower() in ('1','true','yes') else 'no'
     return {'ENGINE':'mssql','NAME':name,'HOST':host,'PORT':env.get('PORTAL_TRIAL_PORT',''),
             'USER':env.get('PORTAL_TRIAL_USER',''),'PASSWORD':env.get('PORTAL_TRIAL_PASSWORD',''),
             'CONN_MAX_AGE':0,
             'OPTIONS':{'driver':driver,'connection_timeout':10,'connection_retries':0,
-                       'query_timeout':120,'collation':'Latin1_General_100_CI_AS','extra_params':f'Encrypt=yes;TrustServerCertificate={trust}'},
+                       'query_timeout':query_timeout,'collation':'Latin1_General_100_CI_AS','extra_params':f'Encrypt=yes;TrustServerCertificate={trust}'},
             'TEST':{'NAME':name+'_Unit'}}
 
 
