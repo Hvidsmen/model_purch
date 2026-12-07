@@ -31,6 +31,23 @@ class GoodsEditorTests(TestCase):
                 self.assertEqual(workbook.active.cell(2, 3).value, self.good.planning_group)
                 workbook.close()
 
+    def test_excel_includes_saved_plan_unit_volume_as_number_zero_or_blank(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        for value in (0.012345,0,None):
+            PGGoods.objects.filter(pk=self.good.pk).update(volume=9,plan_volume=value)
+            response=self.client.get(reverse('export_pggoods'),{'scenario':self.scenario.pk})
+            workbook=load_workbook(BytesIO(response.content))
+            try:
+                sheet=workbook.active
+                headers=[cell.value for cell in sheet[1]]
+                cell=sheet.cell(2,headers.index('Объём по плану за единицу, м³')+1)
+                self.assertEqual(cell.value,value)
+                if value is not None:self.assertEqual(cell.data_type,'n')
+                self.assertEqual(cell.number_format,'0.000000')
+                self.assertEqual(sheet.cell(2,9).value,9)
+            finally:workbook.close()
+
     def test_excel_exports_weighted_ddp_as_number_or_blank(self):
         import io
         from openpyxl import load_workbook
