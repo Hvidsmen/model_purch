@@ -29,6 +29,29 @@ class NewFieldExportTests(TestCase):
 
     @patch('model_purch.views.MS_SQL_CONN_STR', 'test')
     @patch('model_purch.views.pyodbc.connect')
+    def test_goods_plan_volume_is_exported_to_mssql_including_zero_and_null(self,connect):
+        from .models import PGGoods,KindPurch
+        kind=KindPurch.objects.create(name='Plan volume test')
+        good=PGGoods.objects.create(scenario_plan=self.scenario,planning_group='RAC',kind_purch=kind,purch=self.purch.name,
+            volume=9,exw_usd=10,stock_cnt_day=0,percent_stock_end=0)
+        for value in (0.012345,0,None):
+            with self.subTest(value=value):
+                PGGoods.objects.filter(pk=good.pk).update(plan_volume=value)
+                connection,cursor=self.connection();connect.return_value=connection
+                response=self.client.post(reverse('export_scenario_to_sql',args=[self.scenario.pk]))
+                self.assertEqual(response.status_code,302)
+                connection.rollback.assert_not_called()
+                calls=cursor.execute.call_args_list
+                self.assertTrue(any("COL_LENGTH(N'portal.PGGoods', N'plan_volume')" in call.args[0] for call in calls))
+                update=next(call for call in calls if call.args[0].startswith('UPDATE [portal].[PGGoods]'))
+                columns=update.args[0].split(' SET ',1)[1].split(' WHERE ',1)[0].split(', ')
+                values=dict(zip((column.split(']')[0][1:] for column in columns),update.args[1:]))
+                self.assertEqual(values['plan_volume'],value)
+                self.assertEqual(update.args[-2:],(good.planning_group_key,self.scenario.name))
+                self.assertEqual(update.args[0].count('?'),len(update.args)-1)
+
+    @patch('model_purch.views.MS_SQL_CONN_STR', 'test')
+    @patch('model_purch.views.pyodbc.connect')
     def test_existing_tables_receive_new_columns_and_values(self, connect):
         connection, cursor = self.connection()
         connect.return_value = connection
