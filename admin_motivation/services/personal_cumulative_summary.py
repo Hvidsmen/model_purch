@@ -4,7 +4,8 @@ def enrich(display,ledger,query,run):
     from .reports_next_presenter import present
     from .shareholder_original_rules import enrich as original_enrich
     from .minimum_plan_premium import enrich as minimum_enrich
-    codes=query.getlist('period')
+    codes=query.getlist('period') or [column['code'] for column in display.get('period_columns',[])]
+    if not codes:return
     if '5' in codes:
         year=next((card for card in display.get('period_cards',[]) if card['code']=='5'),None)
         if year is not None:
@@ -15,7 +16,7 @@ def enrich(display,ledger,query,run):
                 if annual_kind is not None:
                     for field in ('annual_accrual','potential_bonus'):item[field]=annual_kind.get(field)
     end=max(int(code) for code in codes)
-    cumulative=[str(code) for code in range(1,end+1)]
+    cumulative=[str(code) for code in range(1,end+1)] if query.getlist('period') else codes
     if set(cumulative)==set(codes):
         summary={key:value for key,value in display.items() if key!='cumulative'}
     else:

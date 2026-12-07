@@ -105,7 +105,7 @@ def portal_access(request):
             'portal_can_dashboards': can_access(request.user, 'dashboards'),
             'portal_can_purchases': purchases_role is not None,
             'portal_can_motivation': can_access(request.user, 'motivation'),
-            'portal_can_edit_motivation': can_access(request.user, 'motivation_editor'), 'portal_can_review_motivation': motivation_role in (ADMIN, MODELER, DIRECTOR, FINANCIER), 'portal_motivation_modeler': motivation_role == MODELER, 'portal_financier': motivation_role == FINANCIER, 'portal_motivation_landing_reports': motivation_role in (*REPORT_ROLES, FINANCIER),
+            'portal_can_edit_motivation': can_access(request.user, 'motivation_editor'), 'portal_can_review_motivation': motivation_role in (ADMIN, MODELER, DIRECTOR, FINANCIER), 'portal_motivation_modeler': motivation_role == MODELER, 'portal_financier': motivation_role == FINANCIER, 'politician_fixed_filters': motivation_role == POLITICIAN, 'portal_motivation_landing_reports': motivation_role in (*REPORT_ROLES, FINANCIER),
             'portal_motivation_readonly': motivation_role in (*MOTIVATION_READONLY_ROLES, DIRECTOR), 'portal_can_view_motivation_settings': motivation_role in (ADMIN, MODELER, DIRECTOR, *MOTIVATION_READONLY_ROLES), 'portal_reports_only': motivation_role in REPORT_ROLES, 'portal_can_plan_summary': motivation_role in (ADMIN, MODELER, DIRECTOR, *MOTIVATION_READONLY_ROLES), 'portal_role_label': (role_for(request.user, active_project) or 'Нет доступа') if active_project else ADMIN if can_access(request.user, 'admin') else project_role_summary(request.user)}
 
 

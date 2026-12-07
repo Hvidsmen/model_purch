@@ -10,10 +10,10 @@
 <p>Весь плановый период · 2026. Сохранённые планы и ставки расчёта от {{ run.created_at|date:'d.m.Y H:i' }}.</p>
 {% if compact_available %}<p class="nr-muted">Квартальная доля: {{ run.configuration.quarter_share }}% · Годовая доля: {{ run.configuration.year_share }}%{% if query.currency == 'RUB' %} · Сохранённый плановый курс USD/RUB: {{ run.configuration.forecast_usd_rub|default:'—' }}{% endif %}.</p>{% endif %}
 <form method="get" class="how-filters"><input type="hidden" name="view" value="{{ mode }}">
-<label>Подразделение<select name="subdivision" required><option value="">Выберите подразделение</option>{% for value in choices.subdivision %}<option{% if selected.subdivision == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+{% if politician_fixed_filters %}{% include 'admin_motivation/reports_next/_fixed_identity_fields.html' %}{% else %}<label>Подразделение<select name="subdivision" required><option value="">Выберите подразделение</option>{% for value in choices.subdivision %}<option{% if selected.subdivision == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
 <label>Вид коэффициента<select name="type" required><option value="">Выберите вид коэффициента</option>{% for value in kinds %}<option{% if selected.type == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
 <label>Сотрудник<select name="author" required><option value="">Выберите сотрудника</option>{% for value in choices.author %}<option{% if selected.author == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
-<label>Валюта премии<select name="currency">{% for currency in currencies %}<option value="{{ currency }}"{% if query.currency == currency %} selected{% endif %}>{{ currency }}</option>{% endfor %}</select></label>
+{% endif %}<label>Валюта премии<select name="currency">{% for currency in currencies %}<option value="{{ currency }}"{% if query.currency == currency %} selected{% endif %}>{{ currency }}</option>{% endfor %}</select></label>
 <button class="btn btn-primary">Показать</button></form>
 {% if not compact_available and run.state == 'completed' %}<p class="nr-note">Компактная таблица для этого расчёта ещё не подготовлена. Администратору нужно подготовить её или выполнить новый основной расчёт.</p>{% endif %}
 {% if not ready %}<p class="nr-note">Выберите одно подразделение, один вид коэффициента и одного сотрудника, затем нажмите «Показать».</p>{% endif %}

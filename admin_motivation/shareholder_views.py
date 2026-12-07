@@ -180,7 +180,8 @@ def report(request,pk,kind):
             period_choices=[{'value':item['code'],'label':item['label'],'selected':item['selected']} for item in context['period_options']],
             period_label='Все доступные периоды' if len(periods)==len(context['period_options']) else ', '.join(item['label'] for item in context['period_options'] if item['selected']),
             product_filter_fields=[{'name':item['key'],'label':item['label'],'caption':caption(query.getlist(item['key']),'Все доступные'),'options':item['options']} for item in context['filters'][1:]])
-        if kind not in ('mine','executive'):
+        from base.access import role_for,POLITICIAN
+        if kind not in ('mine','executive') and role_for(request.user,'motivation')!=POLITICIAN:
             context['product_filter_fields'].append({'name':'author','label':'Сотрудники','caption':caption(query.getlist('author'),'Все сотрудники'),'options':context['authors']})
 
         if kind=='deals':

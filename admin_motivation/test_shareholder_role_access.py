@@ -41,6 +41,28 @@ class ShareholderRoleAccessTests(TestCase):
 
     def url(self,kind):return reverse('motivation_shareholder_report',args=[self.run.pk,kind])
 
+    def test_politician_identity_fields_are_readonly_and_submitted_on_all_report_forms(self):
+        from html.parser import HTMLParser
+        class FormParser(HTMLParser):
+            def __init__(self):super().__init__();self.inside=False;self.fields=[]
+            def handle_starttag(self,tag,attrs):
+                attrs=dict(attrs)
+                if tag=='form' and attrs.get('id')=='native-report-filters':self.inside=True
+                if self.inside and tag in ('input','select'):self.fields.append((tag,attrs))
+            def handle_endtag(self,tag):
+                if tag=='form':self.inside=False
+        self.login_role(POLITICIAN)
+        for kind in ('today','mine','detail','registry','deals'):
+            page=self.client.get(self.url(kind),{'period':'1'})
+            self.assertEqual(page.status_code,200)
+            parser=FormParser();parser.feed(page.content.decode())
+            for field,value in (('type','Политики'),('subdivision','A'),('author',OWN)):
+                inputs=[(tag,attrs) for tag,attrs in parser.fields if attrs.get('name')==field]
+                self.assertTrue(inputs,(kind,field))
+                self.assertTrue(all(tag=='input' and attrs.get('type')=='hidden' for tag,attrs in inputs),(kind,field))
+                self.assertIn(value,[attrs.get('value') for tag,attrs in inputs])
+            self.assertTrue(any('readonly' in attrs for tag,attrs in parser.fields))
+
     def test_politician_uses_own_identity_and_scoped_filter_options_despite_global_cache(self):
         self.login_role(POLITICIAN)
         response=self.client.get(self.url('mine'),{'period':'1'})

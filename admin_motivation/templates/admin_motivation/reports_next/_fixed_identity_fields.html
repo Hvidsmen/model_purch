@@ -1,0 +1,4 @@
+{% load report_format %}
+<label>Вид коэффициента<input value="{{ query|query_values:'type'|join:', ' }}" readonly aria-readonly="true">{% for value in query|query_values:'type' %}<input type="hidden" name="type" value="{{ value }}">{% endfor %}</label>
+<label>Подразделение<input value="{{ query|query_values:'subdivision'|join:', ' }}" readonly aria-readonly="true">{% for value in query|query_values:'subdivision' %}<input type="hidden" name="subdivision" value="{{ value }}">{% endfor %}</label>
+<label>Сотрудник<input value="{{ query|query_values:'author'|join:', ' }}" readonly aria-readonly="true">{% for value in query|query_values:'author' %}<input type="hidden" name="author" value="{{ value }}">{% endfor %}</label>

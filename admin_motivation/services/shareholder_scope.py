@@ -103,7 +103,13 @@ def permits(row,dataset='',kind=None,run=None):
 
 def query(query):
     scope=current.get()
-    return scope.restrict(query) if scope else query.copy()
+    if scope is None:return query.copy()
+    result=scope.restrict(query)
+    if role_for(scope.user,'motivation')==POLITICIAN:
+        from django.http import QueryDict
+        fixed=scope.restrict(QueryDict())
+        for field in ('type','subdivision','author'):result.setlist(field,fixed.getlist(field))
+    return result
 
 
 def report_kinds(user):
