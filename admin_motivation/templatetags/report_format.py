@@ -112,3 +112,8 @@ def row_failed_conditions(row,conditions):
     return [condition for condition in (conditions or [])
             if all(not row.get(field) or row[field]==condition.get(key)
                    for field,key in (('kind','kind'),('subdivision','branch'),('author','author'))) ]
+
+
+@register.filter
+def query_values(query,name):
+    return query.getlist(name) if hasattr(query,'getlist') else [query[name]] if query and query.get(name) else []
