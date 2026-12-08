@@ -6,6 +6,8 @@ class BaseConfig(AppConfig):
     name = 'base'
 
     def ready(self):
+        from portal.sqlserver_json import install
+        install()
         from django.db.models.signals import post_migrate
         from .access import ensure_roles
         post_migrate.connect(ensure_roles, dispatch_uid="base.portal_roles")

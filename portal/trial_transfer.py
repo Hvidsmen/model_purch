@@ -122,12 +122,14 @@ def compatibility_probe():
         user=User.objects.create_user('trial-probe-'+uuid.uuid4().hex)
         batch=ModelDDPCalculation.objects.create(name='Проба JSON / Unicode',as_of=date.today(),created_by=user)
         first=ModelDDPRow.objects.create(calculation=batch,model_ref='probe-a',model_name='Модель А',price=Decimal('12.34567890'),currency='USD',
-            source_data={'classification':{'brand':'Марка'}},result={'status':'ready','ddp':{'USD':'12.345678'}})
+            source_data={'classification':{'brand':'Марка','label':'Марка \"А\" \\ каталог\nстрока'}},result={'status':'ready','ddp':{'USD':'12.345678'}})
         second=ModelDDPRow.objects.create(calculation=batch,model_ref='probe-b',model_name='Модель Б',result={})
         tests['identity_after_import']=first.pk!=second.pk and batch.pk is not None
         tests['json_empty']=batch.rows.filter(result={}).count()==1
         tests['json_path']=batch.rows.filter(result__status='ready').count()==1
         tests['json_nested_unicode']=batch.rows.filter(source_data__classification__brand='Марка').count()==1
+        tests['json_nested_escaped_string']=batch.rows.filter(source_data__classification__label=first.source_data['classification']['label']).count()==1
+        tests['json_nested_unicode_in']=batch.rows.filter(source_data__classification__brand__in=['Нет такой марки','Марка']).count()==1
         stats=batch.rows.aggregate(ready=Count('pk',filter=Q(result__status='ready')))
         tests['json_filtered_aggregate']=stats['ready']==1
         first.overrides={'volume':'0.123456789123'};second.overrides={'volume':'2'}
