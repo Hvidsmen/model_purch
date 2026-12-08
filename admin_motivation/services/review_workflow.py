@@ -29,7 +29,7 @@ def snapshot(version):
     aliases = mapping()
     for name in ('subdivisioncoeff', 'subdivisionmanagercoeff', 'subdivisiondirectorcoeff'):
         data[name] = [row for row in data[name] if included(branches.get(row['subdivision_id'], ''), aliases)]
-    data['version'] = {'title': version.title, 'effective_from': version.effective_from, 'fallback_variation': version.fallback_variation,'payout_threshold':str(version.payout_threshold)}
+    data['version'] = {'title': version.title, 'effective_from': version.effective_from, 'fallback_variation': version.fallback_variation,'payout_threshold':str(version.payout_threshold),'individual_rules':version.individual_rules}
     data['references'] = {model._meta.model_name: list(model.objects.order_by('pk').values()) for model in
         (Goods, TypeCoeff, SegmentCoeff, VariationCalculate, Subdivision, DirectorEmployee, CuratorEmployee, KindManagerCoeff)}
     data['bindings'] = list(DirectorEmployee.subdivisions.through.objects.order_by('pk').values())

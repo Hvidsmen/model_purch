@@ -46,11 +46,18 @@ def preview(version, source, target):
     rule_count=0
     for row in renamed:
         if row['planning']==source:row['planning']=target;rule_count+=1
+    individual=deepcopy(version.individual_rules)
+    for row in individual:
+        if source in row['planning_groups']:
+            row['planning_groups']=[target if name==source else name for name in row['planning_groups']]
+            rule_count+=1
+    from .individual_rules import validate as validate_individual
+    validate_individual(individual)
     try:validate(renamed)
     except ValidationError:conflicts.append('Под новым названием уже есть пересекающиеся правила группы.')
     if not goods and not rule_count:raise ValidationError('В выбранной версии нет ставок или правил этой группы.')
     return dict(source=source,target=target,counts=counts,goods=goods,subdivisions=sorted(subdivisions),
-                kind_counts=sorted(kinds.items()),rule_count=rule_count,rules=renamed,conflicts=conflicts,total=sum(r['count'] for r in counts))
+                kind_counts=sorted(kinds.items()),rule_count=rule_count,rules=renamed,individual_rules=individual,conflicts=conflicts,total=sum(r['count'] for r in counts))
 
 
 @transaction.atomic
@@ -79,8 +86,9 @@ def apply(actor, version_id, revision, source, target):
                             before=source,after=plan['target']))
     version.refresh_from_db()
     version.planning_rules=plan['rules']
+    version.individual_rules=plan['individual_rules']
     version.revision+=1
-    version.save(update_fields=['planning_rules','revision'])
+    version.save(update_fields=['planning_rules','individual_rules','revision'])
     CoefficientEditLog.objects.create(version=version,actor=actor,actor_label=actor.get_full_name() or actor.username,
         scope_label=f'Переименование группы: {source} → {plan["target"]}',revision_before=before,
         revision_after=version.revision,changed_count=plan['total']+plan['rule_count'],changes=changes)

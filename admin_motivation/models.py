@@ -228,6 +228,7 @@ class GlobalCoeffVersion(models.Model):
     revision = models.PositiveBigIntegerField(default=0)
     payout_threshold = models.DecimalField('Порог выполнения плана для выплаты',max_digits=9,decimal_places=8,default='0.8')
     planning_rules = models.JSONField('Правила групп планов продаж',default=list,blank=True)
+    individual_rules = models.JSONField('Индивидуальные правила мотивации',default=list,blank=True)
     fallback_variation = models.CharField('Формула при отсутствии точной настройки', max_length=64, blank=True, default='', choices=[('', 'Прежнее правило по группе товара'), ('Группа планов продаж', 'Группа планов продаж'), ('Подразделение', 'Подразделение'), ('Подразделение(Глобально)', 'Подразделение(Глобально)')])
 
     class Meta:
@@ -267,10 +268,14 @@ class GlobalCoeffVersion(models.Model):
             raise ValidationError({'effective_from': 'Дата версии не может быть раньше 01.01.2001.'})
         from .services.planning_group_rules import validate
         validate(self.planning_rules)
+        from .services.individual_rules import validate as validate_individual
+        validate_individual(self.individual_rules)
         if self.pk:
             original = type(self).objects.get(pk=self.pk)
             if original.payout_threshold != self.payout_threshold and not self.is_editable:
                 raise ValidationError('Порог выплаты можно изменять только в последнем черновике.')
+            if original.individual_rules != self.individual_rules and not self.is_editable:
+                raise ValidationError('Индивидуальные правила можно изменять только в последнем черновике.')
             if original.planning_rules != self.planning_rules and not self.is_editable:
                 raise ValidationError('Правила групп можно изменять только в последнем черновике.')
             self.revision = original.revision

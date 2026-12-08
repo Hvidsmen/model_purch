@@ -32,12 +32,13 @@ def create(configuration,user):
     calculation_command(job,locked=False,include_separate=False)
     parameters={key:str(getattr(job,key)) for key in ('fact_year','plan_version','quarter_share','year_share','payout_threshold')}
     from .version_thresholds import timeline
+    from .individual_rules import frozen as individual_frozen
     from .planning_group_rules import frozen
     from .fao_review import vector
     return ShareholderCalculation.objects.create(name=configuration['name'],as_of=configuration['as_of'],scenario=configuration['scenario'],
         quarters=sorted(int(v) for v in configuration['quarters']),threshold_percent=0,source_job=job,created_by=user,
         configuration={**parameters,'author_allocation':'original-v1','fao_reviews':vector(job.fact_year),'payout_threshold_timeline':timeline(),'rule':RULE,'source_job_key':str(job.key),
-            'regional_rule':regions.RULE,'regional_gate_version':regions.GATE_VERSION,'regional_rates':regions.approved_rates(),'planning_group_rules':frozen(),
+            'regional_rule':regions.RULE,'regional_gate_version':regions.GATE_VERSION,'regional_rates':regions.approved_rates(),'planning_group_rules':frozen(),'individual_rules':individual_frozen(),
             'forecast_usd_rub':str(configuration['forecast_usd_rub']) if configuration.get('forecast_usd_rub') is not None else None})
 
 
@@ -139,6 +140,8 @@ def execute(run,connector=None):
             regions.install_rates(cursor,run,definitions['combined'])
         from .planning_group_rules import install as install_group_rules
         install_group_rules(cursor,run.configuration.get('planning_group_rules',[]))
+        from .individual_rules import install as install_individual
+        install_individual(cursor,run.configuration.get('individual_rules',[]))
         progress(run,'Проверка исходных авторов' if run.configuration.get('author_allocation')=='original-v1' else 'Определение долей авторов по исходным подразделениям')
         weights=prepare_mapping(cursor,run)
         cursor.execute('''CREATE TABLE #share_parameters(FactYear int,PlanVersion nvarchar(500),QuarterShare decimal(9,8),YearShare decimal(9,8),PayoutThreshold decimal(9,8),Cutoff date);''')
@@ -162,6 +165,9 @@ def execute(run,connector=None):
         metadata['plan_forecast_version']=FORECAST_VERSION
         for mode,definition in definitions.items():
             batch=private_sql(definition,mode,run.pk,original_rules=enabled(run),regional_policy=regions.enabled(run),regional_gates=regions.gate_version(run),original_authors=config.get('author_allocation')=='original-v1',planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules',[])),missing_plan_actual=True)
+            if run.configuration.get('individual_rules'):
+                from .individual_rules import patch as patch_individual,TEMP as INDIVIDUAL_TEMP
+                batch=patch_individual(batch,table=INDIVIDUAL_TEMP)
             from .version_thresholds import patch as patch_thresholds,TABLE as THRESHOLD_TABLE
             if config.get('payout_threshold_timeline'):batch=patch_thresholds(batch,table='#share_payout_thresholds',required=True)
             batch=batch.replace(THRESHOLD_TABLE,'#share_payout_thresholds')

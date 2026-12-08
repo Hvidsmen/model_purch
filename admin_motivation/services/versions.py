@@ -35,6 +35,7 @@ def create_version(effective_from, title='', source_version=None, allow_overwrit
         version._allow_overwrite = allow_overwrite
         from copy import deepcopy
         version.planning_rules=deepcopy(latest.planning_rules) if latest else []
+        version.individual_rules=deepcopy(latest.individual_rules) if latest else []
         version.save()
         if latest:
             GlobalCoeff.objects.bulk_create([

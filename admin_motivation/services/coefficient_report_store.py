@@ -123,7 +123,7 @@ def build(run,*,metadata=None):
                         summary=CoefficientReportSummary.objects.create(calculation=run,subdivision=person['branch'],author=person['author'],kind=kind,currency=currency,payload=serial(person))
                         CoefficientReportDetail.objects.bulk_create([CoefficientReportDetail(summary=summary,position=index,payload=serial(values)) for index,values in enumerate(details)],batch_size=500)
                         count+=1
-        CoefficientReportState.objects.update_or_create(calculation=run,defaults={'version':VERSION,'configuration':serial({key:run.configuration.get(key) for key in ('quarter_share','year_share','forecast_usd_rub')})})
+        CoefficientReportState.objects.update_or_create(calculation=run,defaults={'version':VERSION,'configuration':serial({**{key:run.configuration.get(key) for key in ('quarter_share','year_share','forecast_usd_rub')},**({'individual_rules':run.configuration['individual_rules']} if run.configuration.get('individual_rules') else {})})})
         published={**locked.metadata,'coefficient_report_version':VERSION}
         if metadata is None:
             locked.metadata=published;locked.save(update_fields=['metadata'])

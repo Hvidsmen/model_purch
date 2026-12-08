@@ -239,6 +239,8 @@ def prepare(cursor, variant='main'):
     changed = include_director_subdivisions(changed)
     from .sales_participation import patch as include_sales_channels
     changed = include_sales_channels(changed,policy_heat_all_years=True)
+    from .individual_rules import patch as patch_individual
+    changed=patch_individual(changed)
     # Manager templates and confirmed dated periods are applied once by the report layer.
     from .pilot_formula import mask_sql
     if '#portal_manager_correction' in mask_sql(changed).casefold():
