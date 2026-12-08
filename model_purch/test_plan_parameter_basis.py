@@ -42,6 +42,21 @@ class ParameterBasisTests(TestCase):
         with self.assertRaises(ValidationError):update_parameters(self.scenario,connector=Mock(return_value=(connection,cursor)))
         self.good.refresh_from_db();self.assertEqual(self.good.plan_ddp_usd,before)
 
+    def test_plan_volume_weights_physical_units_independently_of_ddp_accounting_units(self):
+        self.scenario.refresh_from_db()
+        ScenarioPlanSales.objects.create(scenario_model=self.scenario,name='Plan',flag_order_in_purch=True)
+        connection,cursor=Mock(),Mock()
+        cursor.fetchall.return_value=[('Unit',100,.1,1000,80,.4,25,90,.3,200,10,100),
+                                     (' unit ',300,.5,100,80,.4,25,90,.3,200,30,100)]
+        update_parameters(self.scenario,connector=Mock(return_value=(connection,cursor)))
+        self.good.refresh_from_db()
+        self.assertAlmostEqual(self.good.plan_volume,.3)
+        self.assertEqual(self.good.plan_ddp_usd,250)
+        self.assertEqual(self.good.plan_quantity,1100)
+        self.assertIn('plan_.PlanVolume / NULLIF(plan_.PlanVolumeQuantity, 0)',SQL)
+        self.assertIn('SUM(p.Количество * d.P_) AS PlanVolumeQuantity',SQL)
+        self.assertIn('SUM(p.Количество * d.P_ * n.ОбъемЧислитель) AS PlanVolume',SQL)
+
     def test_unmarked_plan_is_not_silently_used_as_reference(self):
         ScenarioPlanSales.objects.create(scenario_model=self.scenario,name='Bridge 2026',flag_order_in_purch=False)
         connector=Mock()
@@ -76,8 +91,15 @@ class ParameterBasisSQLTests(SimpleTestCase):
             for old,new in [('DataWH.erp.[РегистрыНакопления.ПланыПродаж]','plans'),('DataWH.erp.[Справочники.Номенклатура]','goods'),('DataWH.dbo.ModelCodeERP','models'),('DataWH.erp.[Справочники.СтруктураПредприятия]','subdivisions')]:text=text.replace(old,new)
             text=text.replace('YEAR(CAST(p.Период AS date))',"CAST(substr(p.Период,1,4) AS INT)").replace('MONTH(CAST(p.Период AS date))',"CAST(substr(p.Период,6,2) AS INT)")
             return prefix+text.replace('/*SCENARIOS*/',"'End'").replace('/*QUANTITY_SCENARIOS*/',"'End','Bridge'")
-        _,qty,amount,volume=db.execute(query('plan_','plan_quantity')).fetchone()
+        _,qty,amount,volume,volume_quantity=db.execute(query('plan_','plan_quantity')).fetchone()
         self.assertEqual(qty,9)
         self.assertAlmostEqual(amount/qty,590.2788888889)
-        self.assertAlmostEqual(volume/qty,.783)
+        self.assertAlmostEqual(volume/volume_quantity,.783)
+        db.execute("INSERT INTO goods VALUES ('id2','Component','LCAC',.1)")
+        db.execute("INSERT INTO models VALUES ('Component',0)")
+        db.execute("INSERT INTO plans VALUES ('id2','branch','2027-01-01','End',10,1,0)")
+        _,accounted,ddp,physical_volume,physical_quantity=db.execute(query('plan_','plan_quantity')).fetchone()
+        self.assertEqual(accounted,9)
+        self.assertEqual(physical_quantity,19)
+        self.assertAlmostEqual(physical_volume/physical_quantity,(9*.783+10*.1)/19)
         self.assertEqual(db.execute(query('plan_quantity','sales')).fetchone(),('LCAC',1119))
