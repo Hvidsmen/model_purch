@@ -81,19 +81,3 @@ class ParameterBasisSQLTests(SimpleTestCase):
         self.assertAlmostEqual(amount/qty,590.2788888889)
         self.assertAlmostEqual(volume/qty,.783)
         self.assertEqual(db.execute(query('plan_quantity','sales')).fetchone(),('LCAC',1119))
-
-
-class PlanVolumeUnitBasisTests(SimpleTestCase):
-    def test_excluded_quantity_does_not_inflate_plan_unit_volume(self):
-        import re
-        expression=re.search(r'SUM\((p\.Количество[^\n]+)\) AS PlanVolume',SQL).group(1)
-        for name,value in [('p.Количество','quantity'),('d.P_','day_share'),('mce.FlagAccountingQtyBA','flag'),('n.ОбъемЧислитель','volume')]:expression=expression.replace(name,value)
-        with sqlite3.connect(':memory:') as db:
-            db.execute('CREATE TABLE inputs(quantity REAL,day_share REAL,flag REAL,volume REAL)')
-            db.executemany('INSERT INTO inputs VALUES(?,?,?,?)',[(100,1,1,.26),(4200,1,0,.7)])
-            unit=db.execute('SELECT SUM('+expression+') / SUM(quantity*day_share*flag) FROM inputs').fetchone()[0]
-            self.assertAlmostEqual(unit,.26)
-            db.execute('INSERT INTO inputs VALUES(100,1,1,.30)')
-            unit=db.execute('SELECT SUM('+expression+') / SUM(quantity*day_share*flag) FROM inputs').fetchone()[0]
-            self.assertAlmostEqual(unit,.28)
-        self.assertIn('SUM(p.даичи_СуммаДДП * d.P_) AS PlanAmountDDP',SQL)

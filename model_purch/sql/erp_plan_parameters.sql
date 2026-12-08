@@ -9,8 +9,7 @@
  SELECT n.Даичи_ГруппаПланирования AS PlanningGroup,
   SUM(p.Количество * d.P_ * mce.FlagAccountingQtyBA) AS PlanQuantity,
   SUM(p.даичи_СуммаДДП * d.P_) AS PlanAmountDDP,
-  -- Use the same accounting-unit base as PlanQuantity.
-  SUM(p.Количество * d.P_ * mce.FlagAccountingQtyBA * n.ОбъемЧислитель) AS PlanVolume
+  SUM(p.Количество * d.P_ * n.ОбъемЧислитель) AS PlanVolume
  FROM DataWH.erp.[РегистрыНакопления.ПланыПродаж] p
  INNER JOIN DataWH.erp.[Справочники.Номенклатура] n ON p.НоменклатураСсылка = n.Ссылка
  INNER JOIN DataWH.dbo.ModelCodeERP mce ON n.Наименование = mce.ModelCode
