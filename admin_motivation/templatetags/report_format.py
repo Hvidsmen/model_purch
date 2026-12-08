@@ -117,3 +117,10 @@ def row_failed_conditions(row,conditions):
 @register.filter
 def query_values(query,name):
     return query.getlist(name) if hasattr(query,'getlist') else [query[name]] if query and query.get(name) else []
+
+
+@register.filter
+def visible_individual_rules(rows,query):
+    if not isinstance(rows,list):return []
+    return [row for row in rows if all(not query.getlist(field) or row.get(key) in query.getlist(field)
+            for field,key in (('author','author'),('subdivision','subdivision'),('type','kind')))]

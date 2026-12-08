@@ -1,3 +1,4 @@
+from . import individual_rule_views
 from . import dimension_exclusion_views
 from . import group_rule_views, planning_group_rename_views, product_removal_views
 from . import exclusion_views,subdivision_directory_views
@@ -71,6 +72,7 @@ urlpatterns = [
     path('coefficients/coverage/repair/', coverage_views.repair, name='motivation_coverage_repair'),
     path('coefficients/coverage/', coverage_views.coverage, name='motivation_coefficient_coverage'),
     path('versions/fallback-formula/', coverage_views.save_formula, name='motivation_fallback_formula'),
+    path('versions/individual-rules/',individual_rule_views.workspace,name='motivation_individual_rules'),
     path('versions/planning-groups/',group_rule_views.workspace,name='motivation_planning_group_rules'),
     path('reviews/', review_views.reviews, name='motivation_reviews'),
     path('reviews/<int:review_id>/', review_views.review_detail, name='motivation_review'),

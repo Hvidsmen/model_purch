@@ -7,6 +7,8 @@ from .director_comparison import DirectorIndex
 from .sales_plans import number
 from .subdivision_scope import included
 from .motivation_exclusions import amounts_for
+from .individual_rules import plan_amounts
+from types import SimpleNamespace
 
 
 class PlanCurators:
@@ -37,7 +39,8 @@ class PlanCurators:
                 for employee,name in assigned[branch.pk]:
                     if index is None or (index.scope_key(branch.subdivision_key),employee) not in index.table_minimum:continue
                     if not included(branch.subdivision_name) and not (line.plan_date.year==2027 and (employee,branch.pk) in exceptions):continue
-                    bases=amounts_for('Кураторы',part['segments'],line.planning_group_sales,{source:part})
+                    scoped_line=SimpleNamespace(plan_date=line.plan_date,planning_group_sales=line.planning_group_sales,segment_amounts=part['segments'],source_subdivisions={source:part})
+                    bases=plan_amounts(version,name,branch.subdivision_key,'Кураторы',scoped_line)
                     values,origin=index.coefficients(version.pk if version else None,branch.subdivision_key,employee,line.planning_group_sales,line.group,line.brand)
                     value=sum((v*b for v,b in zip(values,bases)),Decimal(0)).quantize(Decimal('.000001'),rounding=ROUND_HALF_UP)
                     records.append(dict(employee_id=employee,employee_name=name,subdivision=branch.subdivision_key,version_id=version.pk if version else None,coefficients=list(map(str,values)),segment_amounts=list(map(str,bases)),motivation=str(value),source=origin,missing=origin=='missing' and any(bases)))

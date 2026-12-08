@@ -18,7 +18,7 @@ def export_snapshot():
     payload = {
         'active_directors': bindings(),
         'subdivision_policy': policy_signature(),
-        'versions': [{'id':v.pk,'title':v.title,'from':v.effective_from.isoformat(),'revision':v.revision,'payout_threshold':str(v.payout_threshold),'fallback_variation':v.fallback_variation,**({'planning_rules':v.planning_rules} if v.planning_rules else {})} for v in versions],
+        'versions': [{'id':v.pk,'title':v.title,'from':v.effective_from.isoformat(),'revision':v.revision,'payout_threshold':str(v.payout_threshold),'fallback_variation':v.fallback_variation,**({'individual_rules':v.individual_rules} if v.individual_rules else {}),**({'planning_rules':v.planning_rules} if v.planning_rules else {})} for v in versions],
         'aliases': sorted(rules()),
         'goods': list(Goods.objects.filter(pk__in=good_ids).order_by('pk').values('id','goods_key','planning_group_sales','group','brand')),
         'employees': list(SubdivisionDirectorCoeff.objects.filter(version__in=versions).order_by('employee_id').values('employee_id','employee__employee_code','employee__full_name').distinct()),

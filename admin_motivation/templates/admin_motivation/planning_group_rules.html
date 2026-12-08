@@ -1,6 +1,6 @@
 {% extends 'admin_motivation/base.html' %}{% load report_format static %}
 {% block module_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin_motivation/planning_group_rules.css' %}?v=2">{% endblock %}
-{% block content %}
+{% block content %}<p><a href="{% url 'motivation_individual_rules' %}?version={{ selected_version.pk }}">Индивидуальные правила мотивации →</a></p>
 <section class="content pgr-page">
 <a class="pgr-back" href="{% url 'global_coeff_admin_motivation' %}?version={{ selected_version.pk }}">← Коэффициенты</a>
 <header class="pgr-heading"><div><span class="pgr-eyebrow">Коэффициенты / Настройки расчёта</span><h1>Правила групп планов продаж</h1><p>Формула выполнения и подбор недостающих ставок для товаров группы в акционерном расчёте.</p></div><span class="pgr-status">{% if editable %}Редактирование черновика{% else %}Только просмотр{% endif %}</span></header>

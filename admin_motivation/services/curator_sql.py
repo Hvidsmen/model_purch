@@ -51,6 +51,8 @@ def pair_batch(definition,variant='all_2026',*,original_rules=False,group_table=
     batch=private_sql(source,'combined',uuid4(),original_rules=original_rules,group_table=group_table,preserve_main_scope=main_scope,missing_plan_actual=True)
     from .planning_group_rules import for_curator
     batch=for_curator(batch)
+    from .individual_rules import patch as patch_individual,TEMP as INDIVIDUAL_TEMP,TABLE as INDIVIDUAL_TABLE
+    batch=patch_individual(batch,table=INDIVIDUAL_TEMP if group_table=='#share_group_rules' else INDIVIDUAL_TABLE,curator=True)
     batch=batch.replace(ALLOCATION_SQL,'SELECT * INTO #share_transformed FROM #portal_motivation_sales;\n')
     batch=batch.replace("SELECT * INTO #share_subdivisions FROM dbo.Subdivisions WHERE SubdivisionName IN(N'Д-Москва',N'ТЕРМОТРЕЙД');",
         'SELECT s.* INTO #share_subdivisions FROM dbo.Subdivisions s JOIN #curator_request r ON r.Subdivision=s.SubdivisionName;')

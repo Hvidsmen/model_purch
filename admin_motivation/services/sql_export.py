@@ -52,6 +52,8 @@ def export_motivation(connector, manage_connection=True):
         export_thresholds(cursor,versions)
         from .planning_group_rules import export as export_group_rules
         export_group_rules(cursor,versions)
+        from .individual_rules import install as install_individual,frozen as frozen_individual,TABLE as INDIVIDUAL_TABLE
+        install_individual(cursor,frozen_individual(versions),table=INDIVIDUAL_TABLE)
         for version in versions:
             date_from = version.effective_from
             if include_segments:

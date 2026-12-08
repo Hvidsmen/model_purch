@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="{% static 'admin_motivation/shareholders.css' %}">
 <section class="content nr-page how-page">
 <a href="{{ reports_url }}">← Отчёты · 2026</a>
-{% include 'admin_motivation/reports_next/_shareholder_navigation.html' %}<h1>Коэффициенты и сегменты · 2026</h1>
+{% include 'admin_motivation/reports_next/_shareholder_navigation.html' %}<h1>Коэффициенты и сегменты · 2026</h1>{% include 'admin_motivation/reports_next/_individual_rules.html' %}
 <nav class="how-tabs" aria-label="Раздел отчёта"><a class="btn {% if mode == 'coefficients' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{{ tab_links.coefficients }}"{% if mode == 'coefficients' %} aria-current="page"{% endif %}>Коэффициенты</a><a class="btn {% if mode == 'discounts' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{{ tab_links.discounts }}"{% if mode == 'discounts' %} aria-current="page"{% endif %}>Скидки</a></nav>
 <p>Весь плановый период · 2026. Сохранённые планы и ставки расчёта от {{ run.created_at|date:'d.m.Y H:i' }}.</p>
 {% if compact_available %}<p class="nr-muted">Квартальная доля: {{ run.configuration.quarter_share }}% · Годовая доля: {{ run.configuration.year_share }}%{% if query.currency == 'RUB' %} · Сохранённый плановый курс USD/RUB: {{ run.configuration.forecast_usd_rub|default:'—' }}{% endif %}.</p>{% endif %}

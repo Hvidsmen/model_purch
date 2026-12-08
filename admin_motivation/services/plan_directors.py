@@ -20,6 +20,7 @@ def global_comparison_bases(plan, versions, *, baseline=None):
                 'version_id', 'subdivision__subdivision_key', 'employee_id').distinct().iterator(chunk_size=2000):
         branch=canonical(branch,aliases)
         if (employee,branch) in active:staff.setdefault((version,branch),set()).add(employee)
+    employee_names=dict(DirectorEmployee.objects.values_list('pk','full_name')) if any(version.individual_rules for version in versions) else {}
     rows = plan.lines.exclude(subdivision='').exclude(subdivision__in=excluded_plan_names(plan))
     result = {}
     for day, branch, pg, group, brand, segments, sources in rows.order_by().values_list(
@@ -32,6 +33,13 @@ def global_comparison_bases(plan, versions, *, baseline=None):
         if not count:
             continue
         amounts = amounts_for('Директора', segments, pg, sources)
+        if version and version.individual_rules:
+            from types import SimpleNamespace
+            from .individual_rules import plan_amounts
+            line=SimpleNamespace(plan_date=day,planning_group_sales=pg,segment_amounts=segments,source_subdivisions=sources)
+            scoped=[plan_amounts(version,employee_names[staff_id],canonical(branch,aliases),'Директора',line) for staff_id in staff.get((version.pk,canonical(branch,aliases)),())]
+            amounts=[sum((values[index] for values in scoped),Decimal(0)) for index in range(5)]
+            count=1
         key = (day, pg, group, brand)
         previous = result.get(key, [Decimal(0)] * 5)
         result[key] = [old + value * count for old, value in zip(previous, amounts)]
@@ -56,9 +64,15 @@ class PlanDirectors:
         from .motivation_exclusions import amounts_for
         amounts = amounts_for('Директора',line.segment_amounts,line.planning_group_sales,line.source_subdivisions)
         if not any(amounts):return self.snapshot([])
+        from .individual_rules import plan_amounts
+        from ..models import GlobalCoeffVersion
+        if not hasattr(self,'_individual_versions'):self._individual_versions={}
+        if version not in self._individual_versions:self._individual_versions[version]=GlobalCoeffVersion.objects.get(pk=version)
         employees = []
         for staff in sorted(self.local.employees.get((version, line.subdivision), ())):
             if (staff,line.subdivision) not in self.active:continue
+            amounts=plan_amounts(self._individual_versions[version],self.names[staff][1],line.subdivision,'Директора',line)
+            if not any(amounts):continue
             values, source = self.local.coefficients(version, line.subdivision, staff, *key[1:])
             employee = self.employee(staff, version, values, source)
             employee['subdivisions'] = [line.subdivision]
