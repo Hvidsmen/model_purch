@@ -9,7 +9,8 @@
  SELECT n.Даичи_ГруппаПланирования AS PlanningGroup,
   SUM(p.Количество * d.P_ * mce.FlagAccountingQtyBA) AS PlanQuantity,
   SUM(p.даичи_СуммаДДП * d.P_) AS PlanAmountDDP,
-  SUM(p.Количество * d.P_ * n.ОбъемЧислитель) AS PlanVolume
+  SUM(p.Количество * d.P_ * n.ОбъемЧислитель) AS PlanVolume,
+  SUM(p.Количество * d.P_) AS PlanVolumeQuantity
  FROM DataWH.erp.[РегистрыНакопления.ПланыПродаж] p
  INNER JOIN DataWH.erp.[Справочники.Номенклатура] n ON p.НоменклатураСсылка = n.Ссылка
  INNER JOIN DataWH.dbo.ModelCodeERP mce ON n.Наименование = mce.ModelCode
@@ -63,7 +64,7 @@
 )
 SELECT COALESCE(plan_.PlanningGroup, stock.PlanningGroup, plan_quantity.PlanningGroup) AS [План. группа],
  COALESCE(plan_.PlanAmountDDP / NULLIF(plan_.PlanQuantity, 0), stock.DDPStock / NULLIF(stock.StockQty, 0)) AS Plan_DDP_UNIT,
- COALESCE(plan_.PlanVolume / NULLIF(plan_.PlanQuantity, 0), stock.StockVolume / NULLIF(stock.StockQty, 0)) AS Plan_VOLUME_UNIT,
+ COALESCE(plan_.PlanVolume / NULLIF(plan_.PlanVolumeQuantity, 0), stock.StockVolume / NULLIF(stock.StockQty, 0)) AS Plan_VOLUME_UNIT,
  plan_quantity.Quantity AS PLAN_QUANTITY,
  stock.DDPStock / NULLIF(stock.StockQty, 0) AS Stock_DDP_UNIT,
  stock.StockVolume / NULLIF(stock.StockQty, 0) AS Stock_Volume_UNIT,
@@ -71,7 +72,8 @@ SELECT COALESCE(plan_.PlanningGroup, stock.PlanningGroup, plan_quantity.Planning
  sales.DDP_FACT / NULLIF(sales.FactQuantity, 0) AS Sales_DDP_UNIT,
  sales.FactVolume / NULLIF(sales.FactQuantity, 0) AS Sales_Volume_UNIT,
  sales.FactQuantity AS SalesQty,
- COALESCE(plan_.PlanQuantity, stock.StockQty) AS PLAN_PARAMETER_QUANTITY
+ COALESCE(plan_.PlanQuantity, stock.StockQty) AS PLAN_PARAMETER_QUANTITY,
+ COALESCE(NULLIF(plan_.PlanVolumeQuantity, 0), stock.StockQty) AS PLAN_VOLUME_PARAMETER_QUANTITY
 FROM plan_
 FULL JOIN stock ON plan_.PlanningGroup = stock.PlanningGroup
 FULL JOIN plan_quantity ON COALESCE(plan_.PlanningGroup, stock.PlanningGroup) = plan_quantity.PlanningGroup

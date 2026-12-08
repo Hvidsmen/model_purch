@@ -47,11 +47,14 @@ def update_parameters(scenario, sources=None, connector=None):
                   'stock_ddp_usd', 'stock_volume', 'stock_quantity',
                   'fact_ddp_usd', 'fact_volume', 'fact_quantity']
         for group, *raw in cursor.fetchall():
-            if len(raw) not in (9,10):
+            if len(raw) not in (9,10,11):
                 raise ValidationError('Запрос должен вернуть план, сток и факт с количествами.')
             key = planning_group_key(group or '')
             numbers = [Decimal(str(value)) if value is not None else None for value in raw[:9]]
-            parameter_quantity = Decimal(str(raw[9])) if len(raw)==10 and raw[9] is not None else None
+            parameter_quantity = Decimal(str(raw[9])) if len(raw)>=10 and raw[9] is not None else None
+            volume_quantity = Decimal(str(raw[10])) if len(raw)==11 and raw[10] is not None else None
+            if volume_quantity is not None and (not volume_quantity.is_finite() or volume_quantity <= 0):
+                raise ValidationError('Количество для планового объёма должно быть положительным.')
             if parameter_quantity is not None and (not parameter_quantity.is_finite() or parameter_quantity <= 0):
                 raise ValidationError('Количество эталонного плана должно быть положительным.')
             if any(value is not None and not value.is_finite() for value in numbers):
@@ -68,8 +71,10 @@ def update_parameters(scenario, sources=None, connector=None):
                 else:
                     quantity_index = (index // 3) * 3 + 2
                     quantity = numbers[quantity_index]
-                    if index < 2 and len(raw)==10:
+                    if index < 2 and len(raw)>=10:
                         quantity = parameter_quantity
+                    if index==1 and len(raw)==11:
+                        quantity=volume_quantity
                     if index < 2 and quantity is None:
                         quantity = numbers[5]  # Plan parameters fall back to stock.
                     if quantity is None:
