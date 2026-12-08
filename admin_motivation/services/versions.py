@@ -23,52 +23,57 @@ def effective_coefficients(on_date=None):
     return GlobalCoeff.objects.filter(version=effective_version(on_date))
 
 
-def create_version(effective_from, title='', source_version=None, allow_overwrite=False, fallback_variation=None):
+def create_version(effective_from, title='', source_version=None, allow_overwrite=False, fallback_variation=None, *, copy_source_id=None):
     with transaction.atomic():
         latest = GlobalCoeffVersion.objects.select_for_update().exclude(status='superseded').order_by('-pk').first()
         if latest and latest.status in ('finance_review', 'director_review'):
             raise ValidationError('Набор находится на проверке. Сначала завершите проверку или верните его в черновик.')
         if latest and source_version != latest.pk:
             raise ValidationError('Появилась новая версия. Обновите страницу перед созданием следующей.')
-        version = GlobalCoeffVersion(effective_from=effective_from, title=title, fallback_variation=(latest.fallback_variation if latest else '') if fallback_variation is None else fallback_variation)
-        if latest:version.payout_threshold=latest.payout_threshold
+        source = latest
+        if copy_source_id is not None:
+            source = GlobalCoeffVersion.objects.select_for_update().get(pk=copy_source_id)
+            if source.status in ('finance_review', 'director_review'):
+                raise ValidationError('Нельзя копировать набор, находящийся на проверке.')
+        version = GlobalCoeffVersion(effective_from=effective_from, title=title, fallback_variation=(source.fallback_variation if source else '') if fallback_variation is None else fallback_variation)
+        if source:version.payout_threshold=source.payout_threshold
         version._allow_overwrite = allow_overwrite
         from copy import deepcopy
-        version.planning_rules=deepcopy(latest.planning_rules) if latest else []
-        version.individual_rules=deepcopy(latest.individual_rules) if latest else []
+        version.planning_rules=deepcopy(source.planning_rules) if source else []
+        version.individual_rules=deepcopy(source.individual_rules) if source else []
         version.save()
-        if latest:
+        if source:
             GlobalCoeff.objects.bulk_create([
                 GlobalCoeff(version=version, goods_id=c.goods_id, type_coeff_id=c.type_coeff_id, segment_id=c.segment_id,
                             motivation_coeff=c.motivation_coeff, manager_coeff=c.manager_coeff,
                             variation_calculate_id=c.variation_calculate_id)
-                for c in latest.coefficients.all()
+                for c in source.coefficients.all()
             ])
             SubdivisionManagerCoeff.objects.bulk_create([
                 SubdivisionManagerCoeff(version=version, subdivision_id=c.subdivision_id, kind_id=c.kind_id, coeff=c.coeff)
-                for c in latest.manager_coefficients.all()
+                for c in source.manager_coefficients.all()
             ])
             for model in (GlobalDirectorCoeff, SubdivisionDirectorCoeff, CuratorCoefficient):
                 scope_fields = ['subdivision_id', 'employee_id'] if model in (SubdivisionDirectorCoeff,CuratorCoefficient) else []
-                source=model.objects.filter(version=latest)
-                if model is not GlobalDirectorCoeff:
+                rows=model.objects.filter(version=source)
+                if model is not GlobalDirectorCoeff and copy_source_id is None:
                     from .coefficient_matrix_scope import goods_ids
-                    source=source.filter(goods_id__in=goods_ids(version))
+                    rows=rows.filter(goods_id__in=goods_ids(version))
                 model.objects.bulk_create([model(version=version, goods_id=row.goods_id, variation_calculate_id=row.variation_calculate_id,
                     **{field: getattr(row, field) for field in scope_fields},
                     **{f'k{i}': getattr(row, f'k{i}') for i in range(5)})
-                    for row in source])
+                    for row in rows])
             from .coefficient_matrix_scope import goods_ids
-            allowed_goods=goods_ids(version)
+            allowed_goods=goods_ids(version) if copy_source_id is None else None
             SubdivisionCoeff.objects.bulk_create([
                 SubdivisionCoeff(version=version, subdivision_id=c.subdivision_id, goods_id=c.goods_id,
                                  type_coeff_id=c.type_coeff_id, segment_id=c.segment_id,
                                  motivation_coeff=c.motivation_coeff, manager_coeff=c.manager_coeff,
                                  variation_calculate_id=c.variation_calculate_id)
-                for c in latest.subdivision_coefficients.filter(goods_id__in=allowed_goods)
+                for c in (source.subdivision_coefficients.filter(goods_id__in=allowed_goods) if allowed_goods is not None else source.subdivision_coefficients.all())
             ])
-        if latest:
-            DiscountSegment.objects.bulk_create([DiscountSegment(version=version, type_discount=row.type_discount, **{f'o{i}': getattr(row, f'o{i}') for i in range(5)}) for row in latest.discount_segments.all()])
+        if source:
+            DiscountSegment.objects.bulk_create([DiscountSegment(version=version, type_discount=row.type_discount, **{f'o{i}': getattr(row, f'o{i}') for i in range(5)}) for row in source.discount_segments.all()])
         return version
 
 
@@ -208,3 +213,29 @@ def copy_from_version(destination_id, source_id, subdivision=None, employee=None
         SubdivisionManagerCoeff.objects.bulk_create([SubdivisionManagerCoeff(version=destination,
             subdivision=subdivision, kind_id=c.kind_id, coeff=c.coeff) for c in managers])
     return len(rows) + 5 * len(directors)
+
+
+@transaction.atomic
+def restore_as_draft(actor, version_id, revision, latest_id):
+    """Resume a saved reserve through a full copy; never rewrite either version."""
+    from base.access import can_access
+    from django.core.exceptions import PermissionDenied
+    from ..models import CoefficientEditLog
+    if not can_access(actor, 'motivation_editor'):
+        raise PermissionDenied
+    versions = list(GlobalCoeffVersion.objects.select_for_update().order_by('pk'))
+    source = next((v for v in versions if str(v.pk) == str(version_id)), None)
+    latest = next((v for v in reversed(versions) if v.status != 'superseded'), None)
+    if not source or not latest or str(latest.pk) != str(latest_id) or str(source.revision) != str(revision):
+        raise ValidationError('Версии изменились. Обновите страницу перед возвратом.')
+    if source.pk == latest.pk or source.status in ('finance_review', 'director_review'):
+        raise ValidationError('Выберите сохранённую предыдущую версию, не находящуюся на проверке.')
+    result = create_version(source.effective_from, (source.title[:220] + ' · возврат'), latest.pk,
+                            allow_overwrite=True, copy_source_id=source.pk)
+    result.refresh_from_db()
+    CoefficientEditLog.objects.create(version=result, actor=actor,
+        actor_label=(actor.get_full_name() or actor.get_username())[:255],
+        scope_label='Возврат сохранённой версии в работу', revision_before=0,
+        revision_after=result.revision, changed_count=1,
+        changes=[{'field':'version_source','before':None,'after':{'id':source.pk,'revision':source.revision}}])
+    return result
