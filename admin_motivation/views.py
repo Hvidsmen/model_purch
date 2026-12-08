@@ -172,6 +172,17 @@ def gloabal_coeff_action(request):
             messages.error(request, ' '.join(error.messages))
         route = coefficient_return_route(request, destination)
         return redirect(route + (f'version={target.pk}' if target else ''))
+    if action == 'restore_version':
+        from .services.versions import restore_as_draft
+        source = get_object_or_404(GlobalCoeffVersion, pk=request.POST.get('version'))
+        target = source
+        try:
+            target = restore_as_draft(request.user, source.pk, request.POST.get('revision'), request.POST.get('latest_version'))
+            messages.success(request, 'Создана полная рабочая копия. Резервная версия сохранена. Действующие коэффициенты изменятся только после утверждения копии.')
+        except ValidationError as error:
+            messages.error(request, ' '.join(error.messages))
+        sub = get_object_or_404(Subdivision, pk=request.POST['return_subdivision']) if request.POST.get('return_subdivision') else None
+        return redirect(coefficient_return_route(request, sub) + f'version={target.pk}')
     if action == 'create_version':
         destination = get_object_or_404(Subdivision, pk=request.POST['return_subdivision']) if request.POST.get('return_subdivision') else None
         form = GlobalCoeffVersionForm(request.POST)
