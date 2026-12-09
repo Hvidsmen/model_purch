@@ -13,3 +13,6 @@ requests>=2.32.3,<3
 
 # Isolated loopback server for the private Split-monitoring application.
 waitress==3.0.2
+
+# Portal storage on SQL Server is selected only by an explicit local profile.
+mssql-django==1.8.0

@@ -1,4 +1,4 @@
-"""Trial-only correction for mssql-django 1.8 JSON scalar lookup parameters."""
+"""Portal SQL Server correction for mssql-django 1.8 JSON scalar lookup parameters."""
 import json
 from django.conf import settings
 
@@ -19,7 +19,7 @@ def decode_scalar_parameters(parameters):
 
 def install():
     # The normal SQLite portal neither imports nor requires mssql-django.
-    if not getattr(settings, 'PORTAL_SQLSERVER_TRIAL', False):
+    if not (getattr(settings, 'PORTAL_SQLSERVER_TRIAL', False) or getattr(settings, 'PORTAL_APP_SQLSERVER', False)):
         return False
     from mssql import functions
     functions.unquote_json_rhs = decode_scalar_parameters

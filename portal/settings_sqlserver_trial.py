@@ -4,6 +4,8 @@ from .settings_local import *
 from .sqlserver_trial_config import database_config,source_config
 
 PORTAL_SQLSERVER_TRIAL=True
+PORTAL_APP_SQLSERVER=False
+PORTAL_APP_DATABASE=None
 PORTAL_TRIAL_RUN_ID=os.environ.get('PORTAL_TRIAL_RUN_ID','')
 DATABASES={'default':database_config(),'trial_source':source_config()}
 DATABASE_ROUTERS=['portal.sqlserver_trial.SourceReadOnlyRouter']

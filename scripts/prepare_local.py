@@ -48,6 +48,11 @@ def main():
     if options.database and not selected.is_file():
         parser.error(f'Указанная база не существует: {selected}. Проверьте путь.')
     print(f'Подготовка портала. База: {selected}', flush=True)
+    from portal.application_database import load as load_profile
+    profile = load_profile(ROOT)
+    if profile:
+        prepare_sqlserver(selected, profile)
+        return
     if options.check_database and selected.exists():
         stage('Полная проверка базы SQLite', lambda: check_database(selected))
     selected.parent.mkdir(parents=True, exist_ok=True)
@@ -71,6 +76,26 @@ def main():
     temporary = config_file.with_suffix('.tmp')
     temporary.write_text(json.dumps({'database_path': str(selected)}, ensure_ascii=False, indent=2), encoding='utf-8')
     temporary.replace(config_file)
+
+
+def prepare_sqlserver(selected, profile):
+    # Keep the existing SQLite path/config for rollback and updater identity.
+    # No sqlite3 calls, WAL configuration or SQLite migrations in this branch.
+    os.environ['DJANGO_SETTINGS_MODULE'] = 'portal.settings_local'
+    import django
+    stage('Загрузка Django (MSSQL)', django.setup)
+    from django.db import connections
+    from portal.application_database import assert_identity
+    stage('Проверка базы назначения MSSQL', lambda: assert_identity(connections['default'], profile))
+    from django.core.management import call_command
+    stage('Проверка конфигурации', lambda: call_command('check'))
+    stage('Проверка и применение миграций MSSQL', lambda: call_command('migrate', interactive=False))
+    stage('Обновление статических файлов', lambda: call_command('collectstatic', interactive=False, verbosity=0))
+    from model_purch.models import ScenarioModel
+    print(f"Активная база MSSQL: {profile['server']} / {profile['database']}", flush=True)
+    print(f'Сценариев: {ScenarioModel.objects.count()}', flush=True)
+    from scripts.portal_update_state import write
+    write(ROOT / '.local' / 'config.json', {'database_path':str(selected)})
 
 
 if __name__ == '__main__':
