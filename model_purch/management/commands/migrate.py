@@ -35,4 +35,17 @@ class Command(DjangoMigrate):
                 except Exception as error:
                     raise CommandError(f'Миграции остановлены: резервная копия не создана: {error}') from error
                 self.stdout.write(f'Резервная копия перед миграциями: {path}')
+        if not read_only and connection.vendor == 'microsoft' and getattr(settings, 'PORTAL_APP_SQLSERVER', False):
+            executor = MigrationExecutor(connection)
+            plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
+            explicit = bool(options.get('app_label') or options.get('fake') or options.get('fake_initial') or options.get('run_syncdb'))
+            if explicit or plan and not metadata_only_plan(executor, plan):
+                try:
+                    from portal.sqlserver_backups import backup
+                    self.stdout.write('Создание и проверка резервной копии на сервере MSSQL…')
+                    self.stdout.flush()
+                    path = backup(connection, settings.PORTAL_APP_DATABASE)
+                    self.stdout.write('Резервная копия MSSQL проверена: '+path)
+                except Exception as error:
+                    raise CommandError('Миграции MSSQL остановлены: резервная копия не создана или не проверена.') from error
         return super().handle(*args, **options)

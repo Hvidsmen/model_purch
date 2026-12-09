@@ -223,6 +223,9 @@ def main():
         managed(env,'sqlserver_trial_data','clear-seeds')
         print('6. Загрузка данных…',flush=True)
         managed(env,'sqlserver_trial_load',str(workspace/'data.json'),'--verbosity=1')
+        # Standard Django fixture timestamps are millisecond precision; restore
+        # exact snapshot values before the mandatory full comparison.
+        managed(env,'sqlserver_trial_repair')
         managed(env,'sqlserver_trial_data','reseed')
         print('7. Сверка всех таблиц, связей и JSON…',flush=True)
         managed(env,'sqlserver_trial_data','verify','--report='+str(workspace/'verified.json'))

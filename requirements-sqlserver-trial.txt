@@ -1,3 +1,3 @@
 -r requirements.txt
-# Separate trial environment; production dependencies and SQLite settings are unchanged.
+# Separate trial environment; storage selection remains explicit, never inferred from installed packages.
 mssql-django==1.8.0
