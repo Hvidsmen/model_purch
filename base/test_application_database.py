@@ -134,18 +134,24 @@ class CutoverTests(SimpleTestCase):
 
 class NativeBackupTests(SimpleTestCase):
     def test_backups_are_parameterized_on_server_and_verified(self):
+        from contextlib import nullcontext
         from portal.sqlserver_backups import backup
-        cursor=Mock();cursor.fetchone.return_value=('D:\\SQLBackups',)
+        cursor=Mock();cursor.nextset.return_value=False
         connection=Mock();connection.ops.quote_name.side_effect=lambda name:'['+name+']'
         connection.cursor.return_value.__enter__=Mock(return_value=cursor)
         connection.cursor.return_value.__exit__=Mock(return_value=False)
-        with patch('portal.sqlserver_backups.assert_identity') as identity:
+        with patch('portal.sqlserver_backups.assert_identity') as identity, \
+             patch('portal.sqlserver_backups._lock',return_value=nullcontext()), \
+             patch('portal.sqlserver_backups._query',return_value=[('D:\\SQLBackups',)]), \
+             patch('portal.sqlserver_backups._state',return_value={'format':1,'current':None,'pending':[]}), \
+             patch('portal.sqlserver_backups._ensure_directory'), patch('portal.sqlserver_backups._preflight_cleanup'), patch('portal.sqlserver_backups._save'):
             path=backup(connection,profile())
         identity.assert_called_once()
-        self.assertTrue(path.startswith('D:\\SQLBackups\\Portal_Test_Final20261208-'))
+        self.assertTrue(path.startswith('D:\\SQLBackups\\PortalMigrationBackups-Portal_Test_Final20261208'))
+        self.assertTrue(path.endswith('\\backup.bak'))
         commands=[c.args for c in cursor.execute.call_args_list]
-        self.assertEqual(commands[1],('BACKUP DATABASE [Portal_Test_Final20261208] TO DISK = %s WITH COPY_ONLY, CHECKSUM',[path]))
-        self.assertEqual(commands[2],('RESTORE VERIFYONLY FROM DISK = %s WITH CHECKSUM',[path]))
+        self.assertEqual(commands[0],('BACKUP DATABASE [Portal_Test_Final20261208] TO DISK = %s WITH COPY_ONLY, CHECKSUM',[path]))
+        self.assertEqual(commands[1],('RESTORE VERIFYONLY FROM DISK = %s WITH CHECKSUM',[path]))
 
     def test_failed_native_backup_blocks_migrations_and_empty_plan_skips_backup(self):
         from io import StringIO
