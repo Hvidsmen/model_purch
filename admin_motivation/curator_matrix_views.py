@@ -1,4 +1,4 @@
-"""Preview and explicitly confirm a roster-complete curator coefficient import."""
+"""Preview and explicitly confirm a scoped curator coefficient import."""
 from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import PermissionDenied,ValidationError
@@ -29,7 +29,7 @@ def page(request):
             if request.POST.get('action')=='apply':
                 payload=signing.loads(request.POST.get('preview_token',''),salt=SALT,max_age=1800)
                 if payload['actor']!=request.user.pk or payload['version']!=version.pk:raise PermissionDenied
-                if request.POST.get('confirm')!='yes':raise ValidationError('Подтвердите загрузку после просмотра ставок и обеих проверок состава.')
+                if request.POST.get('confirm')!='yes':raise ValidationError('Подтвердите загрузку после просмотра ставок и предупреждений о составе.')
                 result=service.apply(request.user,version.pk,payload['revision'],payload['parsed'],payload['roster'])
                 messages.success(request,f"Коэффициенты кураторов загружены: новых строк {result['created']}, изменено {result['updated']}. Кураторы и назначения не изменены.")
                 return redirect(reverse('motivation_curator_coefficients')+'?version='+str(version.pk))

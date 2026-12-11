@@ -58,13 +58,38 @@ class CuratorMatrixImportTests(TestCase):
         parsed=service.parse(file or upload());return parsed,service.resolve(self.version,parsed)
     def apply(self,parsed,plan):
         return service.apply(self.actor,self.version.pk,self.version.revision,parsed,plan['roster'])
-    def test_both_roster_checks_are_independent_and_block_all_writes(self):
+    def test_unknown_people_in_file_block_writes_even_when_other_curators_are_absent(self):
         parsed,plan=self.plan(upload(names=['Первый Куратор','Не заведён']))
         self.assertEqual(plan['unknown'],['Не заведён']);self.assertEqual(plan['missing'],['Второй Куратор'])
         self.assertFalse(plan['ready'])
         with self.assertRaises(ValidationError):self.apply(parsed,plan)
         self.assertEqual(CuratorCoefficient.objects.count(),0)
         self.assertEqual(CuratorEmployee.objects.count(),2)
+    def test_absent_curator_is_warning_and_existing_rates_and_formula_are_untouched(self):
+        missing=CuratorCoefficient.objects.create(version=self.version,goods=self.good,employee=self.people[1],subdivision=self.b,
+            k0='.21',k1='.22',k2='.23',k3='.24',k4='.25',variation_calculate=self.formula)
+        self.version.refresh_from_db()
+        before=CuratorCoefficient.objects.filter(pk=missing.pk).values().get()
+        parsed,plan=self.plan(upload(names=['Первый Куратор']))
+        self.assertEqual(plan['missing'],['Второй Куратор']);self.assertTrue(plan['ready'])
+        self.assertEqual(plan['matrices'],2)
+        self.apply(parsed,plan)
+        self.assertEqual(CuratorCoefficient.objects.filter(pk=missing.pk).values().get(),before)
+        self.assertEqual(CuratorCoefficient.objects.filter(employee=self.people[0]).count(),2)
+        self.assertFalse(any(item['employee_id']==self.people[1].pk for item in CoefficientEditLog.objects.get().changes))
+
+    def test_partial_roster_http_warning_still_offers_and_applies_confirmed_import(self):
+        url=reverse('motivation_curator_matrix_import')+'?version='+str(self.version.pk)
+        response=self.client.post(url,dict(file=upload(names=['Первый Куратор']),action='preview'))
+        self.assertContains(response,'Загрузка остальных разрешена')
+        self.assertContains(response,'Загрузить коэффициенты')
+        self.assertNotContains(response,'Загрузка заблокирована')
+        self.assertEqual(CuratorCoefficient.objects.count(),0)
+        result=self.client.post(url,dict(action='apply',preview_token=response.context['preview_token'],confirm='yes'))
+        self.assertEqual(result.status_code,302)
+        self.assertEqual(CuratorCoefficient.objects.filter(employee=self.people[0]).count(),2)
+        self.assertFalse(CuratorCoefficient.objects.filter(employee=self.people[1]).exists())
+
     def test_common_rates_apply_to_existing_physical_assignments_and_preserve_formulas(self):
         existing=CuratorCoefficient.objects.create(version=self.version,goods=self.good,employee=self.people[0],subdivision=self.a,k0='.5',variation_calculate=self.formula)
         self.version.refresh_from_db();parsed,plan=self.plan()
