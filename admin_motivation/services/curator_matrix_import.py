@@ -30,6 +30,44 @@ def rate(value):
     except (InvalidOperation,ValueError,TypeError):raise ValidationError('Ставки K0–K4 должны быть числами от −100% до 100%. Формулы и пустые отдельные ступени не принимаются.')
 
 
+def blocks_above(rows, head):
+    """Each K0–K4 group belongs only to the roster above its own five columns."""
+    from openpyxl.utils import get_column_letter
+    if head+1 >= len(rows):
+        raise ValidationError('Нужен заголовок ступеней K0–K4.')
+    steps = [norm(value).replace('к','k') for value in rows[head+1]]
+    starts = [i for i in range(4,len(steps)) if steps[i]=='k0']
+    if not starts:
+        raise ValidationError('Нужен заголовок ступеней K0–K4.')
+    blocks=[];seen=set()
+    for start in starts:
+        label=get_column_letter(start+1)+'–'+get_column_letter(start+5)
+        if steps[start:start+5] != ['k0','k1','k2','k3','k4']:
+            raise ValidationError(f'Блок {label}: нужны все заголовки K0–K4 по порядку.')
+        if norm(rows[head][start]) in ('политики','продажи','директора'):
+            raise ValidationError(f'Блок {label}: это ставки другого вида мотивации. Выберите файл коэффициентов кураторов.')
+        names=[]
+        for row in rows[:head]:
+            for value in row[start:start+5]:
+                if value is None or not str(value).strip():continue
+                if not isinstance(value,str) or value.startswith('='):
+                    raise ValidationError(f'Блок {label}: над ставками должен быть текстовый список кураторов.')
+                for name in value.splitlines():
+                    name=name.strip()
+                    if not name or norm(name) in ('кураторы','коэффициентыкураторов'):continue
+                    if norm(name) in seen:
+                        raise ValidationError(f'Куратор «{name}» указан повторно в списках блоков.')
+                    seen.add(norm(name));names.append(name)
+        has_rates=any(any(value is not None and str(value).strip() for value in row[start:start+5]) for row in rows[head+2:])
+        if not names and not has_rates:continue
+        if not names:
+            raise ValidationError(f'Блок {label}: над ставками нет списка кураторов.')
+        if not has_rates:
+            raise ValidationError(f'Блок {label}: для перечисленных кураторов не заполнены товарные ставки.')
+        blocks.append(dict(start=start,names=names,label=label))
+    return blocks
+
+
 def parse(upload):
     content=upload.read(5*1024*1024+1)
     if len(content)>5*1024*1024:raise ValidationError('Файл должен быть не больше 5 МБ.')
@@ -42,9 +80,9 @@ def parse(upload):
         if SHEET not in book.sheetnames:raise ValidationError('В файле нет листа «'+SHEET+'». Другие листы не загружаются.')
         sheet=book[SHEET]
         if sheet.max_row>20000 or sheet.max_column>100:raise ValidationError('Слишком большая матрица. Не более 20000 строк и 100 колонок.')
-        rows=list(sheet.iter_rows(max_col=10,values_only=True))
-        flat=tuple(str(v or '').strip() for v in rows[0])==HEADERS if rows else False
-        names=[];items=[]
+        rows=list(sheet.iter_rows(max_col=max(10,sheet.max_column),values_only=True))
+        flat=tuple(str(v or '').strip() for v in rows[0][:10])==HEADERS if rows else False
+        names=[];items=[];block_count=0
         if flat:
             for line,row in enumerate(rows[1:],2):
                 if not any(v is not None and str(v).strip() for v in row):continue
@@ -58,16 +96,19 @@ def parse(upload):
             headers=[i for i,r in enumerate(rows) if norm(r[1])==norm('Группа планов продаж') and norm(r[2])==norm('Группа ERP') and norm(r[3])==norm('Марка / бренд')]
             if len(headers)!=1:raise ValidationError('Не найдена единственная таблица «Группа планов продаж / Группа ERP / Марка / бренд».')
             head=headers[0]
-            names=[str(r[6]).strip() for r in rows[:head] if r[6] is not None and str(r[6]).strip()]
-            if len({norm(n) for n in names})!=len(names):raise ValidationError('Список кураторов содержит повторяющиеся ФИО.')
-            if head+1>=len(rows) or [norm(v).replace('к','k') for v in rows[head+1][4:9]]!=['k0','k1','k2','k3','k4']:
-                raise ValidationError('Нужен заголовок ступеней K0–K4.')
+            blocks=blocks_above(rows,head);block_count=len(blocks)
+            names=[name for block in blocks for name in block['names']]
             for i,row in enumerate(rows[head+2:],head+3):
                 if not any(v is not None and str(v).strip() for v in row):continue
                 if not all(v is not None and str(v).strip() for v in row[1:4]):raise ValidationError(f'Строка {i}: заполните товарную матрицу.')
-                items.append(dict(goods=[str(v).strip() for v in row[1:4]],rates=[rate(v) for v in row[4:9]],line=i))
+                for block in blocks:
+                    values=row[block['start']:block['start']+5]
+                    filled=[value is not None and str(value).strip()!='' for value in values]
+                    if not any(filled):continue
+                    if not all(filled):raise ValidationError(f"Строка {i}, блок {block['label']}: заполните все K0–K4.")
+                    items.append(dict(goods=[str(v).strip() for v in row[1:4]],rates=[rate(v) for v in values],names=block['names'],line=i))
         if not names or not items:raise ValidationError('На листе должны быть список кураторов и товарные ставки.')
-        return dict(names=names,items=items,flat=flat)
+        return dict(names=names,items=items,flat=flat,block_count=block_count)
     finally:book.close()
 
 
@@ -94,7 +135,7 @@ def resolve(version,parsed):
     for source in parsed['items']:
         matches=goods[tuple(norm(v) for v in source['goods'])]
         if len(matches)!=1:errors.append(f"Строка {source['line']}: товар не найден однозначно в глобальной матрице выбранной версии: {' / '.join(source['goods'])}.");continue
-        for name in ([source['name']] if parsed['flat'] else parsed['names']):
+        for name in ([source['name']] if parsed['flat'] else source.get('names',parsed['names'])):
             people=by_name[norm(name)]
             if len(people)!=1:continue
             employee=people[0];targets=branches[employee.pk]
@@ -110,7 +151,7 @@ def resolve(version,parsed):
                 rounded+=any(Decimal(v)!=q for v,q in zip(source['rates'],values))
                 prepared.append(dict(employee=employee.pk,name=employee.full_name,branch=branch.pk,branch_label=branch.subdivision_key,goods=matches[0].pk,goods_label=str(matches[0]),rates=[str(v) for v in values],display_rates=[format(v*100,'.4f').replace('.',',')+'%' for v in values]))
     return dict(unknown=unknown,missing=missing,unassigned=unassigned,errors=list(dict.fromkeys(errors))[:100],rows=prepared,roster=digest,rounded=rounded,
-        ready=bool(prepared) and not (unknown or missing or unassigned or errors),people=len(employees),matrices=len(prepared))
+        ready=bool(prepared) and not (unknown or missing or unassigned or errors),people=len(employees),matrices=len(prepared),blocks=parsed.get('block_count',0))
 
 
 @transaction.atomic
