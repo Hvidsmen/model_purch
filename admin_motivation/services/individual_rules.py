@@ -138,15 +138,27 @@ def patch(source,table=TABLE,curator=False):
     """Filter dated employee rows before plan/fact aggregation and gates."""
     if table not in (TEMP,TABLE):raise ValueError('Unknown individual rule table')
     source=strip(source)
-    locations=[]
-    for target in ('Fact','PlanFact'):
-        pattern=r"\bIF\s+OBJECT_ID\s*\(\s*N?'(?:DataWH\.)?motivation\."+target+r"(?:All2026|Separate2026)?'"
-        if table==TEMP:
-            name='#share_fact' if target=='Fact' else '#share_plan_fact'
-            pattern=r"\bIF\s+OBJECT_ID\s*\(\s*N?'tempdb\.\."+name+"'"
-        matches=list(re.finditer(pattern,source,re.I))
-        if len(matches)!=1:raise ValidationError('Не найдена точка применения индивидуальных правил перед сохранением факта и объединением плана. Обновите SQL-задание расчёта.')
-        locations.append(matches[0].start())
+    # Output ownership and rule storage are independent: curator SQL writes
+    # private #share_* outputs while reading persistent exported rules.
+    from .pilot_formula import mask_sql
+    code=mask_sql(source)
+    candidates=[];points=0
+    for private in (False,True):
+        locations=[];valid=True
+        for target in ('Fact','PlanFact'):
+            if private:
+                name='#share_fact' if target=='Fact' else '#share_plan_fact'
+                pattern=r"\bIF\s+OBJECT_ID\s*\(\s*N?'tempdb\.\."+name+"'"
+            else:
+                pattern=r"\bIF\s+OBJECT_ID\s*\(\s*N?'(?:DataWH\.)?motivation\."+target+r"(?:All2026|Separate2026)?'"
+            matches=[m for m in re.finditer(pattern,source,re.I) if code[m.start():m.start()+2].upper()=='IF']
+            points+=len(matches)
+            if len(matches)!=1:valid=False
+            else:locations.append(matches[0].start())
+        if valid and locations[0]<locations[1]:candidates.append(locations)
+    if len(candidates)!=1 or points!=2:
+        raise ValidationError('Не найдена точка применения индивидуальных правил перед сохранением факта и объединением плана. Обновите SQL-задание расчёта.')
+    locations=candidates[0]
     variable='@PortalIndividualScope'+('Snapshot' if table==TEMP else 'Main')+('Curator' if curator else '')
     from .motivation_exclusions import group_sql
     statements=[]
