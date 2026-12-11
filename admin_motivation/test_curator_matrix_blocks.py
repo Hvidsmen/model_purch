@@ -127,12 +127,26 @@ class GroupedImportTests(TestCase):
         self.assertEqual(result.status_code,302)
         self.assertEqual(CuratorCoefficient.objects.count(),8)
 
-    def test_missing_and_unknown_people_still_block_all_groups(self):
+    def test_unknown_people_in_file_still_block_all_groups(self):
         parsed=service.parse(grouped())
         plan=service.resolve(self.version,parsed)
         self.assertFalse(plan['ready']);self.assertEqual(len(plan['unknown']),5)
         with self.assertRaises(ValidationError):service.apply(self.actor,self.version.pk,self.version.revision,parsed,plan['roster'])
         self.assertEqual(CuratorCoefficient.objects.count(),0)
+
+    def test_curator_absent_from_all_blocks_is_warning_and_keeps_all_existing_rates(self):
+        self.full_roster()
+        absent=CuratorEmployee.objects.create(full_name='Восьмой Куратор')
+        absent.assigned_subdivisions().add(self.a,self.b)
+        for branch in (self.a,self.b):
+            CuratorCoefficient.objects.create(version=self.version,goods=self.good,employee=absent,subdivision=branch,k0='.31',k1='.32',k2='.33',k3='.34',k4='.35',variation_calculate=self.formula)
+        self.version.refresh_from_db()
+        before=list(CuratorCoefficient.objects.filter(employee=absent).order_by('pk').values())
+        parsed=service.parse(grouped());plan=service.resolve(self.version,parsed)
+        self.assertEqual(plan['missing'],['Восьмой Куратор']);self.assertTrue(plan['ready'])
+        service.apply(self.actor,self.version.pk,self.version.revision,parsed,plan['roster'])
+        self.assertEqual(list(CuratorCoefficient.objects.filter(employee=absent).order_by('pk').values()),before)
+        self.assertEqual(CuratorCoefficient.objects.exclude(employee=absent).count(),8)
 
     def test_legacy_signed_common_preview_without_item_names_keeps_its_scope(self):
         parsed=service.parse(existing.upload())

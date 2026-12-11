@@ -151,7 +151,7 @@ def resolve(version,parsed):
                 rounded+=any(Decimal(v)!=q for v,q in zip(source['rates'],values))
                 prepared.append(dict(employee=employee.pk,name=employee.full_name,branch=branch.pk,branch_label=branch.subdivision_key,goods=matches[0].pk,goods_label=str(matches[0]),rates=[str(v) for v in values],display_rates=[format(v*100,'.4f').replace('.',',')+'%' for v in values]))
     return dict(unknown=unknown,missing=missing,unassigned=unassigned,errors=list(dict.fromkeys(errors))[:100],rows=prepared,roster=digest,rounded=rounded,
-        ready=bool(prepared) and not (unknown or missing or unassigned or errors),people=len(employees),matrices=len(prepared),blocks=parsed.get('block_count',0))
+        ready=bool(prepared) and not (unknown or unassigned or errors),people=len(employees),matrices=len(prepared),blocks=parsed.get('block_count',0))
 
 
 @transaction.atomic
@@ -164,7 +164,7 @@ def apply(user,version_id,revision,parsed,fingerprint):
     if str(version.revision)!=str(revision):raise ValidationError('Версия изменилась. Повторите загрузку и проверку.')
     plan=resolve(version,parsed)
     if plan['roster']!=fingerprint:raise ValidationError('Состав кураторов или их филиалы изменились. Повторите проверку файла.')
-    if not plan['ready']:raise ValidationError('Не пройдены проверки состава кураторов, назначений или матрицы. Данные не изменены.')
+    if not plan['ready']:raise ValidationError('Есть ошибки кураторов из файла, назначений или матрицы. Данные не изменены.')
     created=[];updated=[];changes=[];existing={(r.employee_id,r.subdivision_id,r.goods_id):r for r in CuratorCoefficient.objects.filter(version=version)}
     for item in plan['rows']:
         row=existing.get((item['employee'],item['branch'],item['goods']))
