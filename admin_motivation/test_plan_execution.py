@@ -70,7 +70,10 @@ class CompiledExecutionTests(TestCase):
                 sql=private_sql(definition,mode,'new',original_rules=True,regional_policy=regional,missing_plan_actual=True)
                 self.assertIn('THEN 0.0 WHEN COALESCE(',sql)
                 self.assertIn('INTO #share_eligibility',sql)
-                self.assertNotRegex(sql,r'SUM\s*\(\s*IIF\s*\(\s*СуммаПланUSD(?:КварталFC)?\s*=\s*0\s*,\s*1')
+                # Standalone plan projections are preserved; only execution
+                # denominators are normalized and protected.
+                self.assertNotRegex(sql, r'\)\s*/\s*IIF\s*\(VariationCalculate')
+                self.assertNotRegex(sql, r'\)\s*/\s*SUM\s*\(\s*IIF\s*\(\s*СуммаПланUSD')
                 self.assertNotIn('UPDATE DataWH',sql)
 
 
@@ -94,3 +97,47 @@ class FrozenExecutionTests(TestCase):
         updated=shareholder_reports.data_for(self.run,query)
         self.assertFalse(updated['missing_plan_requires_recalculation'])
         self.assertEqual(old['rows'],updated['rows'])
+
+
+class SelectedScopeExecutionTests(SimpleTestCase):
+    def test_selected_scopes_and_forecast_match_policy(self):
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        for suffix in ('', 'КварталFC'):
+            fact = 'СуммаОтгрузокUSD' + suffix
+            plan = 'СуммаПланUSD' + suffix
+            db.execute(f'CREATE TABLE input{len(suffix)}({plan} REAL,{fact} REAL,Branch TEXT,Author TEXT,VariationCalculate TEXT)')
+            global_window = ' OVER(PARTITION BY Branch)'
+            personal_window = ' OVER(PARTITION BY Branch,Author)'
+            condition = "VariationCalculate='global'"
+            numerator = f'IIF({condition},SUM({fact}){global_window},SUM({fact}){personal_window})'
+            denominator = f'IIF({condition},NULLIF((NULLIF((SUM({plan}){global_window}),0)),0),SUM(IIF({plan}=0,1,{plan})){personal_window})'
+            # Include a plain ratio: previously it made patch() succeed while
+            # leaving the selected-scope ratio unprotected.
+            sql = patch(f'SELECT SUM({fact}){personal_window}/SUM({plan}){personal_window}, {numerator}/{denominator} FROM input{len(suffix)}')
+            for mode, target, actual in product(('global', 'personal'), (None, 0, 100), (None, 0, 75, -10)):
+                with self.subTest(suffix=suffix, mode=mode, target=target, actual=actual):
+                    db.execute(f'DELETE FROM input{len(suffix)}')
+                    db.execute(f'INSERT INTO input{len(suffix)} VALUES(?,?,?,?,?)', (target, actual, 'A', 'one', mode))
+                    result = db.execute(sql).fetchone()
+                    self.assertAlmostEqual(result[1], float(execution(target, actual)))
+            db.execute(f'DELETE FROM input{len(suffix)}')
+            db.executemany(f'INSERT INTO input{len(suffix)} VALUES(?,?,?,?,?)', [(100,60,'A','one','global'),(0,20,'A','two','personal')])
+            result = db.execute(sql).fetchall()
+            self.assertEqual([row[1] for row in result], [.8,1])
+
+    def test_nested_window_and_unrelated_plan_projection_are_preserved(self):
+        projection = 'SUM(IIF(СуммаПланUSD=0,1,СуммаПланUSD)) AS LegacyPlan'
+        window = ' OVER(PARTITION BY IIF(Branch=1,2,3))'
+        numerator = 'SUM(t.[СуммаОтгрузокUSD])' + window
+        denominator = 'SUM(IIF(t.[СуммаПланUSD]=0,1,t.[СуммаПланUSD]))' + window
+        untouched = "-- SUM(СуммаОтгрузокUSD)/SUM(СуммаПланUSD)\nSELECT 'SUM(СуммаОтгрузокUSD)/SUM(СуммаПланUSD)', Amount/SUM(Amount), "
+        result = patch(untouched + projection + ', (' + numerator + ')/(' + denominator + ')')
+        self.assertIn(untouched + projection, result)
+        self.assertIn('SUM(t.[СуммаПланUSD])' + window, result)
+        self.assertIn('THEN 1.0', result)
+
+    def test_unsupported_selectors_fail_closed(self):
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError):
+            patch('SELECT IIF(flag=1,SUM(СуммаОтгрузокUSD),Other)/SUM(СуммаПланUSD)')
