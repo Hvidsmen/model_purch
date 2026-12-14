@@ -233,4 +233,6 @@ if AD_AUTH_ENABLED:
     AUTHENTICATION_BACKENDS.insert(0, 'base.ad_auth.ActiveDirectoryBackend')
 
 # Private package and snapshots live outside tracked source/static directories.
+STOCK_AGE_ODBC = os.environ.get("STOCK_AGE_ODBC", "DRIVER={SQL Server};SERVER=vm-dwh;DATABASE=Planning(SB);Trusted_Connection=yes")
+STOCK_AGE_PERMISSION = "base.view_stock_age_cost"
 SPLIT_MONITORING_CONFIG = Path(os.environ.get('SPLIT_MONITORING_CONFIG', str(BASE_DIR / '.local' / 'split-monitoring' / 'runtime.json')))

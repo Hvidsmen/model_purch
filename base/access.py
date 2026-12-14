@@ -20,11 +20,18 @@ REPORT_ROLES = (*PERSONAL_ROLES, DEPUTY_DIRECTOR, BRANCH_DIRECTOR)
 ROLES = (ADMIN, DIRECTOR, LOGISTICIAN, *PERSONAL_ROLES, DEPUTY_DIRECTOR, BRANCH_DIRECTOR, MOTIVATION_VIEWER, FINANCIER, ANALYST, MODELER)
 
 
+def grant_admin_permissions(group):
+    # Preserve explicit cost grants without including them in the default role.
+    group.permissions.add(*Permission.objects.exclude(
+        content_type__app_label='base', codename='view_stock_age_cost'
+    ).values_list('pk', flat=True))
+
+
 def ensure_roles(**kwargs):
     for name in ROLES:
         group, _ = Group.objects.get_or_create(name=name)
         if name == ADMIN:
-            group.permissions.set(Permission.objects.all())
+            grant_admin_permissions(group)
 
 
 def legacy_role_for(user):
