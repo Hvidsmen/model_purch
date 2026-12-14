@@ -1,5 +1,7 @@
 """Administrative updates of the isolated application, never the portal checkout."""
 import logging
+import subprocess
+from stock_age import release
 from django import forms
 from scripts.split_monitoring_package import MAX_UPLOAD_BYTES,PackageError
 from django.conf import settings
@@ -30,7 +32,19 @@ def updates(request):
     if request.method not in ('GET','POST'):return HttpResponse(status=405,headers={'Allow':'GET, POST'})
     config_path=settings.SPLIT_MONITORING_CONFIG
     error='';response_status=200;package_form=PackageUpdateForm()
-    if request.method=='POST':
+    if request.method == 'POST' and request.POST.get('source') == 'stock-age':
+        try:
+            version = release.install()
+        except (release.InvalidRelease, ValueError):
+            error = 'Файлы отчёта не прошли проверку. Текущая версия сохранена.'
+            response_status = 400
+        except (OSError, subprocess.SubprocessError):
+            error = 'Не удалось установить отчёт. Проверьте доступ службы к GitHub, ветку и права записи. Текущая версия сохранена.'
+            response_status = 503
+        else:
+            logger.info("Stock age installed by user %s at %s", request.user.pk, version)
+            return redirect(reverse('split_monitoring_updates') + '?age=' + version)
+    elif request.method=='POST':
         try:
             if request.POST.get('source')=='package':
                 package_form=PackageUpdateForm(request.POST,request.FILES)
@@ -45,6 +59,11 @@ def updates(request):
             logger.exception('Cannot dispatch split-monitoring update')
             response_status=503
             error='Не удалось начать обновление. Проверьте установку мониторинга и права записи в его локальный каталог.'
+    if request.POST.get('source') == 'stock-age' or request.GET.get('age'):
+        return render(request, 'base/split_monitoring_updates.html', {
+            'age_only': True, 'age_commit': release.current(), 'age_branch': release.BRANCH,
+            'age_error': error,
+        }, status=response_status)
     run_id=request.GET.get('run') or (read(directory(config_path)/'current.json',{}) or {}).get('id')
     job=status(config_path,run_id) if run_id else None
     # Status contains operational progress only. Configuration/control tokens,
@@ -55,4 +74,4 @@ def updates(request):
     try:
         config=read_config(config_path);commit=config.get('git_commit') or 'ZIP SHA-256: '+config['package_sha256']
     except Unavailable:commit=''
-    return render(request,'base/split_monitoring_updates.html',{'update_job':job,'installed_commit':commit,'update_error':error,'package_form':package_form},status=response_status)
+    return render(request,'base/split_monitoring_updates.html',{'age_commit':release.current(),'age_branch':release.BRANCH,'update_job':job,'installed_commit':commit,'update_error':error,'package_form':package_form},status=response_status)

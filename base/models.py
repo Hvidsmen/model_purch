@@ -132,6 +132,7 @@ class UserProjectAccess(models.Model):
     sales_plan_groups = models.JSONField(default=list, blank=True)
 
     class Meta:
+        permissions = [('view_stock_age_cost', 'Просмотр себестоимости в отчёте «Возраст товарных остатков»')]
         constraints = [models.UniqueConstraint(fields=['user', 'project'], name='unique_user_project_access')]
 
 

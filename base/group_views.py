@@ -102,8 +102,8 @@ class ReportGroupForm(forms.Form):
         scope, _ = PortalReportGroup.objects.update_or_create(group=group, defaults={'employee_type': worker, 'portal_role': role})
         project_forms.save_assignments(self, group, group=True)
         if role == ADMIN:
-            from django.contrib.auth.models import Permission
-            group.permissions.set(Permission.objects.all())
+            from .access import grant_admin_permissions
+            grant_admin_permissions(group)
         elif old_role == ADMIN:
             group.permissions.clear()
         affected = set(group.user_set.values_list('pk', flat=True)) | {user.pk for user in self.cleaned_data['members']}
