@@ -118,12 +118,55 @@ def requirement_signature(root):
     return sha256(b''.join(path.name.encode()+b'\0'+path.read_bytes().replace(b'\r\n',b'\n') for path in paths)).hexdigest()
 
 
+def bundle_signature(app):
+    sources = []
+    for path in app.rglob('*'):
+        rel = path.relative_to(app)
+        if path.is_file() and not {'dist', 'node_modules', '.git'}.intersection(rel.parts) and rel.as_posix() != 'src/data.json':
+            sources.append((rel.as_posix(), sha256(path.read_bytes().replace(b'\r\n', b'\n')).hexdigest()))
+    return sha256(json.dumps(sorted(sources)).encode()).hexdigest()
+
+
+def prepare_ui(app, previous):
+    # The private release contains the compiled interface only. Reuse the
+    # verified reference snapshot locally. The backend binds live revisions.
+    bundle = app / 'deploy/portal-ui'
+    meta = read(bundle / 'manifest.json', {})
+    if meta.get('source') != bundle_signature(app / 'app'):
+        raise UpdateError('Сборка RAC не соответствует исходникам. Пересоберите deploy/portal-ui.')
+    html = (bundle / 'index.html').read_bytes()
+    digest = sha256(html).hexdigest()
+    if digest != meta.get('html') or any(html.count(b'<meta name="' + key + b'" content="unbound">') != 1
+                                        for key in (b'data-app-snapshot-sha256', b'data-app-local-snapshot')):
+        raise UpdateError('Сборка интерфейса RAC повреждена или не поддерживает отдельный снимок.')
+    old = previous / 'app/dist'
+    manifest = read(old / 'data-app-build.json', {})
+    item = manifest.get('snapshot', {})
+    snapshot = (old / item.get('path', '')).resolve()
+    if (manifest.get('kind') != 'separate-data-v1' or not snapshot.is_relative_to(old.resolve())
+            or not snapshot.is_file() or sha256(snapshot.read_bytes()).hexdigest() != item.get('sha256')):
+        raise UpdateError('Не удалось проверить локальный снимок RAC. Работающая версия сохранена.')
+    dist = app / 'app/dist'
+    dist.mkdir(parents=True, exist_ok=True)
+    (dist / 'index.html').write_bytes(html)
+    name = 'snapshot.' + item['sha256'] + '.json'
+    shutil.copyfile(snapshot, dist / name)
+    write(dist / 'data-app-build.json', {
+        'kind': 'separate-data-v1', 'version': 1,
+        'html': {'path': 'index.html', 'sha256': digest, 'bytes': len(html)},
+        'snapshot': {'path': name, 'sha256': item['sha256'], 'bytes': snapshot.stat().st_size},
+    })
+
+
 def verify_build(app,previous,data_dir):
     dist=app/'app/dist'
     if not (dist/'data-app-build.json').is_file():
-        if frontend_signature(app)!=frontend_signature(previous):
-            raise UpdateError('В GitHub изменился интерфейс, но нет готовой app/dist. Нужна проверенная сборка этой версии; работающая версия сохранена.')
-        shutil.copytree(previous/'app/dist',dist,dirs_exist_ok=True)
+        if (app/'deploy/portal-ui').is_dir():
+            prepare_ui(app, previous)
+        elif frontend_signature(app)!=frontend_signature(previous):
+            raise UpdateError('В GitHub изменился интерфейс, но нет сборки deploy/portal-ui или app/dist. Работающая версия сохранена.')
+        else:
+            shutil.copytree(previous/'app/dist',dist,dirs_exist_ok=True)
     manifest=read(dist/'data-app-build.json')
     if not manifest or manifest.get('kind')!='separate-data-v1':raise UpdateError('Нужна раздельная проверенная сборка separate-data-v1.')
     for key in ('html','snapshot'):
@@ -187,6 +230,14 @@ class Updater:
             ensure_running(path)
             conn=http.client.HTTPConnection('127.0.0.1',port,timeout=30)
             try:
+                if (app/'deploy/portal-ui').is_dir():
+                    conn.request('GET', '/')
+                    result = conn.getresponse()
+                    page = result.read()
+                    if result.status != 200 or not re.search(
+                        rb'<meta name="data-app-local-snapshot" content="/card-api/snapshot/[0-9a-f]{64}\.json">', page
+                    ):
+                        raise UpdateError('Интерфейс RAC не подключился к локальному снимку.')
                 conn.request('GET','/card-api/meta');result=conn.getresponse();meta=json.loads(result.read())
                 if result.status!=200 or not isinstance(meta.get('lines'),list):raise UpdateError('Новая версия не смогла прочитать копию локального снимка.')
                 if not meta['lines']:raise UpdateError('В локальном снимке нет линеек для проверки.')

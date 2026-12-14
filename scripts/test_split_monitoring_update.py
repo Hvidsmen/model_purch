@@ -9,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from .split_monitoring_update import Updater,UpdateError,write,read,status,start,verify_build,requirement_signature
+from .split_monitoring_update import bundle_signature,Updater,UpdateError,write,read,status,start,verify_build,requirement_signature
 
 
 class IsolatedUpdateTests(unittest.TestCase):
@@ -49,6 +49,31 @@ class IsolatedUpdateTests(unittest.TestCase):
         self.assertEqual(status(self.path,self.run_id)['state'],'completed');smoke.assert_called_once()
         self.assertEqual(before,{p.name:p.read_bytes() for p in self.data.iterdir()});self.assertEqual(read(self.path),self.config)
         self.assertTrue((self.old/'portal_wsgi.py').exists())
+
+    def test_private_ui_is_bound_only_to_a_verified_local_snapshot(self):
+        new = Path(self.repository(True))
+        bundle = new/'deploy/portal-ui'
+        bundle.mkdir(parents=True)
+        html = b'<meta name="data-app-snapshot-sha256" content="unbound"><meta name="data-app-local-snapshot" content="unbound">'
+        (bundle/'index.html').write_bytes(html)
+        write(bundle/'manifest.json', {'source':bundle_signature(new/'app'), 'html':sha256(html).hexdigest()})
+        (bundle/'index.html').write_bytes(html+b'changed')
+        with self.assertRaises(UpdateError):verify_build(new,self.old,self.data)
+        (bundle/'index.html').write_bytes(html)
+        source = new/'app/src/main.jsx'
+        original = source.read_bytes()
+        source.write_bytes(b'newer')
+        with self.assertRaises(UpdateError):verify_build(new,self.old,self.data)
+        source.write_bytes(original)
+        old = self.old/'app/dist/snapshot.json'
+        snapshot = old.read_bytes()
+        old.write_bytes(b'corrupt')
+        with self.assertRaises(UpdateError):verify_build(new,self.old,self.data)
+        old.write_bytes(snapshot)
+        verify_build(new,self.old,self.data)
+        dist = new/'app/dist'
+        self.assertEqual((dist/'index.html').read_bytes(),html)
+        self.assertEqual((dist/read(dist/'data-app-build.json')['snapshot']['path']).read_bytes(),snapshot)
 
     def test_frontend_change_without_build_never_stops_current_app(self):
         updater=Updater(self.path,self.run_id,repository=self.repository(True))
