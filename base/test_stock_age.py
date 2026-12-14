@@ -89,7 +89,7 @@ class StockAgeTests(TestCase):
         fetch.assert_not_called()
         self.role.role = ADMIN
         self.role.save()
-        self.assertContains(self.client.get(url), "Обновить возраст остатков из GitHub")
+        self.assertContains(self.client.get(url), 'id="monitor-update-start"', count=1)
         fetch.return_value = ("b"*40, "<body>demo</body>")
         self.assertContains(self.client.post(url, form, follow=True), "b"*40)
         fetch.side_effect = release.InvalidRelease()
@@ -101,3 +101,38 @@ class StockAgeTests(TestCase):
     def test_reject_incomplete_assets(self):
         with self.assertRaises(release.InvalidRelease):
             release.assemble(["<body></body>", "", ""])
+
+
+class CombinedUpdateTests(TestCase):
+    def setUp(self):
+        from pathlib import Path
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.config = Path(tmp.name)/"runtime.json"
+
+    def run_job(self, card_ok, age_ok):
+        from scripts import split_monitoring_update as worker
+        with patch.object(worker.subprocess, "Popen"):
+            job = worker.start(self.config, 17)
+            self.assertTrue(worker.active(worker.status(self.config, job["id"])))
+        def finish():
+            job.update(state="completed" if card_ok else "failed")
+            worker.write(worker.directory(self.config)/job["id"]/"status.json", job)
+        with patch.object(worker, "Updater") as card, patch.object(release,"install") as age:
+            card.return_value.run.side_effect = finish
+            age.return_value = "d"*40
+            if not age_ok:
+                age.side_effect = release.InvalidRelease()
+            worker.run_updates(self.config, job["id"])
+            age.assert_called_once_with(self.config)
+            card.return_value.run.assert_called_once()
+        result = worker.status(self.config, job["id"])
+        self.assertFalse(worker.active(result))
+        self.assertEqual(result["state"], "completed" if card_ok else "failed")
+        self.assertEqual(result["age_state"], "completed" if age_ok else "failed")
+
+    def test_components_finish_independently(self):
+        self.run_job(False, True)
+        with self.assertLogs(level="ERROR"):
+            self.run_job(True, False)
+        self.run_job(True, True)

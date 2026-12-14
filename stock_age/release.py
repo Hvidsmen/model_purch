@@ -19,8 +19,8 @@ class InvalidRelease(Exception):
     pass
 
 
-def directory():
-    return Path(settings.SPLIT_MONITORING_CONFIG).resolve().parent / "stock-age"
+def directory(config_path=None):
+    return Path(config_path or settings.SPLIT_MONITORING_CONFIG).resolve().parent / "stock-age"
 
 
 def current():
@@ -66,8 +66,8 @@ def fetch(folder):
     return commit, assemble(parts)
 
 
-def install():
-    root = directory()
+def install(config_path=None):
+    root = directory(config_path)
     with lock(root / "install.lock"):
         with TemporaryDirectory(dir=root) as tmp:
             stage = Path(tmp)

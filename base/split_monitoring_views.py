@@ -63,7 +63,7 @@ def admin_toolbar(request,body):
     elif admin:
         toolbar=format_html('<nav aria-label="Администрирование мониторинга" style="display:flex;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid #ddd;background:#fff;font:14px Arial;color:#222">'
             '<a href="{}">DA портал</a><form action="{}" method="post" style="margin:0"><input type="hidden" name="csrfmiddlewaretoken" value="{}">'
-            '<button type="submit">Обновить из GitHub (карточка RAC)</button></form><a href="{}">Обновления мониторинга и ZIP</a></nav>',
+            '<button type="submit">Обновить</button></form><a href="{}">Статус обновления</a></nav>',
             reverse('index_base'),reverse('split_monitoring_updates'),get_token(request),reverse('split_monitoring_updates'))
     else:
         toolbar = ""

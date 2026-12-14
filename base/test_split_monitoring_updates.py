@@ -29,7 +29,7 @@ class MonitoringUpdateAccessTests(TestCase):
             self.assertEqual(self.client.post(self.url).status_code,403)
             worker.assert_not_called()
             self.grant(ADMIN)
-            self.assertContains(self.client.get(self.url),'Обновить из GitHub')
+            self.assertContains(self.client.get(self.url),'Обновить')
             worker.return_value={'id':'a'*32}
             response=self.client.post(self.url,{'repository':'https://untrusted.example/project','branch':'other'})
             self.assertEqual(response.status_code,302)
@@ -61,12 +61,12 @@ class MonitoringUpdateAccessTests(TestCase):
         self.grant(ADMIN);request.user=User.objects.get(pk=self.user.pk)
         actual=admin_toolbar(request,body)
         self.assertIn(b'<body class="native"><nav',actual)
-        self.assertIn('Обновить из GitHub'.encode(),actual);self.assertIn(b'csrfmiddlewaretoken',actual)
+        self.assertIn('Обновить'.encode(),actual);self.assertIn(b'csrfmiddlewaretoken',actual)
         request.portal_preview_user=self.user
         preview=admin_toolbar(request,body)
         self.assertIn('Просмотр как'.encode(),preview)
         self.assertIn('Обновление мониторинга в этом режиме запрещено'.encode(),preview)
-        self.assertNotIn('Обновить из GitHub'.encode(),preview)
+        self.assertNotIn('Обновить'.encode(),preview)
         self.assertNotIn(b'<form',preview)
         from .split_monitoring_update_views import updates
         self.assertEqual(updates(request).status_code,403)
@@ -79,7 +79,7 @@ class MonitoringUpdateAccessTests(TestCase):
         with patch('base.split_monitoring_views.ensure_running',return_value={'port':8767}),patch('base.split_monitoring_views.http.client.HTTPConnection',return_value=connection):
             response=_forward(request,'/')
         self.assertEqual(int(response['Content-Length']),len(response.content));self.assertNotIn('ETag',response)
-        self.assertIn('Обновить из GitHub'.encode(),response.content)
+        self.assertIn('Обновить'.encode(),response.content)
 
     def test_admin_upload_dispatches_file_and_checksum_with_csrf(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
