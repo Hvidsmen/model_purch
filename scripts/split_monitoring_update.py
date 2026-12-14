@@ -1,6 +1,8 @@
 """Isolated Git or private-package monitoring updates. Never runs git/pip/migrations on the portal."""
 import argparse
 from datetime import datetime,timezone
+from concurrent.futures import ThreadPoolExecutor
+import logging
 from hashlib import sha256
 import http.client
 import json
@@ -45,18 +47,30 @@ def status(config_path,run_id):
     if not re.fullmatch('[0-9a-f]{32}',str(run_id)):return None
     record=read(directory(config_path)/run_id/'status.json')
     if record and record.get('state') in ('queued','running') and time.time()-record.get('heartbeat',time.time())>900:
-        return {**record,'state':'failed','message':'Процесс обновления перестал отвечать. Проверьте локальный worker.log и повторите запуск.'}
+        record.update(state='failed', message='Процесс обновления карточки перестал отвечать. Проверьте worker.log.')
+    if record and record.get('with_age'):
+        age = read(directory(config_path)/run_id/'age.json', {})
+        record['age_state'] = age.get('state', 'queued')
+        record['age_message'] = age.get('message', '')
+        record['age_commit'] = age.get('commit', '')
+        if record['age_state'] in ('queued', 'running') and time.time()-age.get('heartbeat',record['heartbeat']) > 900:
+            record.update(age_state='failed', age_message='Нет ответа от процесса обновления отчёта.')
     return record
 
 
+def active(job):
+    return job and any(job.get(key) in ('queued', 'running') for key in ('state', 'age_state'))
+
+
 def start(config_path,actor,*,uploaded_file=None,expected_sha256=''):
-    read_config(config_path)
+    if uploaded_file is not None:
+        read_config(config_path)
     home=directory(config_path);home.mkdir(parents=True,exist_ok=True)
     with lock(home/'dispatch.lock'):
         current=read(home/'current.json')
         if current:
             existing=status(config_path,current.get('id'))
-            if existing and existing['state'] in ('queued','running') and time.time()-existing['heartbeat']<900:return existing
+            if active(existing):return existing
         run_id=uuid.uuid4().hex;folder=home/run_id;folder.mkdir()
         record={'id':run_id,'actor':int(actor),'state':'queued','stage':'Ожидание запуска','started_at':datetime.now(timezone.utc).isoformat(),
                 'heartbeat':time.time(),'steps':[],'repository':'bse-sb/Split-monitoring','branch':BRANCH,'message':''}
@@ -75,7 +89,7 @@ def start(config_path,actor,*,uploaded_file=None,expected_sha256=''):
                 record.update(source='package',package_sha256=digest.hexdigest())
             except Exception:
                 shutil.rmtree(folder);raise
-        else:record['source']='git'
+        else:record.update(source='git', with_age=True)
         write(folder/'status.json',record);write(home/'current.json',{'id':run_id})
         logfile=(folder/'worker.log').open('ab')
         options={'creationflags':subprocess.CREATE_NO_WINDOW} if os.name=='nt' else {'start_new_session':True}
@@ -83,7 +97,7 @@ def start(config_path,actor,*,uploaded_file=None,expected_sha256=''):
             subprocess.Popen([sys.executable,str(Path(__file__).resolve()),'--config',str(Path(config_path).resolve()),'--run',run_id],
                 cwd=home,stdin=subprocess.DEVNULL,stdout=logfile,stderr=logfile,**options)
         except OSError:
-            record.update(state='failed',message='Не удалось запустить процесс обновления.');write(folder/'status.json',record);raise
+            record.update(state='failed',with_age=False,message='Не удалось запустить процесс обновления.');write(folder/'status.json',record);raise
         finally:logfile.close()
         return record
 
@@ -233,7 +247,7 @@ class Updater:
                     if not re.fullmatch('[0-9a-f]{40}',commit):raise UpdateError('Git не вернул SHA коммита.')
                     self.record['target_commit']=commit;self.record['previous_commit']=self.config.get('git_commit','')
                     if self.config.get('git_commit')==commit:
-                        self.record.update(state='completed',message='Установлена последняя версия мониторинга.');return
+                        self.record.update(state='completed',message='Установлена последняя версия карточки RAC.');return
                     self.stage('Проверка отдельного релиза и сборки интерфейса')
                     if any(path.is_symlink() for path in checkout.rglob('*')):raise UpdateError('Символические ссылки в релизе не поддерживаются.')
                     app=self.home/'releases'/('git-'+commit[:16]+'-'+self.record['id'][:8])
@@ -244,11 +258,11 @@ class Updater:
                 python,requirements=self.interpreter(app)
                 self.stage('Проверка запуска на копии рабочих данных')
                 self.smoke(app,python)
-                self.stage('Переключение только приложения мониторинга')
+                self.stage('Переключение карточки RAC')
                 self.activate(app,python,requirements)
-                self.record.update(state='completed',message='Мониторинг обновлён. Рабочие данные сохранены.')
+                self.record.update(state='completed',message='Карточка RAC обновлена. Рабочие данные сохранены.')
         except Exception as exc:
-            self.record.update(state='failed',message=str(exc) if isinstance(exc,UpdateError) else 'Обновление мониторинга не выполнено. Подробности в локальном worker.log.')
+            self.record.update(state='failed',message=str(exc) if isinstance(exc,UpdateError) else 'Обновление карточки RAC не выполнено. Подробности в локальном worker.log.')
             import logging;logging.exception('Split-monitoring update failed')
         finally:
             now=time.time()
@@ -257,9 +271,39 @@ class Updater:
             write(self.folder/'status.json',self.record)
 
 
+def update_age(config_path, folder):
+    path = folder / 'age.json'
+    write(path, {'state': 'running', 'heartbeat': time.time()})
+    try:
+        from stock_age import release
+        version = release.install(config_path)
+    except Exception:
+        logging.exception("Stock age install failed")
+        write(path, {'state': 'failed', 'message': 'Не удалось обновить отчёт. Проверьте доступ к ветке GitHub и журнал worker.log.'})
+    else:
+        write(path, {'state': 'completed', 'message': 'Установлена актуальная версия отчёта.', 'commit': version})
+
+
+def run_updates(config_path, run_id):
+    job = status(config_path, run_id)
+    if not job:
+        raise UpdateError('Запуск не найден.')
+    folder = directory(config_path)/run_id
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        if job.get('with_age'):
+            pool.submit(update_age, config_path, folder)
+        try:
+            Updater(config_path, run_id).run()
+        except Exception:
+            logging.exception("RAC startup failed")
+            job.update(state='failed', message='Не удалось запустить обновление RAC. Проверьте конфигурацию карточки.',
+                       finished_at=datetime.now(timezone.utc).isoformat())
+            write(folder/'status.json', job)
+
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--config',type=Path,default=DEFAULT_CONFIG);parser.add_argument('--run',required=True)
-    args=parser.parse_args();Updater(args.config,args.run).run()
+    args=parser.parse_args();run_updates(args.config,args.run)
 
 
 if __name__=='__main__':main()

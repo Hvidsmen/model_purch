@@ -55,7 +55,7 @@ class SplitMonitoringBrowserTests(StaticLiveServerTestCase):
                     Path('/workspace/output').mkdir(exist_ok=True)
                     app.screenshot(path='/workspace/output/monitor-project-admin-toolbar.png')
                     expect(app.get_by_role('button',name='Обновить из базы')).to_be_visible()
-                    expect(app.get_by_role('button',name='Обновить из GitHub')).to_be_visible()
+                    expect(app.get_by_role('button',name='Обновить',exact=True)).to_be_visible()
                     expect(app.locator('.lc-matrix').first).to_be_visible(timeout=45000)
                     self.assertEqual(app.request.get(self.live_server_url+'/card-api/meta').status,200)
                     anon=browser.new_context()
@@ -74,13 +74,14 @@ class SplitMonitoringBrowserTests(StaticLiveServerTestCase):
                          'started_at':'2026-11-17T10:00:00+00:00','finished_at':'2026-11-17T10:00:04+00:00','steps':[],'target_commit':'f'*40}
                     write(config.parent/'updates'/job['id']/'status.json',job)
                     with patch('base.split_monitoring_update_views.start',return_value=job) as update:
-                        app.get_by_role('button',name='Обновить из GitHub').click()
+                        app.get_by_role('button',name='Обновить',exact=True).click()
                         expect(app.get_by_role('heading',name='Обновление мониторинга сплитов')).to_be_visible()
                         expect(app.locator('#monitor-update-message')).to_have_text('Мониторинг обновлён.')
                         expect(app.locator('#monitor-update-state')).to_have_text('Завершено')
                         update.assert_called_once_with(config,project_admin.pk)
                     # A portal administrator can deliver the private package
                     # through the browser without a shell or Git credentials.
+                    app.locator('details.monitor-zip > summary').click()
                     app.locator('#id_package').set_input_files(os.environ['SPLIT_MONITORING_TEST_PACKAGE'])
                     captured=[]
                     def accept_package(*args,**kwargs):
@@ -97,7 +98,7 @@ class SplitMonitoringBrowserTests(StaticLiveServerTestCase):
                     app.goto(self.live_server_url+'/split-monitoring/?view=1&tab=dashboard')
                     expect(app.get_by_role('navigation',name='Режим просмотра сотрудника')).to_be_visible()
                     expect(app.get_by_role('navigation',name='Режим просмотра сотрудника')).to_contain_text('Обновление мониторинга в этом режиме запрещено')
-                    expect(app.get_by_role('button',name='Обновить из GitHub')).to_have_count(0)
+                    expect(app.get_by_role('button',name='Обновить',exact=True)).to_have_count(0)
                     self.assertEqual(app.request.post(self.live_server_url+reverse('split_monitoring_updates'),data={'source':'git'}).status,403)
                 finally:
                     context.close();browser.close();stop(config)

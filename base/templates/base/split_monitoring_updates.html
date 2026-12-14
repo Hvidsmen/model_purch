@@ -3,53 +3,61 @@
 {% block title %}Обновление мониторинга · DA портал{% endblock %}
 {% block project_name %}Мониторинг сплитов{% endblock %}
 {% block content %}
-<section class="portal-welcome">
-<h1>Обновление мониторинга сплитов</h1>
-<section aria-labelledby="stock-age-title">
-<h2 id="stock-age-title">Возраст товарных остатков</h2>
-<p>Источник отчёта — <strong>bse-sb/Split-monitoring</strong>, ветка <code>{{ age_branch }}</code>, каталог <code>reports/stock-age</code>.</p>
-{% if age_error %}<p role="alert">{{ age_error }}</p>{% endif %}
-{% if age_commit %}<p>Версия отчёта <code>{{ age_commit }}</code></p>{% else %}<p>Отчёт ещё не установлен.</p>{% endif %}
+<style>
+.monitor-page{max-width:1080px;margin:12px auto;color:#20354b;font:15px/1.5 system-ui,sans-serif}
+.monitor-page h1{font-size:25px;margin:0 0 6px}.monitor-page h2{font-size:18px;margin:0}
+.monitor-page header,.monitor-component>div{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.monitor-page header{margin:0 0 24px}.monitor-page header p,.monitor-page small{color:#516477;margin:0}
+.monitor-page .btn{padding:10px 24px;font-size:15px}.monitor-page .btn:disabled{opacity:.65}
+.monitor-component{border-top:1px solid #d5deea;padding:20px 0}
+.monitor-component p{margin:8px 0;overflow-wrap:anywhere}
+.monitor-component span[data-state]{border-radius:8px;background:#edf1f8;padding:4px 12px;font-weight:600;font-size:14px}
+.monitor-component span[data-state=completed]{background:#dcf6ec;color:#12654d}
+.monitor-component span[data-state=failed],.monitor-page [role=alert]{background:#fff1e9;color:#9e3f13}
+.monitor-component details,.monitor-page summary{margin-top:10px;color:#425675;cursor:pointer}
+.monitor-page progress{width:100%;height:8px}.monitor-zip{border-top:1px solid #d5deea;padding:10px 0}
+.monitor-page code{overflow-wrap:anywhere;color:inherit}
+</style>
+<section class="portal-welcome monitor-page">
+<header><div><h1>Обновление мониторинга сплитов</h1>
+<p>Отчёт и карточка обновляются независимо друг от друга.</p></div>
 <form method="post" action="{% url 'split_monitoring_updates' %}">{% csrf_token %}
-<input type="hidden" name="source" value="stock-age">
-<button type="submit" class="btn btn-primary">Обновить возраст остатков из GitHub</button>
-</form>
-<p>Обновляется только интерфейс отчёта. Данные публикует отдельное ежедневное задание DWH.</p>
-{% if age_commit and perms.base.view_stock_age_cost %}<p><a href="{% url 'stock_age:report' %}">Открыть отчёт →</a></p>{% endif %}
-</section>
-{% if age_only %}
-<p><a href="{% url 'split_monitoring_updates' %}">Все обновления мониторинга</a></p>
-{% else %}
-<hr>
-<h2>Карточка линейки RAC</h2>
-<p>Источник: <a href="https://github.com/bse-sb/Split-monitoring" target="_blank" rel="noopener">bse-sb/Split-monitoring</a>, ветка <strong>main</strong>.</p>
-<p>Эти кнопки обновляют только карточку линейки. Рабочие снимки сохраняются. Перед переключением новая версия проверяется на копии данных.</p>
-<p>Установленная версия: <code>{{ installed_commit|default:'версия из приватного ZIP' }}</code></p>
+<button type="submit" class="btn btn-primary" id="monitor-update-start">Обновить</button>
+</form></header>
 {% if update_error %}<p role="alert">{{ update_error }}</p>{% endif %}
-<h3>Установить полный ZIP-пакет карточки линейки</h3>
-<p>Выберите полученный от автора <strong>rac-line-card-portal-private.zip</strong> (до 64 МБ). Пакет содержит интерфейс и серверные модули. Его рабочие данные не заменяют снимки портала. Доступ к GitHub для этого способа не требуется.</p>
-<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<section class="monitor-component">
+<div><h2>Возраст товарных остатков</h2>
+<span id="age-state" role="status" data-state="">{% if age_commit %}Установлен{% else %}Не установлен{% endif %}</span></div>
+<p id="age-message">Обновляется интерфейс отчёта. Данные поступают из DWH по расписанию.</p>
+<small>Установленная версия <code id="age-version" title="{{ age_commit }}">{{ age_commit|default:"—"|truncatechars:13 }}</code> · {{ age_branch }}</small>
+{% if perms.base.view_stock_age_cost %}<p id="age-link" {% if not age_commit %}hidden{% endif %}><a href="{% url 'stock_age:report' %}">Открыть отчёт →</a></p>{% endif %}
+</section>
+<section class="monitor-component">
+<div><h2>Карточка линейки RAC</h2>
+<span id="monitor-update-state" role="status" data-state="">{% if installed_commit %}Установлена{% else %}Нет сведений{% endif %}</span></div>
+{% if update_job %}
+<section id="monitor-update" data-run="{{ update_job.id }}" data-state="{{ update_job.state }}">
+<p id="monitor-update-message" role="status">{{ update_job.message }}</p>
+<progress id="monitor-update-progress" max="5" value="0" aria-label="Обновление карточки"></progress>
+<details><summary>Подробности обновления карточки</summary>
+<p id="monitor-update-stage">{{ update_job.stage }}</p>
+<p id="monitor-update-time"></p>
+<ol id="monitor-update-steps"></ol>
+<p>Проверяемая версия <code id="monitor-update-commit"></code></p>
+</details></section>
+{{ update_job|json_script:'monitor-update-initial' }}
+{% endif %}
+<p><small>Установленная версия <code id="card-version" title="{{ installed_commit }}">{{ installed_commit|default:"—"|truncatechars:24 }}</code> · main</small></p>
+<a href="{% url 'split_monitoring_index' %}">Открыть мониторинг →</a>
+</section>
+<details class="monitor-zip" {% if package_form.errors %}open{% endif %}>
+<summary>Ручная установка ZIP для карточки RAC</summary>
+<p>Используйте полный пакет rac-line-card-portal-private.zip до 64 МБ. Эта операция касается только карточки.</p>
+<form method="post" action="{% url 'split_monitoring_updates' %}" enctype="multipart/form-data">{% csrf_token %}
 <input type="hidden" name="source" value="package">
 {{ package_form.as_p }}
 <button type="submit" class="btn btn-primary" id="monitor-package-start">Проверить и установить ZIP</button>
-</form>
-<h2>Обновить из репозитория</h2>
-<form method="post">{% csrf_token %}<button type="submit" class="btn btn-primary" id="monitor-update-start">Обновить из GitHub (карточка RAC)</button></form>
-{% if update_job %}
-<div id="monitor-update" data-run="{{ update_job.id }}" data-state="{{ update_job.state }}" style="margin-top:1rem">
-<h2 id="monitor-update-stage">{{ update_job.stage }}</h2>
-<p id="monitor-update-state">{{ update_job.state }}</p>
-<progress id="monitor-update-progress" max="5" value="{{ update_job.steps|length }}" style="width:100%"></progress>
-<p id="monitor-update-time"></p>
-<ol id="monitor-update-steps">{% for step in update_job.steps %}<li>{{ step.label }}</li>{% endfor %}</ol>
-<p id="monitor-update-message" role="status">{{ update_job.message }}</p>
-<p>Версия: <code id="monitor-update-commit">{% if update_job.source == 'package' %}ZIP SHA-256: {{ update_job.package_sha256 }}{% else %}{{ update_job.target_commit|default:'определяется' }}{% endif %}</code></p>
-</div>
-{{ update_job|json_script:'monitor-update-initial' }}
-<script src="{% static 'base/split_monitoring_updates.js' %}" defer></script>
-{% endif %}
-<p><a href="{% url 'split_monitoring_index' %}" target="_blank" rel="noopener">Открыть мониторинг →</a></p>
-<p>Для приватного репозитория Git на сервере должен иметь доступ от учётной записи, под которой работает портал. Если интерфейс изменился и сборки в репозитории нет, используйте загрузку полного ZIP выше. При ошибке проверки работающая версия сохраняется.</p>
-{% endif %}
+</form></details>
+<script src="{% static 'base/split_monitoring_updates.js' %}?v=2" defer></script>
 </section>
 {% endblock %}

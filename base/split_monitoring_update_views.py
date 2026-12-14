@@ -59,18 +59,18 @@ def updates(request):
             logger.exception('Cannot dispatch split-monitoring update')
             response_status=503
             error='Не удалось начать обновление. Проверьте установку мониторинга и права записи в его локальный каталог.'
-    if request.POST.get('source') == 'stock-age' or request.GET.get('age'):
-        return render(request, 'base/split_monitoring_updates.html', {
-            'age_only': True, 'age_commit': release.current(), 'age_branch': release.BRANCH,
-            'age_error': error,
-        }, status=response_status)
     run_id=request.GET.get('run') or (read(directory(config_path)/'current.json',{}) or {}).get('id')
     job=status(config_path,run_id) if run_id else None
     # Status contains operational progress only. Configuration/control tokens,
     # command output and filesystem paths are never returned to the browser.
+    if job:
+        job = {key:job.get(key) for key in (
+            'id','state','stage','message','steps','started_at','finished_at','target_commit',
+            'previous_commit','source','package_sha256','package_created_at',
+            'age_state','age_commit','age_message')}
     if request.GET.get('status')=='1':
         if not job:return JsonResponse({'error':'Запуск не найден.'},status=404)
-        return JsonResponse({key:job.get(key) for key in ('id','state','stage','message','steps','started_at','finished_at','target_commit','previous_commit','source','package_sha256','package_created_at')})
+        return JsonResponse(job)
     try:
         config=read_config(config_path);commit=config.get('git_commit') or 'ZIP SHA-256: '+config['package_sha256']
     except Unavailable:commit=''
