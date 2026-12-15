@@ -30,7 +30,7 @@
 <span id="age-state" role="status" data-state="">{% if age_commit %}Установлен{% else %}Не установлен{% endif %}</span></div>
 <p id="age-message">Обновляется интерфейс отчёта. Данные поступают из DWH по расписанию.</p>
 <small>Установленная версия <code id="age-version" title="{{ age_commit }}">{{ age_commit|default:"—"|truncatechars:13 }}</code> · {{ age_branch }}</small>
-{% if perms.base.view_stock_age_cost %}<p id="age-link" {% if not age_commit %}hidden{% endif %}><a href="{% url 'stock_age:report' %}">Открыть отчёт →</a></p>{% endif %}
+{% if show_stock_age %}<p id="age-link" {% if not age_commit %}hidden{% endif %}><a href="{% url 'stock_age:report' %}">Открыть отчёт →</a></p>{% endif %}
 </section>
 <section class="monitor-component">
 <div><h2>Карточка линейки RAC</h2>

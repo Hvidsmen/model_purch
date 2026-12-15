@@ -2,6 +2,7 @@
 import logging
 import subprocess
 from stock_age import release
+from stock_age.navigation import allowed
 from django import forms
 from scripts.split_monitoring_package import MAX_UPLOAD_BYTES,PackageError
 from django.conf import settings
@@ -74,4 +75,4 @@ def updates(request):
     try:
         config=read_config(config_path);commit=config.get('git_commit') or 'ZIP SHA-256: '+config['package_sha256']
     except Unavailable:commit=''
-    return render(request,'base/split_monitoring_updates.html',{'age_commit':release.current(),'age_branch':release.BRANCH,'update_job':job,'installed_commit':commit,'update_error':error,'package_form':package_form},status=response_status)
+    return render(request,'base/split_monitoring_updates.html',{'show_stock_age':allowed(request.user),'age_commit':release.current(),'age_branch':release.BRANCH,'update_job':job,'installed_commit':commit,'update_error':error,'package_form':package_form},status=response_status)
