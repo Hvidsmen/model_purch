@@ -46,7 +46,6 @@ def admin_toolbar(request,body):
     preview=getattr(request,'portal_preview_user',None)
     admin = role_for(request.user,'split_monitoring') == ADMIN
     show_age = allowed(request.user)
-    if not admin and not preview and not show_age:return body
     text=body.decode('utf-8');parser=_BodyParser()
     try:parser.feed(text)
     except _BodyFound:pass
@@ -67,7 +66,7 @@ def admin_toolbar(request,body):
             reverse('index_base'),reverse('split_monitoring_updates'),get_token(request),reverse('split_monitoring_updates'))
     else:
         toolbar = ""
-    navigation = str(tabs()) if show_age else ""
+    navigation = str(tabs(can_view_age=show_age))
     return (text[:offset]+str(toolbar)+navigation+text[offset:]).encode('utf-8')
 
 

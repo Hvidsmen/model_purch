@@ -25,6 +25,20 @@ class StockAgeTests(TestCase):
         self.cost = Permission.objects.get(content_type__app_label="base", codename="view_stock_age_cost")
         self.role = UserProjectAccess.objects.create(user=self.user, project="split_monitoring", role=ANALYST)
 
+    def test_monitor_admin_without_cost_sees_both_sections_but_cannot_read_cost(self):
+        self.role.role = ADMIN
+        self.role.save()
+        req = RequestFactory().get("/split-monitoring/")
+        req.user = self.user
+        nav = admin_toolbar(req, b"<body><main></main></body>").decode()
+        self.assertIn("Статус обновления", nav)
+        self.assertIn("Карточка линейки RAC", nav)
+        self.assertIn("Возраст товарных остатков", nav)
+        self.assertIn('aria-disabled="true"', nav)
+        self.assertNotIn(self.url, nav)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(self.url + "?data=1").status_code, 403)
+
     def test_explicit_cost_only(self):
         ensure_roles()
         group = Group.objects.get(name=ADMIN)
@@ -52,11 +66,16 @@ class StockAgeTests(TestCase):
         req = RequestFactory().get("/split-monitoring/")
         req.user = self.user
         body = b"<body><main></main></body>"
-        self.assertEqual(admin_toolbar(req, body), body)
+        nav = admin_toolbar(req, body).decode()
+        self.assertIn('Карточка линейки RAC', nav)
+        self.assertIn('Возраст товарных остатков', nav)
+        self.assertIn('Нужен доступ к себестоимости', nav)
+        self.assertNotIn(self.url, nav)
         self.user.user_permissions.add(self.cost)
         req.user = User.objects.get(pk=self.user.pk)
         nav = admin_toolbar(req, body).decode()
         self.assertIn(self.url, nav)
+        self.assertNotIn("Нужен доступ", nav)
         self.assertNotIn("Обновить из GitHub", nav)
         self.client.force_login(req.user)
         self.assertEqual(self.client.get(self.url).status_code, 503)
