@@ -227,6 +227,7 @@ class SharedDistributionTests(TestCase):
             for css in (root/'static/css/main.css', root.parent/'base/static/base/portal.css', assets/'distribution_funds.css'):
                 page.add_style_tag(path=str(css))
             page.add_script_tag(path=str(assets/'distribution_shared.js'))
+            page.add_script_tag(path=str(assets/'distribution_employee_filter.js'))
             page.locator('.pd-distribution').evaluate("el=>el.style.paddingBottom='2000px'")
             panel = page.locator('.pd-summary')
             self.assertEqual(panel.locator('article').count(), 4)
@@ -247,4 +248,23 @@ class SharedDistributionTests(TestCase):
             field.fill('12.34')
             self.assertEqual(panel.locator('[data-remaining]').inner_text(), '87,66')
             self.assertEqual(panel.locator('[data-fund-kind="Продажи"] [data-kind-remaining]').inner_text(), '87,66')
+            grid = page.locator('.pd-employees .pd-grid')
+            grid.evaluate('''el => {
+                const body = el.querySelector('tbody');
+                for (let i=0; i<20; i++) body.append(body.rows[0].cloneNode(true));
+            }''')
+            for width, height in [(1440, 900), (390, 700)]:
+                page.set_viewport_size(dict(width=width, height=height))
+                grid.evaluate('el=>window.scrollBy(0,el.getBoundingClientRect().top+300)')
+                grid.evaluate('el=>el.scrollLeft=180')
+                page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                self.assertTrue(grid.evaluate('el=>el.scrollHeight<=el.clientHeight+1'))
+                bar = page.locator('[data-employee-filter]').bounding_box()
+                self.assertAlmostEqual(bar['y'], panel.bounding_box()['height'], delta=1)
+                header = grid.locator('thead').bounding_box()
+                self.assertAlmostEqual(header['y'], bar['y']+bar['height'], delta=1)
+                self.assertLess(header['y']+header['height'], height * .6)
+                self.assertTrue(grid.evaluate('''el => [...el.querySelectorAll('th')].every((th,i) =>
+                    Math.abs(th.getBoundingClientRect().left -
+                        el.querySelector('tbody tr').cells[i].getBoundingClientRect().left) < 1)'''))
             browser.close()
