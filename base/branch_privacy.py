@@ -13,7 +13,7 @@ from django.conf import settings
 from django.http import HttpResponse
 from django.utils.cache import add_never_cache_headers
 
-from .branch_aliases import BRANCH, LABEL, collect, code, observed
+from .branch_aliases import BRANCH, LABEL, collect, code, observed, is_person_author
 
 log = logging.getLogger(__name__)
 
@@ -172,7 +172,8 @@ class BranchPrivacyMiddleware:
             names = collect()
             if names:
                 for key, value in request.session.get('display_authors', {}).items():
-                    names.setdefault(value, key)
+                    if is_person_author(value):
+                        names.setdefault(value, key)
                 aliases = compiled_aliases(tuple(names.items()))
         except Exception:
             log.exception('Unable to prepare branch aliases')
@@ -209,7 +210,7 @@ class BranchPrivacyMiddleware:
             if extra or refresh:
                 additional = {}
                 for name in extra:
-                    if name and name not in names:
+                    if name not in names and is_person_author(name):
                         alias = 'Сотрудник ' + code(name)
                         names[name] = alias
                         additional[alias] = name
