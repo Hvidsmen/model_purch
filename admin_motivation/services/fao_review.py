@@ -45,13 +45,13 @@ def ensure_ready(branch,year,period,execution=None):
         if required(year,period):raise ValidationError('Сначала завершите проверку ОЗС ФАО подразделения.')
         return
     if review.state!='completed':raise ValidationError('ФАО проводит корректировку этого подразделения. Дождитесь её завершения.')
-    if execution is None and year==2026:
-        from .distribution_sources import moscow,main_execution
-        if not moscow(branch):
-            from ..models import ShareholderCalculation
-            run=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=year).order_by('-created_at','-pk').first()
-            execution=main_execution(run) if run else None
-            if execution is None:raise ValidationError('После проверки ФАО создайте основной расчёт за 2026 год.')
+    if execution is None and year >= 2026:
+        from .distribution_sources import moscow, main_execution, main_source
+        if year != 2026 or not moscow(branch):
+            run, _ = main_source(year, period)
+            if not run:
+                raise ValidationError(f'После проверки ФАО создайте основной расчёт за {year} год.')
+            execution = main_execution(run)
     if execution is None:
         from ..premium_distribution_views import latest_calculation
         from .main_quarter_mode import enabled
@@ -223,11 +223,20 @@ def readiness(branches,year,period):
     reviews={r.subdivision_id:r for r in FaoReview.objects.filter(year=year,quarter=quarter).order_by('pk')}
     mandatory=required(year,period)
     execution=latest_calculation('main' if enabled() or period in (4,5) else 'all_2026')
+    from .distribution_sources import main_execution, main_source, moscow
+    from .subdivision_aliases import mapping
+    names = mapping() if reviews and year == 2026 else {}
+    main = None
+    if reviews and year >= 2026:
+        run, _ = main_source(year, period)
+        if run:
+            main = main_execution(run)
     result={}
     for branch in branches:
         review=reviews.get(branch.pk)
         if not review:result[branch.pk]=not mandatory;continue
-        parameters=execution.parameters if execution and execution.state=='completed' else {}
+        source = execution if year < 2026 or (year == 2026 and moscow(branch, names)) else main
+        parameters=source.parameters if source and source.state=='completed' else {}
         coverage=parameters.get('calculation_subdivisions')
         covered=coverage=='all' or isinstance(coverage,list) and branch.subdivision_key in coverage
         result[branch.pk]=bool(review.state=='completed' and parameters.get('fact_year')==year and covered
