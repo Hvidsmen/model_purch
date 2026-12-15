@@ -26,6 +26,20 @@ REASONS = {
 }
 
 
+# Match only a quoted SQL identifier immediately before native error 208.
+# ODBC uses the server language and repr() may escape quotes in worker logs.
+_OBJECT = r'(?:\[?[A-Za-z_][A-Za-z0-9_]{0,127}\]?\.){0,2}\[?#?[A-Za-z_][A-Za-z0-9_]{0,127}\]?'
+_MISSING = re.compile(
+    r"""(?:invalid object name|недопустимое имя объекта|неверное имя объекта)\s+"""
+    r"""['"«](?P<object>""" + _OBJECT + r""")['"»]\.?\s*\(208\)""", re.I
+)
+
+
+def missing_object(message):
+    match = _MISSING.search(message.replace("\\'", "'").replace('\\"', '"'))
+    return match['object'] if match else ''
+
+
 def sql_reason(message):
     state = re.search(r"(?:\['?|\(')([0-9A-Z]{5})(?:\]|')", message)
     if not state:
@@ -33,6 +47,10 @@ def sql_reason(message):
     numbers = re.findall(r'\((-?\d{1,6})\)(?=\s*(?:\(SQL|;|$|[\x27"]))', message)
     code = next((n for n in numbers if n in REASONS), None)
     label = 'SQLSTATE ' + state[1] + (', SQL ' + (code or numbers[0]) if numbers else '')
+    if code == '208':
+        name = missing_object(message)
+        if name:
+            label += ' · Объект ' + name
     return REASONS.get(code or state[1], 'Ошибка SQL Server.') + ' ' + label
 
 
