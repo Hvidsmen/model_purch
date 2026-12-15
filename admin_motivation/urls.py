@@ -47,6 +47,7 @@ urlpatterns = [
     path('distributions/comparisons/',closing_details_views.comparisons,name='motivation_closing_comparisons'),
     path('distributions/coefficients/<int:subdivision_id>/',closing_details_views.dialog,name='motivation_closing_details'),
     path('distributions/',premium_distribution_views.index,name='motivation_distributions'),
+    path('distributions/preview-kpi/', premium_distribution_views.preview_director_kpi, name='motivation_preview_director_kpi'),
     path('distributions/<int:pk>/',premium_distribution_views.detail,name='motivation_distribution_detail'),
     path('curators/',curator_views.directory,name='motivation_curators'),
     path('curators/<int:pk>/rates/',curator_views.rates,name='motivation_curator_rates'),
