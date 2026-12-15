@@ -11,9 +11,27 @@ from django.http import QueryDict
 from django.utils import timezone
 
 
-def moscow(branch):
+def main_source(year, period):
+    """Use one run for the whole grid. Partial results are preview-only."""
+    from ..models import ShareholderCalculation
+    month = 12 if period == 5 else period * 3
+    end = date(year, month, monthrange(year, month)[1])
+    runs = ShareholderCalculation.objects.filter(
+        main_job__isnull=False, state='completed', is_archived=False, as_of__year=year,
+    ).order_by('-completed_at', '-created_at', '-pk')
+    def includes_period(run):
+        return {1, 2, 3, 4}.issubset(run.quarters) if period == 5 else period in run.quarters
+
+    for run in runs.filter(as_of__gte=end).defer('configuration').iterator(chunk_size=8):
+        if includes_period(run) and run.metadata.get('manager_correction_mode') == 'period-unified-v1':
+            return run, True
+    previews = runs.only('pk', 'as_of', 'quarters').iterator(chunk_size=8)
+    return next((run for run in previews if includes_period(run)), None), False
+
+
+def moscow(branch, names=None):
     from .subdivision_aliases import canonical,mapping
-    target=canonical(branch.subdivision_key,mapping())
+    target=canonical(branch.subdivision_key,mapping() if names is None else names)
     return target=='Д-Москва' or branch.subdivision_name=='Д-Москва'
 
 

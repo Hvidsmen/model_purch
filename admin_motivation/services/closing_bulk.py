@@ -70,7 +70,8 @@ def workspace(request,can_confirm):
     submitting=request.method=='POST' and request.POST.get('action')=='confirm_coefficients'
     if submitting and not can_confirm:raise PermissionDenied
     today=timezone.localdate()
-    data=request.POST if submitting else request.GET
+    starting = request.method == 'POST' and not request.POST.get('action') and 'year' in request.POST
+    data=request.POST if submitting or starting else request.GET
     initial={'year':today.year,'period':max(1,(today.month-1)//3)}
     selection=PeriodForm(data if 'year' in data or 'period' in data else initial)
     context={'closing_selection':selection,'closing_grid':None,'closing_error':'','closing_count':None}

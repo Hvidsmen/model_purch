@@ -181,3 +181,81 @@ class LatestMainReportTests(TestCase):
         self.assertContains(page,reverse('motivation_main_plan_report',args=[latest.pk]))
         self.assertNotContains(page,'name="snapshot"')
         self.assertEqual(self.client.get(reverse('motivation_main_plan_report',args=[old.pk])).status_code,200)
+
+
+class AutomaticDistributionTests(TestCase):
+    def setUp(self):
+        from .models import MainCalculationJob
+        DistributionSourceTests.setUp(self)
+        self.run.main_job, _ = MainCalculationJob.objects.get_or_create(pk=1)
+        self.run.save(update_fields=['main_job'])
+
+    def test_fao_readiness_uses_the_same_run_as_distribution(self):
+        from .models import FaoReview
+        from .services.fao_review import readiness, ensure_ready
+        review = FaoReview.objects.create(subdivision=self.region, year=2026, quarter=1, state='completed')
+        self.assertFalse(readiness([self.region], 2026, 1)[self.region.pk])
+        self.run.configuration['fao_reviews'] = {f'{self.region.pk}:2026:1': review.pk}
+        self.run.save()
+        self.assertTrue(readiness([self.region], 2026, 1)[self.region.pk])
+        ensure_ready(self.region, 2026, 1)
+
+    def test_shareholder_scenario_never_overrides_main_run(self):
+        first = self.run.pk
+        self.run.pk = None
+        self.run.main_job = None
+        self.run.save()
+        self.assertEqual(sources.main_source(2026, 1)[0].pk, first)
+
+    def test_year_requires_all_quarters_and_december_end(self):
+        self.run.as_of = date(2026, 12, 31)
+        self.run.quarters = [4]
+        self.run.save()
+        self.assertFalse(sources.main_source(2026, 5)[1])
+        self.assertTrue(sources.main_source(2026, 4)[1])
+        self.run.quarters = [1, 2, 3, 4]
+        self.run.save()
+        self.assertTrue(sources.main_source(2026, 5)[1])
+
+    def test_start_uses_displayed_main_run_without_manual_selection(self):
+        url = reverse('motivation_distributions')
+        page = self.client.get(url, self.request_data())
+        self.assertContains(page, f'name="displayed_run" value="{self.run.pk}"')
+        response = self.client.post(url, dict(self.request_data(), displayed_run=str(self.run.pk)))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(PremiumDistribution.objects.get().shareholder_calculation_id, self.run.pk)
+
+    def request_data(self, period=1):
+        return dict(year=2026, period=period, subdivision=self.region.pk, currency='USD')
+
+    def test_one_source_for_preview_and_start_even_with_old_form(self):
+        from .closing_details_views import baseline
+        url = reverse('motivation_distributions')
+        first = self.run.pk
+        self.run.pk = None
+        self.run.as_of = date(2026, 2, 1)
+        self.run.save()
+        page = self.client.get(url, self.request_data())
+        self.assertNotContains(page, 'name="main_snapshot"')
+        self.assertNotContains(page, 'name="source_family"')
+        self.assertEqual(page.context['displayed_run'].pk, first)
+        with patch('admin_motivation.services.execution_tracking.latest_for_report',return_value=None), patch.object(sources,'main_baseline',return_value=[]):
+            self.assertEqual(baseline(2026,1,'USD')[1].pk, first)
+        with patch.object(sources,'create') as create:
+            create.return_value.pk = 1
+            response = self.client.post(url, dict(self.request_data(),source_family='moscow_2026',main_snapshot=self.run.pk))
+            self.assertEqual(response.status_code,302)
+            self.assertEqual(create.call_args.args[1].pk, first)
+
+    def test_incomplete_year_preview_and_stale_page_cannot_start(self):
+        url = reverse('motivation_distributions')
+        with patch.object(sources,'create') as create:
+            self.assertContains(self.client.post(url,self.request_data(5)), 'Нет завершённого основного расчёта')
+            self.assertContains(self.client.post(url,dict(self.request_data(),displayed_run='old')), 'Основной расчёт изменился')
+            create.assert_not_called()
+
+    def test_archived_failed_and_missing_quarter_are_excluded(self):
+        for state,archived,quarters in [('failed',False,[1]),('completed',True,[1]),('completed',False,[2])]:
+            self.run.state, self.run.is_archived, self.run.quarters = state,archived,quarters
+            self.run.save()
+            self.assertEqual(sources.main_source(2026,1),(None,False))

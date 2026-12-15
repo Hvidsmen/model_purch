@@ -10,21 +10,17 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.utils import timezone
 from base.access import role_for, ADMIN, DIRECTOR, BRANCH_DIRECTOR, FINANCIER
-from .models import PremiumDistribution, MotivationExecution, Subdivision, PeriodMotivationCoefficient, ShareholderCalculation
+from .models import PremiumDistribution, MotivationExecution, Subdivision, PeriodMotivationCoefficient
 from .services import premium_distribution as service
 
 
 class StartForm(forms.Form):
-    source_family=forms.ChoiceField(label='Источник премии',choices=[('main','Основной расчёт · 2026'),('moscow_2026','Д-Москва 2026 · IV квартал и год')],required=False,initial='main')
-    main_snapshot=forms.ModelChoiceField(label='Сохранённый основной расчёт',queryset=ShareholderCalculation.objects.none(),required=False)
     subdivision=forms.ModelChoiceField(queryset=Subdivision.objects.none(),label='Подразделение')
     period=forms.TypedChoiceField(coerce=int,choices=PremiumDistribution._meta.get_field('period').choices,label='Период',initial=4)
     currency=forms.ChoiceField(choices=[('USD','USD'),('RUB','RUB')],label='Валюта распределения')
 
     def __init__(self,*args,user,**kwargs):
         super().__init__(*args,**kwargs)
-        from .models import ShareholderCalculation
-        self.fields['main_snapshot'].queryset=ShareholderCalculation.objects.filter(state='completed',is_archived=False).order_by('-created_at','-pk')
         allowed=service.branches(user,write=True)
         self.fields['subdivision'].queryset=Subdivision.objects.all() if allowed is None else Subdivision.objects.filter(subdivision_key__in=allowed)
 
@@ -91,6 +87,12 @@ def index(request):
     selected=selection.cleaned_data if selection.is_valid() else {}
     selected_year=selected.get('year',timezone.localdate().year)
     selected_period=selected.get('period',4)
+    from .services.distribution_sources import main_source, moscow
+    from .services.subdivision_aliases import mapping
+    names = mapping() if selected_year == 2026 else {}
+    def legacy_source(branch):
+        return selected_year < 2026 or (selected_year == 2026 and moscow(branch, names))
+    snapshot, ready = main_source(selected_year, selected_period) if selected_year >= 2026 and selected else (None, False)
     if closing['closing_count'] is not None:
         messages.success(request,f"Множители зафиксированы: {closing['closing_count']} подразделений.")
         return redirect(reverse('motivation_distributions')+'?'+urlencode({'year':closing['closing_year'],'period':closing['closing_period'],'branch_filter':request.POST.getlist('branch_filter')},doseq=True)+'#closing-coefficients')
@@ -119,11 +121,14 @@ def index(request):
         if form.is_valid():
             try:
                 values=dict(form.cleaned_data)
-                family=values.pop('source_family') or 'moscow_2026'
-                snapshot=values.pop('main_snapshot')
-                if family=='main':
-                    if snapshot is None:raise ValidationError('Выберите сохранённый основной расчёт.')
-                    if snapshot.as_of.year!=selected_year:raise ValidationError('Источник относится к другому году.')
+                if 'year' in request.POST and (not selected or values['period'] != selected_period
+                        or request.POST['year'] != str(selected_year)):
+                    raise ValidationError('Год или период изменился. Обновите страницу.')
+                if 'year' in request.POST and not legacy_source(values['subdivision']):
+                    if not ready:
+                        raise ValidationError('Нет завершённого основного расчёта за полный период выплаты.')
+                    if request.POST.get('displayed_run', str(snapshot.pk)) != str(snapshot.pk):
+                        raise ValidationError('Основной расчёт изменился. Проверьте обновлённые суммы и повторите действие.')
                     from .services.distribution_sources import create as create_main
                     batch=create_main(request.user,snapshot,values['subdivision'],values['period'],values['currency'])
                 else:
@@ -131,6 +136,8 @@ def index(request):
                     period=values['period']
                     execution=latest_for_report(latest_calculation('main'),variant='main',persist=True)
                     if execution is None or execution.state!='completed':raise ValidationError('Нет завершённого расчёта Д-Москва 2026.')
+                    if 'year' not in request.POST and (execution.parameters.get('fact_year') or 0) >= 2026:
+                        raise ValidationError('Обновите страницу для выбора года выплаты.')
                     if 'year' in request.POST and execution.parameters.get('fact_year')!=selected_year:raise ValidationError('Источник относится к другому году.')
                     batch=service.create(request.user,execution=execution,**values)
                 return redirect('motivation_distribution_detail',pk=batch.pk)
@@ -142,8 +149,6 @@ def index(request):
     if closing.get('closing_grid'):
         for name,field in closing['closing_grid'].fields.items():
             if name.startswith('coefficient_'):field.widget.attrs['form']='pw-coefficients'
-    from .models import ShareholderCalculation
-    main_snapshots=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=selected_year).order_by('-created_at','-pk')[:50]
     period_batches=list(batches.filter(year=selected_year,period=selected_period))
     registry_rows,registry_counts=registry(request.user,selected_year,selected_period,period_batches,closing.get('closing_grid'),archived)
     from .services.distribution_shared import enabled as shared_enabled
@@ -157,17 +162,23 @@ def index(request):
             can_edit and batch and batch.state == 'draft' and not row['payment_closure']
             and shared_enabled(batch.source) and batch.source['workflow'].get('stage') != 'kpi'
         )
+        row['legacy_source'] = legacy_source(row['branch'])
+        if row['can_start'] and not row['legacy_source'] and not ready:
+            row['can_start'] = False
+            row['missing_source'] = True
+            registry_counts['waiting'] += 1
+            row['stage_label'] = 'Ожидает расчёта за полный период'
     options={str(row['branch'].pk):row['branch'].subdivision_name for row in registry_rows}
     if selected_branches:
         registry_rows=[row for row in registry_rows if str(row['branch'].pk) in selected_branches]
-        registry_counts={'waiting':sum(not row['record'] or row['awaiting_confirmation'] or row['fao_waiting'] for row in registry_rows),
+        registry_counts={'waiting':sum(not row['record'] or row['awaiting_confirmation'] or row['fao_waiting'] or row.get('missing_source', False) for row in registry_rows),
             'working':sum(bool(row['batch'] and row['batch'].state=='draft') for row in registry_rows),
             'completed':sum(bool(row['batch'] and row['batch'].state=='completed') for row in registry_rows)}
     closing.update(branch_filter_options=[{'value':value,'label':label,'selected':value in selected_branches} for value,label in options.items()],
         selected_branches=selected_branches,branch_filter_caption=', '.join(options[value] for value in selected_branches if value in options) if 0<len(selected_branches)<=2 else f'Выбрано: {len(selected_branches)}' if selected_branches else 'Все подразделения',
         branch_filter_query=''.join('&branch_filter='+value for value in selected_branches))
     closing.update(registry_rows=registry_rows,registry_counts=registry_counts,selected_year=selected_year,selected_period=selected_period,skip_motivation_workflow=True)
-    return render(request,'admin_motivation/distribution/index.html',{**closing,'main_snapshots':main_snapshots,'can_fao':role_for(request.user,'motivation') in (ADMIN,'Финансист'),'can_edit_distributions':can_edit,'is_admin':is_admin,'archived':archived,'coefficient_form':coefficient_form,'coefficients':coefficients[:200],'form':form,'batches':batches[:200],'sources':[(label,latest_calculation(variant)) for variant,label in [('main','Д-Москва 2026')]]})
+    return render(request,'admin_motivation/distribution/index.html',{**closing,'displayed_run':snapshot,'source_ready':ready,'can_fao':role_for(request.user,'motivation') in (ADMIN,'Финансист'),'can_edit_distributions':can_edit,'is_admin':is_admin,'archived':archived,'coefficient_form':coefficient_form,'coefficients':coefficients[:200],'form':form,'batches':batches[:200],'sources':[('Д-Москва 2026',latest_calculation('main'))] if selected_year==2026 and selected_period in (4,5) else []})
 
 
 def snapshot_for(batch,user,version):
