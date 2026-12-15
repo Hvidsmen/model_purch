@@ -8,6 +8,7 @@ FIELDS={'subdivision':'Подразделение','author':'АвторСдел�
 
 
 def model_for(dataset):
+    if dataset.startswith('period_'):return models.ShareholderPeriodRead
     for prefix,name in [('report_','Premium'),('forecast_plan_','Forecast'),('partners_','Partner'),('deals_','Deal'),('annual_','Annual'),('eligibility_','Annual'),('perf_','Execution'),('dept_','Execution'),('basis_','Execution'),('execution_','Execution')]:
         if dataset.startswith(prefix):return getattr(models,'Shareholder'+name+'Read')
     return None
@@ -111,9 +112,25 @@ def rebuild(run):
         run.chunks.filter(dataset__startswith='execution_').delete()
         for prefix in ('Premium','Forecast','Partner','Deal','Execution','Annual'):
             getattr(models,'Shareholder'+prefix+'Read').objects.filter(calculation=run).delete()
+        from . import published_periods
+        prepare = published_periods.supported(run)
         groups={};count=0
-        for chunk in run.chunks.order_by('mode','dataset','sequence').iterator(chunk_size=16):
-            write(chunk);count+=len(chunk.payload) if model_for(chunk.dataset) else 0
+        # Keep SQL Server cursors closed between reading and writing batches.
+        def archive():
+            last = 0
+            while True:
+                batch = list(run.chunks.filter(pk__gt=last).order_by('pk')[:16])
+                if not batch:
+                    break
+                yield from batch
+                last = batch[-1].pk
+        run._read_counts = {}
+        for chunk in archive():
+            if not (prepare and chunk.dataset.startswith('report_')):
+                write(chunk)
+            if model_for(chunk.dataset) and chunk.payload:
+                run._read_counts[chunk.dataset] = run._read_counts.get(chunk.dataset,0)+len(chunk.payload)
+                count+=len(chunk.payload)
             if chunk.dataset.startswith('report_'):
                 groups.setdefault((chunk.mode,chunk.dataset.rsplit('_',1)[-1]),[]).extend(chunk.payload)
         for (mode,tag),rows in groups.items():
@@ -121,7 +138,17 @@ def rebuild(run):
             for dataset,values in [('basis_'+tag,inputs),('execution_'+tag,execution)]:
                 chunk=models.ShareholderSnapshot.objects.create(calculation=run,mode=mode,dataset=dataset,sequence=0,payload=serial(values))
                 write(chunk)
+                if values:
+                    run._read_counts[dataset] = run._read_counts.get(dataset,0)+len(values)
+        groups.clear()
         from .report_metrics import VERSION as METRICS_VERSION
         run.metadata={**run.metadata,'report_read_models_version':VERSION,'report_metrics_version':METRICS_VERSION}
+        if prepare:
+            run.metadata.update(published_periods.publish(run,run.metadata))
+        else:
+            run.metadata.pop('period_facts_version',None)
+            run.metadata.pop('period_facts_counts',None)
+            run.metadata.pop('verified_read_counts',None)
+            models.ShareholderPeriodRead.objects.filter(calculation=run).delete()
         run.save(update_fields=['metadata'])
     return count

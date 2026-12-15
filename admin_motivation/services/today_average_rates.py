@@ -31,6 +31,15 @@ def tables(ledger):
         # snapshots that have no quarterly rows, never add both projections.
         for row in quarters or [row for row in source if period_code(row.get('КварталМотивации'))=='5']:
             found=True
+            if '_rates' in row:
+                for name,(numerator,weight) in row['_rates'].items():
+                    cell=groups[name][0]
+                    if numerator is None:
+                        cell['missing']=True
+                    else:
+                        cell['sum']+=numerator
+                        cell['weight']+=weight
+                continue
             cells=groups[group(row.get('ГруппаПлановПродаж'))]
             for i,cell in enumerate(cells):
                 weight=number(row.get(f'K{i}Weight'))

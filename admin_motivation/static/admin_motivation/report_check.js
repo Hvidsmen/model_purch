@@ -51,6 +51,7 @@
       const yes = flag => flag ? 'да' : 'нет';
       add(result,'p', (sql ? 'Microsoft SQL Server' : info.database)+' · '+info.date+' · '+info.scenario+' · '+info.run);
       add(result,'p','Индексированные таблицы — '+yes(info.indexed)+'. Числовые поля включены — '+yes(info.metrics)+'. Версия коэффициентов актуальна — '+yes(info.coefficients)+'.');
+      add(result,'p',info.periods ? 'Итоги по сотрудникам и периодам подготовлены и сверены при публикации. В сводных отчётах они читаются из Period.' : 'Готовых итогов Period у этого расчёта нет.');
       const rows = table(['Отчёт','Получены данные из таблиц','SQL SUM','Запрос к архиву','Время, мс']);
       const used = new Set(), summed = new Set();
       let errors = 0, archive = false;
@@ -72,7 +73,7 @@
         totals([name,counts.rows,counts.prepared ?? '—',yes(used.has(name))]).className = used.has(name) ? 'confirmed' : 'unconfirmed';
       }
       const missing = Object.keys(info.tables).filter(k => !used.has(k));
-      const noSum = Object.keys(info.tables).filter(k => info.tables[k].prepared !== undefined && !summed.has(k));
+      const noSum = Object.keys(info.tables).filter(k => info.tables[k].prepared !== undefined && !(info.periods && k === 'Premium' && used.has('Period')) && !summed.has(k));
       const notes = [];
       if (!sql) notes.push('Подключение к MSSQL не подтверждено.');
       if (missing.length) notes.push('Чтение не подтверждено для '+missing.join(', ')+'.');

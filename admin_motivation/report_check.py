@@ -9,7 +9,7 @@ from django.urls import resolve, reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from . import models
-from .services import coefficient_report_store, report_metrics, report_read_models
+from .services import coefficient_report_store, report_metrics, report_read_models, published_periods
 from .services.report_evidence import observe
 from .services.shareholder_access import can_start
 from .services.shareholder_reports import TITLES, KINDS
@@ -30,6 +30,8 @@ def catalog_runs():
 
 def inventory(run):
     result = {}
+    if published_periods.ready(run):
+        result['Period'] = {'rows':models.ShareholderPeriodRead.objects.filter(calculation=run).count()}
     for key, model in TABLES.items():
         rows = (model.objects.filter(summary__calculation=run) if key == 'CoefficientDetail'
                 else model.objects.filter(calculation=run))
@@ -41,7 +43,7 @@ def inventory(run):
         result[key] = rows.aggregate(**counts)
     state = models.CoefficientReportState.objects.filter(calculation=run,version=coefficient_report_store.VERSION).exists()
     return dict(database=connection.vendor, scenario=run.scenario, run=str(run.pk), date=run.as_of,
-                indexed=report_read_models.ready(run), metrics=report_metrics.active(run),
+                periods=published_periods.ready(run), indexed=report_read_models.ready(run), metrics=report_metrics.active(run),
                 coefficients=state, tables=result, steps=STEPS)
 
 
@@ -98,6 +100,7 @@ def probe(request, run, step):
     req.META = dict(request.META,REQUEST_METHOD='GET',PATH_INFO=req.path,QUERY_STRING=req.GET.urlencode())
     match = req.resolver_match = resolve(req.path_info)
     names = {model._meta.db_table:key for key,model in TABLES.items()}
+    names[models.ShareholderPeriodRead._meta.db_table] = 'Period'
     archive = models.ShareholderSnapshot._meta.db_table
     start = perf_counter()
     with observe([*names,archive]) as evidence:
