@@ -133,9 +133,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     from .shareholder_original_rules import enabled,attach
     original_rules=enabled(run)
     from . import report_metrics, published_periods
-    prepared = published_periods.ready(run)
-    use_periods = (prepared
-                   and not any(query.getlist(k) for k in ('planning','goods','brand','channel','partner')))
+    product_filters = any(query.getlist(k) for k in ('planning','goods','brand','channel','partner'))
     sql_metrics = run.scenario == 'combined' and report_metrics.active(run)
     compact = sql_metrics and not detailed and not defer_detail
     matching=matcher(query);personal_matching=matcher(query,products=False)
@@ -144,6 +142,9 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     missing_plan_requires_recalculation=False
     for kind in kinds:
         tag=KINDS[kind]
+        prepared = published_periods.ready(run, tag)
+        frozen_products = published_periods.frozen_products(run, tag)
+        use_periods = prepared and not product_filters
         search=query.get('search','').strip().casefold()
         # Annual catch-up needs all periods for the selected identity/products.
         # Department performance still needs all authors/products in the branch.
@@ -156,7 +157,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             raw = None
             if use_periods:
                 raw = published_periods.read(run,tag,query)
-            elif compact and not prepared:
+            elif compact and not prepared and not frozen_products:
                 raw = report_metrics.compact_inputs(run, 'report_'+tag, query)
             if raw is None:
                 raw=list(records(run,'report_'+tag,query=query,products=prepared))
@@ -198,7 +199,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         selected_performance=coefficient_totals(selected,kind,periods,original_rules=original_rules)
         coefficient_performance.extend(selected_performance)
         same_basis=not indexed_run and len(selected)==len(basis)  # selected is a subset of the permitted branch basis.
-        if original_rules and not prepared:
+        if original_rules and not prepared and not frozen_products:
             identities={(r.get('Подразделение'),r.get('АвторСделки'),r.get('Год')) for r in selected}
             eligibility=(r for r in records(run,'eligibility_'+tag,query=query,products=False)
                          if (r.get('Подразделение'),r.get('АвторСделки'),r.get('Год')) in identities)

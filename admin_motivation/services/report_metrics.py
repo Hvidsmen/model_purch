@@ -4,7 +4,7 @@ from django.db import connection
 from .deal_partners import AMOUNTS
 from .report_evidence import consumed
 from .. import models
-from django.db.models import Count, Sum, F, Func, IntegerField
+from django.db.models import Count, Sum, F, Func, IntegerField, Q
 from .sqlserver_collation import BinaryText
 
 VERSION = 'sql-metrics-v1'
@@ -98,12 +98,14 @@ def compact_inputs(run, dataset, query):
     return result
 
 
-def grouped(run, dataset, query, fields, extra=(), periods=None, annual=False):
+def grouped(run, dataset, query, fields, extra=(), periods=None, annual=False, *, ready_only=False):
     """Keep distinct identities even on case-insensitive, space-padded SQL collations."""
     from .report_read_models import queryset, FIELDS
     from .shareholder_scope import permits
     from .shareholder_reports import matcher
     rows = queryset(run, dataset, query, periods=periods)
+    if ready_only:
+        rows = rows.filter(metrics_ready=True)
     keys = ['subdivision', 'author', *extra]
     if not annual:
         keys.append('period')
@@ -111,7 +113,7 @@ def grouped(run, dataset, query, fields, extra=(), periods=None, annual=False):
         if query.getlist(key):
             keys.append(key)
     rows, keys = strict_groups(rows, keys)
-    aggregates = {'n': Count('pk'), 'prepared': Count('metrics_ready')}
+    aggregates = {'n': Count('pk'), 'prepared': Count('pk', filter=Q(metrics_ready=True))}
     for key in fields:
         aggregates['total_'+key] = Sum(key)
         if key in MINIMUM:
@@ -186,7 +188,7 @@ def payments(run, dataset, query, periods, kind, currency, filtered, multipliers
     fields = {k: v for k, v in PREMIUM.items() if k in
               ('paid_'+currency.lower(), 'possible_'+currency.lower())}
     from .published_periods import ready as periods_ready
-    prepared = periods_ready(run)
+    prepared = periods_ready(run, dataset.rsplit('_', 1)[-1])
     remainder = 'ОстатокRUR' if currency == 'RUB' else 'Остаток'
     if prepared:
         fields['bonus_'+currency.lower()] = remainder
