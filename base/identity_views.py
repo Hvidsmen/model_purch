@@ -83,6 +83,9 @@ def report_authors(request):
         connection, cursor = connect_database('vm-dwh', 'DataWH')
         connection.timeout = 15
         authors = sorted({str(row['author']).strip() for row in fetch(cursor, sql, args, limit=10000) if row.get('author') and str(row['author']).strip()})
+        from .branch_aliases import BRANCH, observed
+        if observed.get() is not None and branch.subdivision_key == BRANCH:
+            observed.get().update(authors)
         return JsonResponse({'authors': authors})
     except Exception:
         logger.exception('Admin report author lookup failed')

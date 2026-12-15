@@ -67,6 +67,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'base.branch_privacy.BranchPrivacyMiddleware',
     'base.middleware.PortalAccessMiddleware',
     'admin_motivation.middleware.MotivationExclusionMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -236,3 +237,6 @@ if AD_AUTH_ENABLED:
 STOCK_AGE_ODBC = os.environ.get("STOCK_AGE_ODBC", "DRIVER={SQL Server};SERVER=vm-dwh;DATABASE=Planning(SB);Trusted_Connection=yes")
 STOCK_AGE_PERMISSION = "base.view_stock_age_cost"
 SPLIT_MONITORING_CONFIG = Path(os.environ.get('SPLIT_MONITORING_CONFIG', str(BASE_DIR / '.local' / 'split-monitoring' / 'runtime.json')))
+
+# Temporary presentation masking remains active until explicitly removed.
+MASK_MOTIVATION_BRANCH = True

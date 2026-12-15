@@ -29,7 +29,10 @@ def records(run,dataset,*,query=None,author=True,products=True,periods=None):
             if run.scenario=='combined' or dataset in ('mapping','deals') or dataset.endswith('_cur'):
                 chunks=chunks.filter(mode='combined')
             for chunk in chunks.only('mode','payload').order_by('mode','sequence').iterator(chunk_size=16):
-                for row in chunk.payload:yield chunk.mode,row
+                from base.branch_aliases import observe
+                for row in chunk.payload:
+                    observe(row)
+                    yield chunk.mode,row
     regional=regional_enabled(run)
     for chunk_mode,row in source():
         code=period_code(str(row.get('КварталМотивации','')))
