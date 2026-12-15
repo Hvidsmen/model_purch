@@ -7,3 +7,14 @@
 .main-report-catalog .nr-report-card:focus-visible{outline:3px solid #8672db;outline-offset:3px}
 @media(max-width:520px){.main-report-catalog .nr-report-catalog{grid-template-columns:1fr}.main-report-catalog .nr-report-card{min-height:210px}}
 @media(prefers-reduced-motion:reduce){.main-report-catalog .nr-report-card,.main-report-catalog .report-card-visual img{transition:none;transform:none!important}}
+.report-check{margin-top:24px;padding-top:16px;border-top:1px solid #dfe4ef}
+.report-check summary{cursor:pointer;color:#4e40a5;font-weight:600}
+.report-check p{margin:12px 0}
+.report-check form{display:flex;flex-wrap:wrap;gap:12px}
+.report-check button[hidden]{display:none}
+#report-result{overflow:auto}
+.report-check table{width:100%;margin-bottom:20px;text-align:left;border-collapse:collapse;font-size:14px}
+.report-check th,.report-check td{padding:9px 12px;border-bottom:1px solid #e6e9f4}
+.report-check th{background:#f4f4fb}
+.report-check .confirmed{color:#067460}
+.report-check .unconfirmed{color:#98420b}

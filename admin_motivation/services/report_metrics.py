@@ -2,6 +2,8 @@
 from decimal import Decimal, InvalidOperation, localcontext
 from django.db import connection
 from .deal_partners import AMOUNTS
+from .report_evidence import consumed
+from .. import models
 from django.db.models import Count, Sum, F, Func, IntegerField
 from django.db.models.functions import Collate
 
@@ -88,6 +90,8 @@ def compact_inputs(run, dataset, query):
         row['ТипКоэф'] = TAGS[dataset.rsplit('_', 1)[1]]
         if permits(row, dataset, run=run):
             result.append(row)
+    if result:
+        consumed(rows.model)
     return result
 
 
@@ -157,6 +161,8 @@ def minimum(run, query, periods, kinds):
                 if annual:
                     row['quarter'] = Decimal(0)
             result.extend(part)
+    if result:
+        consumed(models.ShareholderForecastRead, aggregate=True)
     return compact_minimum(result)
 
 
@@ -167,6 +173,8 @@ def annual_rows(run, dataset, query):
             row['Квартал'] = row.pop('code')
             row['Год'] = row.pop('year_key')
             row['ТипКоэф'] = row.pop('kind_key')
+    if rows:
+        consumed(models.ShareholderAnnualRead, aggregate=True)
     return rows
 
 
@@ -195,6 +203,8 @@ def payments(run, dataset, query, periods, kind, currency, filtered, multipliers
         row['ТипКоэф'] = kind
     if set(map(identity, groups)) != bonuses.keys():
         return None
+    if groups:
+        consumed(models.ShareholderPremiumRead, aggregate=True)
     result = multipliers.apply(groups)
     for row in result:
         row[remainder] = bonuses.pop(identity(row), Decimal(0))
@@ -264,5 +274,7 @@ def deal_page(run, kind, query, rows):
     items = list(source.values_list('payload', flat=True)[offset:offset+50])
     if not all(allowed(row) for row in items):
         return None
+    if items:
+        consumed(rows.model, aggregate=True)
     return dict(summary=summary, totals=totals, details=[decode(row) for row in items],
                 page=page.number, pages=page.paginator.num_pages, offset=offset)

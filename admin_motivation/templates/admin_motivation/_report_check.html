@@ -1,0 +1,13 @@
+{% load static %}
+<details class="report-check">
+  <summary>Проверка SQL-таблиц · для администратора</summary>
+  <p>Проверка откроет отчёты по очереди с контрольными фильтрами. Расчёт премий не запускается. В сводке нет ФИО и сумм.</p>
+  <form method="post" action="{% url 'motivation_report_check' run.pk %}" id="report-check">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-primary">Проверить таблицы</button>
+    <button type="button" class="btn" hidden id="report-download">Скачать результат</button>
+  </form>
+  <p id="report-progress" role="status"></p>
+  <div id="report-result"></div>
+</details>
+<script src="{% static 'admin_motivation/report_check.js' %}" defer></script>

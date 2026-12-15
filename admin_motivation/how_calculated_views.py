@@ -113,6 +113,8 @@ def coefficient_details(request,pk,summary_id,position):
     if not permits({'Подразделение':summary.subdivision,'АвторСделки':summary.author},kind=summary.kind,run=run):raise Http404
     from .models import CoefficientReportDetail
     detail=get_object_or_404(CoefficientReportDetail,summary=summary,position=position)
+    from .services.report_evidence import consumed
+    consumed(CoefficientReportDetail)
     rows=detail.payload
     for row in rows:
         for key in ('plan','premium'):row[key]=compact.number(row.get(key))

@@ -1,8 +1,9 @@
 {% extends 'admin_motivation/base.html' %}{% load static %}{% block content %}
 <link rel="stylesheet" href="{% static 'admin_motivation/reports_next.css' %}">
-<link rel="stylesheet" href="{% static 'admin_motivation/report_catalog.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'admin_motivation/report_catalog.css' %}?v=2">
 <section class="content nr-page main-report-catalog"><h1>Отчёты основного расчёта · {{ year }}</h1>
 <div class="nr-report-catalog">{% for card in cards %}<a class="nr-report-card" href="{{ card.url }}">
 {% with illustration='admin_motivation/report-illustrations/'|add:card.key|add:'.svg' %}<span class="report-card-visual" aria-hidden="true"><img src="{% static illustration %}" alt="" width="160" height="100"></span>{% endwith %}
 <strong>{{ card.title }}</strong><span>Открыть отчёт →</span></a>{% empty %}<p>Сохранённых результатов пока нет.{% if can_calculate %} <a href="{% url 'motivation_main_calculations' %}?year={{ year }}">Открыть расчёт →</a>{% endif %}</p>{% endfor %}</div>
+{% if year == 2026 and run and can_calculate %}{% include 'admin_motivation/_report_check.html' %}{% endif %}
 </section>{% endblock %}
