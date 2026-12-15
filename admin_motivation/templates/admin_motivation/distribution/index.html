@@ -26,8 +26,8 @@
 <button class="btn btn-sm btn-outline-primary" name="action" value="edit_kpi">Изменить KPI директора</button>
 </form>
 {% endif %}{% if b.state == 'completed' %}<a class="btn btn-sm btn-primary" href="{% url 'motivation_distribution_detail' b.pk %}?version={{ b.revision }}&amp;export=xlsx">Excel</a>{% endif %}</div><small>Версия {{ b.revision }} · {{ b.currency }}</small>{% if not archived and not row.payment_closure %}{% include 'admin_motivation/distribution/_lifecycle_actions.html' %}{% endif %}{% endwith %}
-{% elif request.portal_preview_user and row.can_start %}<small>Распределение ещё не создано. Создать его в режиме просмотра нельзя.</small>
-{% elif can_edit_distributions and row.can_start %}<form method="post">{% csrf_token %}<input type="hidden" name="subdivision" value="{{ row.branch.pk }}"><input type="hidden" name="year" value="{{ selected_year }}"><input type="hidden" name="period" value="{{ selected_period }}"><input type="hidden" name="currency" value="USD">{% if row.legacy_source %}
+{% elif request.portal_preview_user and not admin_allocation and row.can_start %}<small>Распределение ещё не создано. Создать его в режиме просмотра нельзя.</small>
+{% elif can_edit_distributions and row.can_start %}<form method="post"{% if admin_allocation %} action="{% url 'motivation_preview_allocation' %}"{% endif %}>{% csrf_token %}{% if admin_allocation %}<input type="hidden" name="preview_target" value="{{ request.user.pk }}">{% endif %}<input type="hidden" name="subdivision" value="{{ row.branch.pk }}"><input type="hidden" name="year" value="{{ selected_year }}"><input type="hidden" name="period" value="{{ selected_period }}"><input type="hidden" name="currency" value="USD">{% if row.legacy_source %}
 <small>{% if selected_year == 2026 %}Д-Москва 2026{% else %}Расчёт за {{ selected_year }} год{% endif %}</small>
 {% else %}
 <small>Основной расчёт на {{ displayed_run.as_of|date:"d.m.Y" }}</small>

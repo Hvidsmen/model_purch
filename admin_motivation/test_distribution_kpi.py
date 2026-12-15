@@ -211,3 +211,68 @@ class DirectorKpiWorkflowTests(TestCase):
         self.assertEqual(batch.revision, revision + 2)
         self.client.force_login(actor)
         self.assertEqual(self.client.post(url, data).status_code, 403)
+
+    def test_admin_can_distribute_after_kpi_in_director_preview(self):
+        from base.preview import SESSION_KEY
+        from base.models import PortalReportGroup
+        batch = self.batch()
+        director = self.branch_director()
+        session = self.client.session
+        session[SESSION_KEY] = {'actor': str(self.admin.pk), 'target': str(director.pk)}
+        session.save()
+        url = reverse('motivation_preview_allocation')
+        detail = reverse('motivation_distribution_detail', args=[batch.pk])
+        page = self.client.get(detail)
+        self.assertContains(page, 'data-equal-sales="quarter"')
+        self.assertContains(page, 'value="go_policies"')
+        self.assertContains(page, 'value="complete"')
+        self.assertContains(page, f'action="{url}"')
+        self.assertContains(page, '<details id="director-kpi" class="pd-fund">')
+        self.assertNotContains(page, 'Только просмотр.')
+        payload = dict(preview_target=director.pk, batch=batch.pk, revision=batch.revision)
+        for action in ('archive', 'reopen', 'return_coefficients', 'edit_kpi', 'confirm_kpi', 'confirm_row'):
+            self.assertEqual(self.client.post(url, dict(payload, action=action)).status_code, 403)
+        self.assertEqual(self.client.post(url, dict(payload, action='save', preview_target=0)).status_code, 403)
+        self.assertEqual(self.client.post(detail, dict(payload, action='save')).status_code, 403)
+        sales = [r for r in batch.rows if r['kind'] == 'Продажи']
+        amounts = {'amount_'+r['id']: v for r, v in zip(sales, ['33.34', '33.33', '33.33'])}
+        for action in ('save', 'go_policies', 'go_directors', 'complete'):
+            response = self.client.post(url, dict(payload, action=action, revision=batch.revision, **amounts))
+            self.assertEqual(response.status_code, 302)
+            batch.refresh_from_db()
+            self.assertEqual(batch.events.first().actor_id, self.admin.pk)
+            self.assertEqual(batch.events.first().action, action)
+            amounts = {}
+        self.assertEqual(batch.completed_by_id, self.admin.pk)
+        self.assertEqual(batch.state, 'completed')
+        self.assertNotContains(self.client.get(detail), 'value="complete"')
+        self.assertEqual(self.client.post(url, dict(payload, action='save')).status_code, 403)
+        PortalReportGroup.objects.get(group__name='KPI branch').subdivisions.clear()
+        self.assertEqual(self.client.post(url, dict(payload, action='delete_draft')).status_code, 403)
+        self.client.force_login(director)
+        self.assertEqual(self.client.post(url, dict(payload, action='save')).status_code, 403)
+
+    def test_preview_create_and_delete_as_admin_only_for_scoped_branch(self):
+        from base.preview import SESSION_KEY
+        from .services.closing_coefficient import confirm
+        from .models import PremiumDistribution
+        director = self.branch_director()
+        session = self.client.session
+        session[SESSION_KEY] = {'actor': str(self.admin.pk), 'target': str(director.pk)}
+        session.save()
+        confirm(self.ceo, self.branch, 2025, 4, 1)
+        url = reverse('motivation_preview_allocation')
+        data = dict(preview_target=director.pk, year=2025, period=4, currency='USD', subdivision=self.branch.pk)
+        page = self.client.get(reverse('motivation_distributions'), data)
+        self.assertContains(page, 'Открыть KPI и распределение')
+        with patch('admin_motivation.services.execution_tracking.latest_for_report',return_value=self.run), \
+             patch.object(service,'read_source',return_value=(self.funds,self.rows)):
+            self.assertEqual(self.client.post(url, data).status_code, 302)
+        batch = PremiumDistribution.objects.get()
+        self.assertEqual(batch.created_by_id, self.admin.pk)
+        self.assertEqual(batch.source['workflow']['stage'], 'kpi')
+        data = dict(preview_target=director.pk, batch=batch.pk, revision=batch.revision, action='delete_draft', reason='Тест')
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        batch.refresh_from_db()
+        self.assertEqual(batch.state, 'deleted')
+        self.assertEqual(batch.events.first().actor_id, self.admin.pk)
