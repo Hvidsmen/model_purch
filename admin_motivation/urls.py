@@ -19,6 +19,7 @@ from . import staff_plan_views
 from . import employee_import_views
 
 from . import how_calculated_views
+from . import report_check
 
 urlpatterns = [
     path('reports-next/calculation-guide/<uuid:pk>/',how_calculated_views.guide,name='motivation_calculation_guide_2026'),
@@ -92,6 +93,7 @@ urlpatterns = [
     path("copy_group/", director_views.coefficient_group_copy, name="motivation_copy_group"),
     path("directors/", director_views.director_directory, name="motivation_director_directory"),
     path("reports/", structure_views.reports, name="motivation_reports"),
+    path('reports/check/<uuid:pk>/', report_check.check, name='motivation_report_check'),
     path("reports/plan-summary/", report_navigation_views.legacy_report, {'kind': 'plan-summary'}, name="motivation_plan_summary"),
     path("reports/<str:kind>/", report_navigation_views.legacy_report, name="motivation_report"),
     path("director_coefficients/global", director_views.director_coefficients, name="motivation_directors_global"),

@@ -6,7 +6,7 @@ from django.http import Http404
 from django.shortcuts import render,get_object_or_404,redirect
 from django.urls import reverse
 from django.views.decorators.http import require_GET,require_http_methods
-from .models import ShareholderCalculation,StaffPlanCalculation
+from .models import StaffPlanCalculation
 from .services.shareholder_access import can_view,can_start
 from base.access import can_access
 from .services.shareholder_scope import scoped_request,current,report_kinds
@@ -27,7 +27,8 @@ def reports(request):
         if 'year' not in request.GET:return redirect(reverse('motivation_reports')+'?year=2027')
         if selected!=2027:raise PermissionDenied
     if selected==2026:
-        runs=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=2026).order_by('-created_at','-pk').only('id')
+        from .report_check import catalog_runs
+        runs=catalog_runs().only('id')
         run=runs.first()
         from .services.shareholder_reports import TITLES
         cards=[{'key':k,'title':TITLES[k],'url':reverse('motivation_shareholder_report',args=[run.pk,k])} for k in TITLES if k in report_kinds(request.user)] if run else []

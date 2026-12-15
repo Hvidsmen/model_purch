@@ -71,8 +71,13 @@ def queryset(run,dataset,query=None,*,author=True,products=True,periods=None,sta
 def records(run,dataset,query=None,**options):
     rows=queryset(run,dataset,query,**options)
     if rows is None:return
+    from .report_evidence import consumed
+    first = not dataset.startswith('eligibility_')
     # No archive chunk JSON or another employee's payload is deserialized.
     for mode,payload in rows.order_by('mode','sequence','position').values_list('mode','payload').iterator(chunk_size=500):
+        if first:
+            consumed(rows.model)
+            first = False
         yield mode,payload
 
 

@@ -69,6 +69,9 @@ def read(run,query,kinds):
         for index,position in enumerate(person['positions']):
             position['detail_url']=reverse('motivation_coefficient_details',args=[run.pk,summary.pk,index])
         result.append(person)
+        if len(result) == 1:
+            from .report_evidence import consumed
+            consumed(CoefficientReportSummary)
     return result
 
 
