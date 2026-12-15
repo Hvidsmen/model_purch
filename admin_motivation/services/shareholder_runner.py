@@ -4,6 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import UUID,uuid4
 import json,logging,os,re,subprocess,sys
+from time import monotonic
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction,close_old_connections
@@ -61,8 +62,33 @@ def progress(run,text):
     ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(stage=text)
 
 
+_DATASETS = {
+    'forecast_plan':'Прогноз', 'deals':'Сделки', 'partners':'Партнёры',
+    'basis':'База расчёта', 'execution':'Выполнение плана', 'eligibility':'Условия выплаты',
+    'report':'Премии', 'perf':'Показатели', 'dept':'Подразделения',
+    'dept_dpp':'ДПП', 'dept_heat':'Отопление', 'annual':'Годовая часть',
+}
+_ROLES = {'pol':'Политики', 'sales':'Продажи', 'dir':'Директора', 'cur':'Кураторы'}
+
+
 def save_query(run,cursor,mode,dataset,sql,args=(),kind=None):
+    from .report_read_models import write
+    prefix, _, role = dataset.rpartition('_')
+    label = _DATASETS.get(prefix, dataset)
+    if role in _ROLES:
+        label += ' · ' + _ROLES[role]
+    scenario = 'Москва + ТТ' if mode == 'combined' else 'Москва и ТТ раздельно'
+    stage = f'{scenario} · {label}'
+    running = run.state == 'running'
+    if running:
+        progress(run, stage + ' · получение данных')
     run._dataset = dataset
+    started = last_update = monotonic()
+    collect = dataset.startswith('report_') and run.scenario == 'combined'
+    if collect:
+        from .shareholder_reports import OPTION_FIELDS,period_code
+        periods = set(map(str,run.quarters)) | {'5'}
+    defer = getattr(run,'_defer_premium',False) and dataset.startswith('report_')
     cursor.execute(sql,*args) if args else cursor.execute(sql)
     fields=[column[0] for column in cursor.description]
     from django.db.models import Max
@@ -76,9 +102,8 @@ def save_query(run,cursor,mode,dataset,sql,args=(),kind=None):
             value=dict(zip(fields,row))
             if kind:value['ТипКоэф']=kind
             payload.append(serial(value))
-            if dataset.startswith('report_') and run.scenario=='combined':
-                from .shareholder_reports import OPTION_FIELDS,period_code
-                if period_code(value.get('КварталМотивации','')) in [*map(str,run.quarters),'5']:
+            if collect:
+                if period_code(value.get('КварталМотивации','')) in periods:
                     choices=getattr(run,'_report_options',None)
                     if choices is None:choices={key:set() for key in OPTION_FIELDS};run._report_options=choices
                     if value.get('АвторСделки') and value.get('Подразделение'):
@@ -87,10 +112,19 @@ def save_query(run,cursor,mode,dataset,sql,args=(),kind=None):
                     for key,field in OPTION_FIELDS.items():
                         if value.get(field):choices[key].add(str(value[field]))
         chunk=ShareholderSnapshot.objects.create(calculation=run,mode=mode,dataset=dataset,sequence=sequence,payload=payload)
-        from .report_read_models import write
-        if not (getattr(run,'_defer_premium',False) and dataset.startswith('report_')):
-            write(chunk)
+        if not defer:
+            write(chunk, run=run)
         sequence+=1;count+=len(payload)
+        now = monotonic()
+        if running and (count == len(payload) or now - last_update >= 10):
+            progress(run, f'{stage} · сохранено строк: {count:,} · {int(now-started)} с'.replace(',', ' '))
+            run._dataset = dataset
+            last_update = now
+    elapsed = round(monotonic()-started, 3)
+    if not hasattr(run, '_snapshot_times'):
+        run._snapshot_times = []
+    run._snapshot_times.append({'mode':mode, 'dataset':dataset, 'rows':count, 'seconds':elapsed})
+    logger.info('Snapshot %s %s %s rows=%d elapsed=%.2fs', run.pk, mode, dataset, count, elapsed)
     if count and getattr(run,'_defer_premium',False):
         from .report_read_models import model_for
         if model_for(dataset):
@@ -259,6 +293,8 @@ def execute(run,connector=None):
         curator_count=shareholder_snapshots(run,cursor,definitions['combined'],save_query)
         metadata['counts']['combined']['report']+=curator_count
         metadata['curator_rows']=curator_count
+        metadata['snapshot_times'] = getattr(run, '_snapshot_times', [])
+        metadata['snapshot_openjson'] = getattr(run, '_snapshot_openjson', False)
         from .partner_premium_sql import VERSION as PARTNER_VERSION
         metadata['partner_premium_version']=PARTNER_VERSION
         from .report_read_models import VERSION as READ_VERSION
