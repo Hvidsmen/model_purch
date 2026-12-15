@@ -57,11 +57,23 @@ class DistributionWorkspaceTests(TestCase):
             self.skipTest('Browser checks are opt-in')
         from playwright.sync_api import sync_playwright
         html=self.page().content.decode()
+        batch=self.create()
+        frozen_html=self.page().content.decode()
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') or None,headless=True)
             try:
                 page=browser.new_page(viewport={'width':1440,'height':900})
                 errors=[]
+                page.on('pageerror',lambda error:errors.append(str(error)))
+                page.route('**/*',lambda route:route.abort())
+                page.set_content(frozen_html)
+                button=page.locator('button[value=return_coefficients]')
+                payload=button.evaluate('b=>Object.fromEntries(new FormData(b.form, b))')
+                self.assertEqual(payload['coefficient_revision'],'1')
+                self.assertEqual(payload['revision'],str(batch.revision))
+                self.assertEqual(payload['batch'],str(batch.pk))
+                self.assertEqual(payload['action'],'return_coefficients')
+                page=browser.new_page(viewport={'width':1440,'height':900})
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.route('**/*',lambda route:route.abort())
                 page.set_content(html)

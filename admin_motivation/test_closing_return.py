@@ -83,6 +83,18 @@ class ReturnToCoefficientTests(TestCase):
         rows,_=registry(self.ceo,2025,4,[])
         self.assertTrue(next(r for r in rows if r['branch'].pk==self.branch.pk)['can_start'])
 
+    def test_return_preserves_filters_on_stale_and_valid_submission(self):
+        batch=self.create()
+        self.client.force_login(self.ceo)
+        url=reverse('motivation_distributions')
+        query=f'?year=2025&period=4&branch_filter={self.branch.pk}&branch_filter=999'
+        for revision in (99, 1):
+            response=self.client.post(url+query,dict(action='return_coefficients',batch=batch.pk,
+                revision=batch.revision,coefficient_revision=revision,reason='Повторная проверка'))
+            self.assertEqual(response.url,url+query+'#closing-coefficients')
+            batch.refresh_from_db()
+            self.assertEqual(batch.state,'draft' if revision==99 else 'archived')
+
     def test_annual_and_catchup_previous_amounts_are_separate(self):
         self.funds=[dict(r,payment=p) for r in self.funds for p in ('annual','catchup')]
         self.rows=[dict(r,id=r['id']+p,payment=p) for r in self.rows for p in ('annual','catchup')]
