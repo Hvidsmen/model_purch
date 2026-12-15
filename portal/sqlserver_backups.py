@@ -9,6 +9,8 @@ from .application_database import assert_identity
 STATE = 'PortalMigrationBackupState'
 TOKEN = re.compile(r'[0-9a-f]{32}\Z')
 FILE = 'backup.bak'
+BACKUP_PARENT = r'G:\SQLBackups'
+BACKUP_DIRECTORY = BACKUP_PARENT + r'\Portal'
 logger = logging.getLogger(__name__)
 
 
@@ -50,20 +52,35 @@ def _join(directory, name):
     return directory.rstrip('/\\') + separator + name
 
 
-def _state(cursor, root):
+def _validate_registry(value, root):
+    if (not isinstance(value, dict) or set(value) != {'format','root','current','pending'}
+            or type(value['format']) is not int or value['format'] != 1
+            or not root or value['root'] != root or not isinstance(value['pending'], list)
+            or len(value['pending']) > 32):
+        raise ValueError()
+    tokens = value['pending'] + ([value['current']] if value['current'] is not None else [])
+    if any(not isinstance(t, str) or not TOKEN.fullmatch(t) for t in tokens) or len(tokens) != len(set(tokens)):
+        raise ValueError()
+
+
+def _state(cursor, root, legacy_root=None):
     rows = _query(cursor, "SELECT CAST(value AS nvarchar(3750)) FROM sys.extended_properties WHERE class=0 AND name=%s", [STATE])
+    empty = {'format':1, 'root':root, 'current':None, 'pending':[]}
     if not rows:
-        return {'format':1, 'root':root, 'current':None, 'pending':[]}
+        return empty
     try:
         value = json.loads(rows[0][0])
-        if (set(value) != {'format','root','current','pending'} or type(value.get('format')) is not int
-                or value['format'] != 1 or value.get('root') != root
-                or not isinstance(value.get('pending'), list) or len(value['pending']) > 32
-                or value.get('current') is not None and not TOKEN.fullmatch(value['current'])):
+        if not isinstance(value, dict):
             raise ValueError()
-        tokens = [*value['pending'], *([value['current']] if value.get('current') else [])]
-        if any(not isinstance(token,str) or not TOKEN.fullmatch(token) for token in tokens) or len(tokens) != len(set(tokens)):
-            raise ValueError()
+        if value.get('root') != root:
+            _validate_registry(value, legacy_root)
+            return {**empty, 'legacy':value}
+        if 'legacy' in value:
+            legacy = value.pop('legacy')
+            _validate_registry(legacy, legacy_root)
+            _validate_registry(value, root)
+            return {**value, 'legacy':legacy}
+        _validate_registry(value, root)
         return value
     except (ValueError,TypeError,AttributeError):
         raise RuntimeError('Состояние ротации бекапов повреждено или каталог SQL Server изменился. Автоматическое удаление запрещено.') from None
@@ -125,15 +142,20 @@ def backup(connection, profile):
         with _lock(cursor, profile['database']):
             rows = _query(cursor, "SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(4000))")
             directory = rows[0][0] if rows else None
-            if not directory:
-                raise RuntimeError('На SQL Server не настроен InstanceDefaultBackupPath. Миграции остановлены.')
-            root = _join(directory, 'PortalMigrationBackups-' + profile['database'])
-            state = _state(cursor, root)
+            suffix = 'PortalMigrationBackups-' + profile['database']
+            root = _join(BACKUP_DIRECTORY, suffix)
+            # The instance default is only used to validate prior ownership.
+            legacy_root = _join(directory, suffix) if directory else None
+            if legacy_root and legacy_root.casefold() == root.casefold():
+                legacy_root = None
+            state = _state(cursor, root, legacy_root)
             if len(state['pending']) >= 32:
                 raise RuntimeError('Не удалены предыдущие бекапы портала. Требуется исправить права очистки.')
             token = uuid4().hex
             folder = _join(root, token)
             path = _join(folder, FILE)
+            _ensure_directory(cursor, BACKUP_PARENT)
+            _ensure_directory(cursor, BACKUP_DIRECTORY)
             _ensure_directory(cursor, root)
             _ensure_directory(cursor, folder, fresh=True)
             _preflight_cleanup(cursor, folder)
@@ -164,4 +186,18 @@ def backup(connection, profile):
                     # solely on cleanup. Keep it tracked and retry next time.
                     logger.warning('Новая копия MSSQL проверена, но прежняя копия портала не удалена. Очистка будет повторена при следующем бекапе.', exc_info=True)
                     break
+            # Keep the old drive's registry until a verified G: backup is durable.
+            if 'legacy' in state:
+                legacy = state['legacy']
+                try:
+                    for previous in list(legacy['pending']):
+                        _remove_owned(cursor, legacy['root'], previous, token)
+                        legacy['pending'].remove(previous)
+                        _save(cursor, state)
+                    if legacy['current']:
+                        _remove_owned(cursor, legacy['root'], legacy['current'], token)
+                    del state['legacy']
+                    _save(cursor, state)
+                except Exception:
+                    logger.warning('Копия на G: проверена. Очистка прежнего каталога будет повторена.', exc_info=True)
     return path

@@ -13,7 +13,7 @@ from portal import sqlserver_backups as service
 OLD='a'*32
 NEW='b'*32
 FAILED='c'*32
-ROOT='D:\\SQLBackups\\PortalMigrationBackups-Portal_Test_Final'
+ROOT='G:\\SQLBackups\\Portal\\PortalMigrationBackups-Portal_Test_Final'
 PROFILE={'database':'Portal_Test_Final','run_id':'d'*32}
 
 
@@ -40,6 +40,55 @@ class RotationTests(SimpleTestCase):
             self.saved.append(deepcopy(state));self.events.append(('save',deepcopy(state)))
         self.save=mock('_save',side_effect=save)
         self.remove=mock('_remove_owned',side_effect=lambda cursor,root,token,current:self.events.append(('remove',token)))
+
+    def test_switch_drive_only_after_verification_and_registration(self):
+        old_root = r'C:\Backup\PortalMigrationBackups-Portal_Test_Final'
+        old = {'format':1,'root':old_root,'current':OLD,'pending':[FAILED]}
+        self.query.return_value = [(r'C:\Backup',)]
+        self.registry.return_value = {'format':1,'root':ROOT,'current':None,'pending':[],'legacy':old}
+        path = service.backup(self.connection, PROFILE)
+        self.assertTrue(path.startswith('G:\\'))
+        self.registry.assert_called_once_with(self.cursor, ROOT, old_root)
+        self.assertEqual(self.saved[0]['legacy']['current'], OLD)
+        self.assertNotIn('legacy', self.saved[-1])
+        self.assertEqual([c.args[1:3] for c in self.remove.call_args_list], [(old_root, FAILED),(old_root, OLD)])
+        self.assertEqual([e[0] for e in self.events[:4]], ['sql','sql','save','remove'])
+
+    def test_legacy_cleanup_failure_retries_only_registered_tokens(self):
+        old_root = r'C:\Backup\PortalMigrationBackups-Portal_Test_Final'
+        old = {'format':1,'root':old_root,'current':OLD,'pending':[FAILED]}
+        self.registry.return_value = {'format':1,'root':ROOT,'current':None,'pending':[],'legacy':old}
+        self.remove.side_effect = [None, RuntimeError('busy')]
+        with self.assertLogs(service.logger, level='WARNING'):
+            service.backup(self.connection, PROFILE)
+        self.assertEqual(self.saved[-1]['current'], NEW)
+        self.assertEqual(self.saved[-1]['legacy']['pending'], [])
+        self.registry.return_value = deepcopy(self.saved[-1])
+        self.uuid.return_value = SimpleNamespace(hex='e'*32)
+        self.remove.reset_mock()
+        self.remove.side_effect = None
+        service.backup(self.connection, PROFILE)
+        self.assertEqual([c.args[1:3] for c in self.remove.call_args_list], [(ROOT, NEW),(old_root, OLD)])
+        self.assertNotIn('legacy', self.saved[-1])
+
+    def test_unavailable_drive_does_not_fall_back(self):
+        self.directory.side_effect = RuntimeError('access denied')
+        with self.assertRaises(RuntimeError):
+            service.backup(self.connection, PROFILE)
+        self.execute.assert_not_called()
+        self.remove.assert_not_called()
+        self.save.assert_not_called()
+
+    def test_failed_switch_keeps_old_copy_and_tracks_new_partial_separately(self):
+        old_root = r'C:\Backup\PortalMigrationBackups-Portal_Test_Final'
+        old = {'format':1,'root':old_root,'current':OLD,'pending':[]}
+        self.registry.return_value = {'format':1,'root':ROOT,'current':None,'pending':[],'legacy':old}
+        self.execute.side_effect = [None, RuntimeError('verification failed')]
+        with self.assertRaises(RuntimeError):
+            service.backup(self.connection, PROFILE)
+        self.remove.assert_not_called()
+        self.assertEqual(self.saved[-1]['legacy'], old)
+        self.assertEqual(self.saved[-1]['pending'], [NEW])
 
     def test_verify_then_register_then_delete_only_owned_old_copies(self):
         path=service.backup(self.connection,PROFILE)
@@ -102,6 +151,16 @@ class RotationTests(SimpleTestCase):
 
 
 class OwnershipTests(SimpleTestCase):
+    def test_legacy_registry_must_match_instance_default(self):
+        old_root = r'C:\Backup\PortalMigrationBackups-Portal_Test_Final'
+        old = {'format':1,'root':old_root,'current':OLD,'pending':[]}
+        wrapped = {'format':1,'root':ROOT,'current':None,'pending':[],'legacy':old}
+        for value in (old, wrapped):
+            with patch.object(service,'_query',return_value=[(json.dumps(value),)]):
+                self.assertEqual(service._state(Mock(), ROOT, old_root), wrapped)
+                with self.assertRaises(RuntimeError):
+                    service._state(Mock(), ROOT, r'C:\Other')
+
     def test_registry_rejects_wrong_root_unowned_paths_duplicates_and_invalid_json(self):
         valid={'format':1,'root':ROOT,'current':OLD,'pending':[FAILED]}
         invalid=[{**valid,'root':'D:\\AdminBackups'}, {**valid,'current':'..'},
