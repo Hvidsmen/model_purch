@@ -49,7 +49,8 @@ class ReturnToCoefficientTests(TestCase):
         self.assertEqual(fresh.source['previous_distribution']['rows'],old)
         self.assertEqual(PremiumDistribution.objects.filter(state='completed').count(),0)
         response=self.client.get(reverse('motivation_distribution_detail',args=[fresh.pk]))
-        self.assertContains(response,'прежние назначения директора')
+        self.assertContains(response, '<details class="pd-fund"><summary>До возврата к коэффициентам — прежние назначения директора</summary>')
+        self.assertContains(response, 'Открыть прежнее распределение и историю')
         self.assertContains(response,'Только для сравнения')
 
     def test_permissions_reason_stale_and_duplicate_return(self):
