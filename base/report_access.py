@@ -1,5 +1,7 @@
 """Server-side report restrictions; never derive identity from query parameters."""
+from copy import deepcopy
 from django.core.exceptions import PermissionDenied
+from .access import report_access_snapshot
 from .access import role_for, POLITICIAN, DEPUTY_DIRECTOR, BRANCH_DIRECTOR, REPORT_ROLES, SALES, CURATOR, motivation_scopes
 from .models import MotivationReportAccess, PortalReportGroup
 
@@ -11,9 +13,14 @@ def report_kinds(user):
 
 
 def politician_scope(user):
+    snapshot = report_access_snapshot(user)
+    if snapshot is not None and 'scope' in snapshot:
+        return deepcopy(snapshot['scope'])
     scope = _politician_scope(user)
     if scope and role_for(user, 'motivation') in (POLITICIAN, DEPUTY_DIRECTOR, BRANCH_DIRECTOR):
         scope['pilot_periods'] = True
+    if snapshot is not None:
+        snapshot['scope'] = deepcopy(scope)
     return scope
 
 

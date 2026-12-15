@@ -35,11 +35,15 @@ def same_totals(left,right):
 def read(run,query,periods,kinds,rows):
     from .shareholder_reports import records,KINDS
     contexts={(r['subdivision'],str(run.configuration.get('fact_year',2026)),r['code']):r['period'] for r in rows}
+    if not contexts:
+        return []
+    codes={key[2] for key in contexts}
     found={}
     for kind in kinds:
         for name,label in SLICES:
             grouped=defaultdict(list);present={}
-            for row in records(run,'dept_'+name+'_'+KINDS[kind]):
+            # Keep every product for the presence check even with a product filter.
+            for row in records(run,'dept_'+name+'_'+KINDS[kind],periods=codes):
                 key=(row['Подразделение'],str(row['Год']),period_code(row['КварталМотивации']))
                 if key not in contexts:continue
                 present[key]=present.get(key,False) or (row.get('Plan_') is not None and row.get('Fact_') is not None)

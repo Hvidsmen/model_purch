@@ -2,7 +2,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
-from .access import can_access, role_for, REPORT_ROLES, BRANCH_DIRECTOR, MOTIVATION_VIEWER, motivation_viewer_read_request, FINANCIER, financier_read_request, DIRECTOR, MODELER, ANALYST, DEPUTY_DIRECTOR, POLITICIAN
+from .access import _report_access, can_access, role_for, REPORT_ROLES, BRANCH_DIRECTOR, MOTIVATION_VIEWER, motivation_viewer_read_request, FINANCIER, financier_read_request, DIRECTOR, MODELER, ANALYST, DEPUTY_DIRECTOR, POLITICIAN
 
 
 class PortalAccessMiddleware:
@@ -10,7 +10,11 @@ class PortalAccessMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        return self.get_response(request)
+        token = _report_access.set(None)
+        try:
+            return self.get_response(request)
+        finally:
+            _report_access.reset(token)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
         module = view_func.__module__
@@ -28,6 +32,11 @@ class PortalAccessMiddleware:
             project = 'admin'
         elif not (match and match.url_name == 'index_base'):
             return None
+        if project == 'motivation' and request.method in ('GET', 'HEAD') and match and match.url_name in (
+            'motivation_reports', 'motivation_shareholder_report', 'motivation_how_calculated',
+            'motivation_calculation_guide_2026',
+        ):
+            _report_access.set({'user': request.user})
         if project == 'motivation' and role_for(request.user, 'motivation') in REPORT_ROLES:
             from django.conf import settings
             from .report_access import politician_scope, report_kinds
