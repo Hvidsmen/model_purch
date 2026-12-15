@@ -46,7 +46,7 @@ def latest_calculation(variant):
 @require_http_methods(['GET','POST'])
 def index(request):
     allowed=service.branches(request.user)
-    can_edit=role_for(request.user,'motivation') in (ADMIN,DIRECTOR,BRANCH_DIRECTOR)
+    can_edit=role_for(request.user,'motivation') in (ADMIN,DIRECTOR,BRANCH_DIRECTOR) and not getattr(request, 'portal_preview_user', None)
     is_admin=role_for(request.user,'motivation')==ADMIN
     archived=request.GET.get('archive')=='1'
     batches=PremiumDistribution.objects.select_related('subdivision','execution').filter(state='archived') if archived else PremiumDistribution.objects.select_related('subdivision','execution').filter(state__in=['draft','completed'])
@@ -144,6 +144,17 @@ def index(request):
     main_snapshots=ShareholderCalculation.objects.filter(state='completed',is_archived=False,as_of__year=selected_year).order_by('-created_at','-pk')[:50]
     period_batches=list(batches.filter(year=selected_year,period=selected_period))
     registry_rows,registry_counts=registry(request.user,selected_year,selected_period,period_batches,closing.get('closing_grid'),archived)
+    from .services.distribution_shared import enabled as shared_enabled
+    for row in registry_rows:
+        batch = row['batch']
+        row['preview_kpi'] = bool(
+            getattr(request, 'portal_preview_user', None) and batch and shared_enabled(batch.source)
+            and batch.source.get('director_kpi_base')
+        )
+        row['can_change_kpi'] = bool(
+            can_edit and batch and batch.state == 'draft' and not row['payment_closure']
+            and shared_enabled(batch.source) and batch.source['workflow'].get('stage') != 'kpi'
+        )
     filter_source=request.POST if request.method=='POST' and request.POST.get('action')=='confirm_coefficients' else request.GET
     selected_branches=list(dict.fromkeys(value for value in filter_source.getlist('branch_filter') if value.isdigit()))
     options={str(row['branch'].pk):row['branch'].subdivision_name for row in registry_rows}
@@ -215,7 +226,7 @@ def export(request,batch,snapshot,revision):
 def detail(request,pk):
     batch=get_object_or_404(PremiumDistribution.objects.select_related('subdivision','execution'),pk=pk)
     service.authorize(request.user,batch.subdivision)
-    can_edit=role_for(request.user,'motivation') in (ADMIN,DIRECTOR,BRANCH_DIRECTOR)
+    can_edit=role_for(request.user,'motivation') in (ADMIN,DIRECTOR,BRANCH_DIRECTOR) and not getattr(request, 'portal_preview_user', None)
     if request.method=='POST':
         try:
             if request.POST.get('action')=='upgrade_shared':

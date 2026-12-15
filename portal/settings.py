@@ -196,7 +196,7 @@ if WINDOWS_AUTH_ENABLED:
     AUTHENTICATION_BACKENDS.insert(0, 'base.windows_auth.WindowsRemoteUserBackend')
 
 
-MIDDLEWARE.insert(MIDDLEWARE.index('django.contrib.auth.middleware.AuthenticationMiddleware') + 1, 'base.preview.UserPreviewMiddleware')
+MIDDLEWARE.insert(MIDDLEWARE.index('base.branch_privacy.BranchPrivacyMiddleware') + 1, 'base.preview.UserPreviewMiddleware')
 SESSION_COOKIE_SECURE = site_value('DJANGO_SECURE_COOKIES', '').lower() in {'1', 'true', 'yes'}
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 SESSION_COOKIE_NAME = site_value('DJANGO_SESSION_COOKIE_NAME','sessionid')
