@@ -1,0 +1,37 @@
+/* The generic content card clips overflow, which would trap sticky positioning. */
+.portal-main .content.pd-distribution { overflow: visible; }
+.pd-summary {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #fff;
+  padding: 8px 0;
+  margin: 12px 0;
+  box-shadow: 0 5px 8px -6px #37236355;
+  max-height: 36vh;
+  max-height: 36dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.pd-summary-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(220px, 1fr));
+  gap: 8px;
+}
+.pd-summary-row + .pd-summary-row { margin-top: 8px; }
+.pd-summary .pd-fund {
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.pd-summary [data-pool-payment] { background: #f0ebff; border-color: #cabafa; }
+.pd-summary .pd-fund strong { font-size: 18px; margin: 3px 0; }
+.pd-distribution :is(input, button, select, textarea, summary, [id]) {
+  scroll-margin-top: calc(36vh + 8px);
+}
+@media print {
+  .pd-summary { position: static; max-height: none; overflow: visible; box-shadow: none; }
+  .pd-summary-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

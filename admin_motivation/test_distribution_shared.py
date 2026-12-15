@@ -207,3 +207,44 @@ class SharedDistributionTests(TestCase):
         self.assertContains(response,'уменьшение не более 10%')
         batch.refresh_from_db()
         self.assertEqual(next(r for r in batch.rows if r['kind']=='Политики')['amount'],'100.00')
+
+    def test_browser_funds_stay_visible_and_update_while_scrolling(self):
+        import os
+        from pathlib import Path
+        if os.environ.get('RUN_BROWSER_TESTS') != '1':
+            self.skipTest('Browser checks are opt-in')
+        from playwright.sync_api import sync_playwright
+        batch = self.batch()
+        self.client.force_login(self.admin)
+        html = self.client.get(reverse('motivation_distribution_detail', args=[batch.pk])).content.decode()
+        root = Path(__file__).parent
+        assets = root / 'static/admin_motivation'
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') or None)
+            page = browser.new_page()
+            page.route('**/*', lambda route: route.abort())
+            page.set_content(html)
+            for css in (root/'static/css/main.css', root.parent/'base/static/base/portal.css', assets/'distribution_funds.css'):
+                page.add_style_tag(path=str(css))
+            page.add_script_tag(path=str(assets/'distribution_shared.js'))
+            page.locator('.pd-distribution').evaluate("el=>el.style.paddingBottom='2000px'")
+            panel = page.locator('.pd-summary')
+            self.assertEqual(panel.locator('article').count(), 4)
+            for width, height in [(1440,900), (390,700)]:
+                page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate("window.scrollTo(0,0)")
+                y = panel.bounding_box()['y']
+                page.evaluate('y=>window.scrollTo(0,y+500)', y)
+                box = panel.bounding_box()
+                self.assertAlmostEqual(box['y'], 0, delta=1)
+                self.assertLessEqual(box['height'], height * .36 + 1)
+                self.assertLessEqual(box['x'] + box['width'], width)
+                if width == 1440:
+                    self.assertTrue(panel.evaluate('el=>el.scrollWidth===el.clientWidth'))
+            field = page.locator('[data-shared-input]').first
+            field.evaluate("el=>el.scrollIntoView({block:'start'})")
+            self.assertGreater(field.bounding_box()['y'], panel.bounding_box()['height'])
+            field.fill('12.34')
+            self.assertEqual(panel.locator('[data-remaining]').inner_text(), '87,66')
+            self.assertEqual(panel.locator('[data-fund-kind="Продажи"] [data-kind-remaining]').inner_text(), '87,66')
+            browser.close()
