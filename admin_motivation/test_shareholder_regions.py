@@ -173,6 +173,16 @@ class RegionalSQLTests(TestCase):
         self.assertIn('INSERT INTO #plan_2024 (',sql)
         self.assertNotRegex(sql,r'#plan\b')
 
+    def test_snapshot_individual_rules_use_the_same_plan_as_regional_split(self):
+        from .services import individual_rules
+        for variant, mode in [('all_2026', 'combined'), ('separate_2026', 'separate')]:
+            definition = re.sub(r'#plan\b', '#plan_2024', self.compiled(variant))
+            sql = private_sql(definition, mode, 'new', original_rules=True, regional_policy=True,
+                              original_authors=True, missing_plan_actual=True)
+            result = individual_rules.patch(sql, table=individual_rules.TEMP)
+            self.assertLess(result.index('INSERT INTO #plan_2024 ('), result.index('DELETE p FROM #plan_2024 p'))
+            self.assertNotRegex(result, r'#plan\b')
+
     def test_normalized_cached_type_is_preserved_in_regional_union(self):
         definition=self.compiled('all_2026')
         view='DataWH.motivation.vSubdivisionMotiveCoeffTo'
