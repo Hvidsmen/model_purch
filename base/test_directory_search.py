@@ -123,6 +123,12 @@ class DirectorySearchTests(SimpleTestCase):
             with self.assertRaisesRegex(RuntimeError, 'Домен не найден'):
                 search_accounts('EXTERNAL\\krasnoperov')
 
+    def test_selected_domain_name_search_passes_trusted_dns_to_worker(self):
+        with patch('base.windows_domains.domain_map', return_value={'branch': 'branch.example.test'}), \
+                patch('base.directory_search.subprocess.run', return_value=self.result()) as run:
+            search_accounts('Надежда', domain='BRANCH')
+            self.assertEqual(run.call_args.args[0][-4:], ['BRANCH', '', '', 'branch.example.test'])
+
     def test_native_worker_error_preserves_stage_and_windows_code(self):
         from .directory_search import _load_catalog
         from .windows_directory import WindowsDirectoryError
@@ -159,3 +165,54 @@ class DirectorySearchTests(SimpleTestCase):
         for value in ['SPB','SPB=','SPB=one;spb=two']:
             with patch('base.directory_search.os',SimpleNamespace(name='nt',environ={'PORTAL_AD_DIRECTORY_SERVERS':value})):
                 with self.assertRaisesRegex(RuntimeError,'PORTAL_AD_DIRECTORY_SERVERS'):directory_server('SPB')
+
+
+class ControllerRetryTests(SimpleTestCase):
+    def setUp(self):
+        import ctypes
+        from unittest.mock import MagicMock
+        self.api = MagicMock()
+        self.primary = ctypes.create_unicode_buffer(r'\\PDC')
+
+        def primary(_, domain, out):
+            out._obj.value = ctypes.addressof(self.primary)
+            return 0
+
+        def rediscover(_, domain, guid, site, flags, out):
+            self.assertEqual(domain, 'branch.example.test')
+            self.assertEqual(flags, 0x40020011)
+            self.info = out._obj._type_(r'\\dc2.branch.example.test')
+            ctypes.cast(out, ctypes.POINTER(type(out._obj)))[0] = ctypes.pointer(self.info)
+            return 0
+
+        self.api.NetGetDCName.side_effect = primary
+        self.api.DsGetDcNameW.side_effect = rediscover
+        dll = patch('base.directory_search.ctypes.WinDLL', return_value=self.api, create=True)
+        dll.start()
+        self.addCleanup(dll.stop)
+
+    def test_rpc_failure_rediscovers_dns_controller_once_and_frees_buffers(self):
+        from .directory_search import _read_windows_accounts
+        self.api.NetUserEnum.side_effect = [1722, 0]
+        self.assertEqual(_read_windows_accounts('BRANCH', dns_domain='branch.example.test'), [])
+        self.assertEqual([call.args[0] for call in self.api.NetUserEnum.call_args_list],
+                         [r'\\PDC', r'\\dc2.branch.example.test'])
+        self.assertEqual(self.api.NetApiBufferFree.call_count, 2)
+
+    def test_pinned_server_and_access_denied_do_not_redirect(self):
+        from .directory_search import _read_windows_accounts
+        from .windows_directory import WindowsDirectoryError
+        self.api.NetUserEnum.side_effect = [1722, 5]
+        for server, code in [('pinned.example.test', 1722), ('', 5)]:
+            with self.assertRaises(WindowsDirectoryError) as caught:
+                _read_windows_accounts('BRANCH', server)
+            self.assertEqual(caught.exception.code, code)
+        self.api.DsGetDcNameW.assert_not_called()
+
+    def test_rpc_still_unavailable_is_not_an_empty_search(self):
+        from .directory_search import _read_windows_accounts
+        from .windows_directory import WindowsDirectoryError
+        self.api.NetUserEnum.return_value = 1722
+        with self.assertRaisesRegex(WindowsDirectoryError, '1722.*точный логин'):
+            _read_windows_accounts('BRANCH', dns_domain='branch.example.test')
+        self.assertEqual(self.api.NetUserEnum.call_count, 2)
