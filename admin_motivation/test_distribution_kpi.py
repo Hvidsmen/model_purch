@@ -110,3 +110,60 @@ class DirectorKpiWorkflowTests(TestCase):
         book=load_workbook(BytesIO(b''.join(response.streaming_content)))
         self.assertEqual(list(book['KPI директора'].values)[1][3:6],(80,'0.5',40))
         book.close()
+
+    def branch_director(self):
+        from django.contrib.auth.models import User, Group
+        from base.access import BRANCH_DIRECTOR
+        from base.models import PortalReportGroup
+        actor = User.objects.create_user('branch-kpi')
+        group = Group.objects.create(name='KPI branch')
+        scope = PortalReportGroup.objects.create(group=group, portal_role=BRANCH_DIRECTOR)
+        scope.subdivisions.add(self.branch)
+        actor.groups.add(Group.objects.get(name=BRANCH_DIRECTOR), group)
+        return actor
+
+    def test_preview_reads_confirmed_kpi_without_changing_distribution(self):
+        from base.preview import SESSION_KEY
+        batch = self.confirm_kpi(self.batch(confirm_kpi=False), kinds={'Политики': '0.5'})
+        actor = self.branch_director()
+        session = self.client.session
+        session[SESSION_KEY] = {'actor': str(self.admin.pk), 'target': str(actor.pk)}
+        session.save()
+        url = reverse('motivation_distribution_detail', args=[batch.pk])
+        before = (batch.revision, batch.source, batch.rows)
+        page = self.client.get(reverse('motivation_distributions'), {'year': 2025, 'period': 4})
+        self.assertContains(page, f'href="{url}#director-kpi">Посмотреть KPI директора')
+        self.assertNotContains(page, 'Изменить KPI директора')
+        detail = self.client.get(url)
+        self.assertContains(detail, 'KPI вида Политики 0.5')
+        for field in ('value="edit_kpi"', 'value="confirm_kpi"', 'name="kpi_kind_'):
+            self.assertNotContains(detail, field)
+        denied = self.client.post(url, {'revision': batch.revision, 'action': 'edit_kpi'})
+        self.assertEqual(denied.status_code, 403)
+        batch.refresh_from_db()
+        self.assertEqual((batch.revision, batch.source, batch.rows), before)
+
+    def test_branch_director_revises_admin_kpi_in_open_distribution(self):
+        batch = self.confirm_kpi(self.batch(confirm_kpi=False), kinds={'Политики': '0.5'})
+        base = batch.source['director_kpi_base']
+        actor = self.branch_director()
+        self.client.force_login(actor)
+        url = reverse('motivation_distribution_detail', args=[batch.pk])
+        index = reverse('motivation_distributions')
+        page = self.client.get(index, {'year': 2025, 'period': 4})
+        self.assertContains(page, 'Изменить KPI директора')
+        self.assertContains(self.client.get(url), 'Изменить KPI директора')
+        old_rows = batch.rows
+        response = self.client.post(url, {'revision': batch.revision, 'action': 'edit_kpi'}, follow=True)
+        self.assertContains(response, 'Повторное подтверждение сбросит ручные назначения')
+        batch.refresh_from_db()
+        self.assertEqual(batch.rows, old_rows)
+        self.assertEqual(batch.source['workflow']['stage'], 'kpi')
+        response = self.client.post(url, {'revision': batch.revision, 'action': 'confirm_kpi',
+                                          'kpi_kind_Политики': '0.8'})
+        self.assertEqual(response.status_code, 302)
+        batch.refresh_from_db()
+        self.assertEqual(batch.source['director_kpi_base'], base)
+        self.assertEqual(batch.source['director_kpi']['actor'], actor.pk)
+        self.assertEqual(batch.source['workflow']['stage'], 'sales')
+        self.assertEqual(next(r for r in batch.rows if r['kind']=='Политики')['original'], '80.00')

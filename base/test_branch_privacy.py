@@ -32,6 +32,9 @@ class BranchPrivacyTests(TestCase):
         page = self.client.get('/')
         self.assertContains(page,'Просмотр как Сотрудник')
         self.assertNotContains(page,'Симонов')
+        denied = self.client.post(reverse('motivation_distributions'), {'action': 'edit_kpi'})
+        self.assertContains(denied, 'Только просмотр', status_code=403)
+        self.assertNotContains(denied, 'Симонов', status_code=403)
         director.refresh_from_db()
         self.assertEqual(director.last_name,'Симонов')
 
