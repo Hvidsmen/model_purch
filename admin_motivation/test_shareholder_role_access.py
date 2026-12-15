@@ -85,6 +85,23 @@ class ShareholderRoleAccessTests(TestCase):
         self.assertEqual(self.client.get(self.url('team')).status_code,403)
         self.assertEqual(self.client.get(self.url('executive')).status_code,403)
 
+    def test_access_queries_are_bounded_and_scope_is_refreshed_on_next_request(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from base.access import report_access_snapshot
+        user = self.login_role(BRANCH_DIRECTOR)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(self.url('team'), {'period': '1'})
+        self.assertEqual(response.status_code, 200)
+        sql = [q['sql'].lower() for q in queries]
+        self.assertEqual(sum('base_userprojectaccess' in q for q in sql), 1)
+        self.assertLessEqual(sum('base_groupprojectaccess' in q for q in sql), 2)
+        self.assertIsNone(report_access_snapshot(response.wsgi_request.user))
+        group = PortalReportGroup.objects.get(group__user=user)
+        group.subdivisions.set([self.branches['B']])
+        self.assertEqual(self.client.get(self.url('team'), {'subdivision': 'A'}).status_code, 403)
+        self.assertEqual(self.client.get(self.url('team'), {'subdivision': 'B'}).status_code, 200)
+
     def test_director_sees_team_only_in_assigned_branches_and_allowed_types(self):
         self.login_role(BRANCH_DIRECTOR)
         response=self.client.get(self.url('team'),{'period':'1'})

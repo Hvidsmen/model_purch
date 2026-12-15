@@ -35,6 +35,31 @@ class ReportReadModelTests(TestCase):
             self.assertFalse(any('SELECT' in q['sql'] and '"admin_motivation_shareholdersnapshot"' in q['sql'] for q in queries),kind)
         self.assertEqual(self.client.get(self.url('today'),{**query,'export':'xlsx'}).status_code,200)
 
+    def test_execution_is_limited_to_selected_period_without_losing_annual_history(self):
+        query = QueryDict('type=Политики&period=2&currency=USD')
+        chunk = self.run.chunks.get(dataset='report_pol')
+        chunk.payload = [dict(chunk.payload[0], КварталМотивации=period)
+                         for period in ('1 Квартал', '2 Квартал', '3 Квартал', '4 Квартал', 'Год')]
+        chunk.save(update_fields=['payload'])
+        before = reports.data_for(self.run, query)
+        rebuild(self.run)
+        self.run.refresh_from_db()
+        from .services import report_read_models
+        observed = {}
+        original = report_read_models.records
+
+        def track(run, dataset, *args, **kwargs):
+            for mode, row in original(run, dataset, *args, **kwargs):
+                observed.setdefault(dataset, set()).add(reports.period_code(row.get('КварталМотивации')))
+                yield mode, row
+
+        with patch.object(report_read_models, 'records', track):
+            after = reports.data_for(self.run, query)
+        self.assertEqual(observed['execution_pol'], {'2'})
+        self.assertEqual(observed['report_pol'], set('12345'))
+        self.assertEqual(before['rows'], after['rows'])
+        self.assertEqual(before['plan_fact'], after['plan_fact'])
+
     def test_filter_dictionaries_use_distinct_columns_without_decoding_json(self):
         from django.db.models import JSONField
         from .services.how_calculated import employee_links

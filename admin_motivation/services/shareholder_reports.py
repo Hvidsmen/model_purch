@@ -169,7 +169,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         source=None
         if detailed or defer_detail:
             contexts={(r.get('Подразделение'),r.get('Год')) for r in selected}
-            performance_raw=records(run,'execution_'+tag,query=query,author=False,products=False) if indexed_run else raw
+            performance_raw=records(run,'execution_'+tag,query=query,author=False,products=False,periods=periods) if indexed_run else raw
             performance_source=[row for row in performance_raw if period_code(row['КварталМотивации']) in periods
                                 and (not personal or (row.get('Подразделение'),row.get('Год')) in contexts)]
             # Execution reads only plan/fact columns; CEO premium multipliers do
@@ -214,9 +214,14 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             if personal_source and all(row.get('Подразделение') in REGIONS for row in personal_source):
                 from .shareholder_personal_targets import targets
                 data['personal_plan_targets']=targets(personal_source,periods)
-        perf=filtered_performance(filtered,records(run,'perf_'+tag,query=query,author=False,products=False))
-        contexts={(r['Подразделение'],str(r['Год']),r['КварталМотивации']) for r in filtered}
-        dept=[row for row in records(run,'dept_'+tag,query=query,author=False,products=False) if (row['Подразделение'],str(row['Год']),row['КварталМотивации']) in contexts]
+        # Execution figures are already computed for each period. Keep the
+        # full premium, basis and annual history for catch-up calculations.
+        perf=filtered_performance(filtered,records(run,'perf_'+tag,query=query,author=False,products=False,periods=periods))
+        if not filtered:
+            dept=[]
+        else:
+            contexts={(r['Подразделение'],str(r['Год']),r['КварталМотивации']) for r in filtered}
+            dept=[row for row in records(run,'dept_'+tag,query=query,author=False,products=False,periods=periods) if (row['Подразделение'],str(row['Год']),row['КварталМотивации']) in contexts]
         if indexed_run:
             from .report_basis import performance as basis_performance
             data['coefficient_performance']=basis_performance(basis_inputs,kind,periods,original_rules=original_rules)

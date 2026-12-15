@@ -1,4 +1,5 @@
 """Portal roles and access checks shared by views and navigation."""
+from contextvars import ContextVar
 from django.contrib.auth.models import Group, Permission
 
 ADMIN = 'Администратор'
@@ -64,6 +65,18 @@ def legacy_project_role(legacy, project):
     return legacy if legacy in PROJECT_ROLES[project] else None
 
 
+# Only read-only report views opt in. Never share decisions between requests,
+# preview identities, or users. Keep grants separate from row-level filters.
+_report_access = ContextVar('report_access', default=None)
+
+
+def report_access_snapshot(user):
+    snapshot = _report_access.get()
+    if snapshot is not None and snapshot['user'] is user:
+        return snapshot
+    return None
+
+
 def role_for(user, project=None):
     legacy = legacy_role_for(user)
     if project is None or legacy == ADMIN:
@@ -71,6 +84,18 @@ def role_for(user, project=None):
     if not user.is_authenticated or not user.is_active or project not in PROJECT_ROLES:
         return None
     from .models import UserProjectAccess, GroupProjectAccess
+    snapshot = report_access_snapshot(user)
+    if snapshot is not None:
+        if 'personal' not in snapshot:
+            snapshot['personal'] = dict(UserProjectAccess.objects.filter(user=user).values_list('project', 'role'))
+        if project in snapshot['personal']:
+            role = snapshot['personal'][project]
+            return role if role in PROJECT_ROLES[project] else None
+        if 'groups' not in snapshot:
+            snapshot['groups'] = list(GroupProjectAccess.objects.filter(group__user=user).values_list('project', 'role'))
+        inherited = [role for key, role in snapshot['groups'] if key == project]
+        return _inherited_role(legacy, project, inherited)
+
     cached = getattr(user, '_prefetched_objects_cache', {})
     personal = next((row for row in cached['project_access'] if row.project == project), None) if 'project_access' in cached else UserProjectAccess.objects.filter(user=user, project=project).first()
     if personal is not None:
@@ -79,6 +104,10 @@ def role_for(user, project=None):
         inherited = [grant.role for group in cached['groups'] for grant in group.project_access.all() if grant.project == project]
     else:
         inherited = list(GroupProjectAccess.objects.filter(group__user=user, project=project).values_list('role', flat=True))
+    return _inherited_role(legacy, project, inherited)
+
+
+def _inherited_role(legacy, project, inherited):
     if inherited:
         roles = {role for role in inherited if role}
         return next(iter(roles)) if len(roles) == 1 and roles <= set(PROJECT_ROLES[project]) else None
