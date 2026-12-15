@@ -4,7 +4,8 @@ from contextvars import ContextVar
 from functools import lru_cache
 from django.db import connection
 from django.contrib.auth.models import User
-from django.db.models import Q
+from django.db.models import Q, Value, CharField, IntegerField, F, OuterRef, Subquery
+from threading import Lock
 from django.utils.crypto import salted_hmac
 
 observed = ContextVar('branch_display_names', default=None)
@@ -56,7 +57,7 @@ def report_names(labels, run_ids):
 published_names = lru_cache(maxsize=2)(report_names)
 
 
-def distribution_names(ids, revisions, latest_event):
+def distribution_names(ids, revisions):
     from admin_motivation import models as m
     people = set()
     for rows, source in m.PremiumDistribution.objects.filter(subdivision_id__in=ids).values_list('rows','source'):
@@ -70,9 +71,42 @@ def distribution_names(ids, revisions, latest_event):
 cached_distribution_names = lru_cache(maxsize=2)(distribution_names)
 
 
+# Serialize cold misses so simultaneous report tabs do not all scan the
+# same calculation tables. Current directory membership is read on every request.
+_publication_lock = Lock()
+_distribution_lock = Lock()
+
+
+def directory_rows(ids):
+    from admin_motivation import models as m
+    from .models import MotivationReportAccess
+
+    def rows(query, name, employee_code=None, user=None, author=None):
+        return query.order_by().values_list(
+            name,
+            F(employee_code) if employee_code else Value(None, output_field=CharField()),
+            F(user) if user else Value(None, output_field=IntegerField()),
+            F(author) if author else Value(None, output_field=CharField()),
+        )
+
+    directors = rows(m.DirectorEmployee.objects.filter(subdivisions__in=ids),
+                     'full_name', 'employee_code')
+    return directors.union(
+        rows(m.PoliticianEmployee.objects.filter(subdivisions__in=ids),
+             'full_name', 'employee_code', 'user_id', 'deal_author'),
+        rows(m.SalesEmployee.objects.filter(subdivision_id__in=ids),
+             'full_name', 'personnel_number', 'user_id'),
+        rows(m.CuratorEmployee.objects.filter(subdivisions__in=ids),
+             'full_name', 'employee_code', 'user_id'),
+        rows(MotivationReportAccess.objects.filter(subdivision_id__in=ids),
+             'deal_author', user='user_id'),
+        all=True,
+    )
+
+
 def collect():
     from admin_motivation import models as m
-    from .models import MotivationReportAccess, PortalReportGroup
+    from .models import PortalReportGroup
     branches = list(m.Subdivision.all_objects.filter(
         Q(subdivision_key__iexact=BRANCH) | Q(subdivision_name__iexact=BRANCH)))
     ids = [b.pk for b in branches]
@@ -88,32 +122,31 @@ def collect():
     links = defaultdict(set)
     short_names = {}
     groups = PortalReportGroup.objects.filter(subdivisions__in=ids)
-    for title in groups.values_list('group__name', flat=True):
+    for title, uid in groups.values_list('group__name', 'group__user__pk'):
+        if uid is not None:
+            links[uid]
         if BRANCH.casefold() not in title.casefold() and 'ростов' in title.casefold():
             aliases[title] = 'Группа ' + code(title)
-    for uid in User.objects.filter(groups__portal_scope__in=groups).values_list('pk',flat=True):
-        links[uid]
-    for uid, name in MotivationReportAccess.objects.filter(subdivision_id__in=ids).values_list('user_id','deal_author'):
-        links[uid].add(name)
-    for model in (m.DirectorEmployee, m.PoliticianEmployee, m.SalesEmployee, m.CuratorEmployee):
-        query = {'subdivision_id__in': ids} if model == m.SalesEmployee else {'subdivisions__in': ids}
-        for employee in model.objects.filter(**query):
-            names = {employee.full_name, getattr(employee, 'deal_author', '')} - {''}
-            people.update(names)
-            if getattr(employee, 'user_id', None):
-                links[employee.user_id].update(names)
-            number = getattr(employee,'employee_code',None) or getattr(employee,'personnel_number',None)
-            if number:
-                aliases[str(number)] = 'ID-' + code(str(number))
+    for full, number, user_id, author in directory_rows(ids):
+        names = set(filter(None, (full, author)))
+        people.update(names)
+        if user_id:
+            links[user_id].update(names)
+        if number:
+            aliases[str(number)] = 'ID-' + code(str(number))
     runs = tuple(m.ShareholderCalculation.objects.filter(state='completed').order_by('pk').values_list('pk',flat=True))
     if runs:
         loader = report_names if connection.in_atomic_block else published_names
-        people.update(loader(tuple(sorted(labels)), runs))
-    history = m.PremiumDistributionEvent.objects.filter(distribution__subdivision_id__in=ids)
+        with _publication_lock:
+            people.update(loader(tuple(sorted(labels)), runs))
+    latest = m.PremiumDistributionEvent.objects.filter(
+        distribution_id=OuterRef('pk')).order_by('-pk').values('pk')[:1]
     revisions = tuple(m.PremiumDistribution.objects.filter(subdivision_id__in=ids)
-                      .order_by('pk').values_list('pk','revision'))
-    loader = distribution_names if connection.in_atomic_block else cached_distribution_names
-    people.update(loader(tuple(ids), revisions, history.order_by('-pk').values_list('pk',flat=True).first()))
+                      .order_by('pk').values_list('pk', 'revision', Subquery(latest)))
+    if revisions:
+        loader = distribution_names if connection.in_atomic_block else cached_distribution_names
+        with _distribution_lock:
+            people.update(loader(tuple(ids), revisions))
     for user in User.objects.filter(pk__in=links).order_by('pk'):
         names = links[user.pk]
         names.discard('')
