@@ -61,6 +61,8 @@ def index(request):
             return JsonResponse({'revision':record.revision,'subdivision':record.subdivision_id})
         except ValidationError as exc:
             return JsonResponse({'error':' '.join(exc.messages)},status=400)
+    filter_source=request.POST if request.method=='POST' and request.POST.get('action')=='confirm_coefficients' else request.GET
+    selected_branches=list(dict.fromkeys(value for value in filter_source.getlist('branch_filter') if value.isdigit()))
     if request.method=='POST' and request.POST.get('action')=='return_coefficients':
         batch=get_object_or_404(PremiumDistribution,pk=request.POST.get('batch'))
         try:
@@ -69,17 +71,17 @@ def index(request):
             messages.success(request,'Возвращено к коэффициентам. Прежнее распределение сохранено для сравнения и больше не применяется. После подтверждения директор должен распределить премии заново.')
         except (ValidationError,ValueError) as exc:
             messages.error(request,'; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Некорректная версия.')
-        return redirect(reverse('motivation_distributions')+'?'+urlencode({'year':batch.year,'period':batch.period})+'#closing-coefficients')
+        return redirect(reverse('motivation_distributions')+'?'+urlencode({'year':batch.year,'period':batch.period,'branch_filter':selected_branches}, doseq=True)+'#closing-coefficients')
     if request.method=='POST' and request.POST.get('action') in ('delete_draft','archive'):
         return_period={}
         try:
             batch=get_object_or_404(PremiumDistribution,pk=int(request.POST.get('batch','0')))
-            return_period={'year':batch.year,'period':batch.period}
+            return_period={'year':batch.year,'period':batch.period,'branch_filter':selected_branches}
             service.retire(request.user,batch.pk,int(request.POST.get('revision','0')),request.POST['action'],request.POST.get('reason',''))
             messages.success(request,'Распределение перенесено в архив и больше не применяется.' if request.POST['action']=='archive' else 'Черновик удалён. Можно создать новое распределение за этот период.')
         except (ValidationError,ValueError) as exc:
             messages.error(request,'; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Некорректная версия.')
-        return redirect(reverse('motivation_distributions')+('?' + urlencode(return_period) if return_period else ''))
+        return redirect(reverse('motivation_distributions')+('?' + urlencode(return_period, doseq=True) if return_period else ''))
     if allowed is not None:batches=batches.filter(subdivision__subdivision_key__in=allowed)
     form=StartForm(request.POST if request.method=='POST' and request.POST.get('action','') not in ('confirm_coefficients','confirm_coefficient') else None,user=request.user) if can_edit else None
     can_confirm=role_for(request.user,'motivation') in (ADMIN,DIRECTOR)
@@ -155,8 +157,6 @@ def index(request):
             can_edit and batch and batch.state == 'draft' and not row['payment_closure']
             and shared_enabled(batch.source) and batch.source['workflow'].get('stage') != 'kpi'
         )
-    filter_source=request.POST if request.method=='POST' and request.POST.get('action')=='confirm_coefficients' else request.GET
-    selected_branches=list(dict.fromkeys(value for value in filter_source.getlist('branch_filter') if value.isdigit()))
     options={str(row['branch'].pk):row['branch'].subdivision_name for row in registry_rows}
     if selected_branches:
         registry_rows=[row for row in registry_rows if str(row['branch'].pk) in selected_branches]
