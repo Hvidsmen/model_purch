@@ -1,0 +1,22 @@
+{% extends 'admin_motivation/base.html' %}
+{% block content %}
+<section class="content">
+  <h1>Проверка KPI директора</h1>
+  <h2>{{ batch.subdivision }} · {{ batch.year }} · {{ batch.get_period_display }}</h2>
+  <p>Изменения вступят в силу после подтверждения. В истории будет указан администратор.</p>
+  {% if batch.source.director_kpi %}
+  <p class="alert alert-warning">Повторное подтверждение пересчитает фонд и сбросит ручные назначения. Прежние суммы останутся в истории.</p>
+  {% endif %}
+  {% for section in sections %}
+  <h3>{{ section.kind }} · KPI вида {{ section.value }}</h3>
+  <ul>{% for row in section.rows %}{% if row.author %}
+    <li>{{ row.author }} — {{ row.value|default:"KPI вида" }}</li>
+  {% endif %}{% endfor %}</ul>
+  {% endfor %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="review" value="{{ review }}">
+    <button class="btn btn-primary" name="action" value="apply_kpi">Подтвердить KPI от имени администратора и перейти к распределению</button>
+    <a class="btn btn-outline-primary" href="{{ cancel_url }}">Отменить без сохранения</a>
+  </form>
+</section>
+{% endblock %}

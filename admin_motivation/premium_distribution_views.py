@@ -281,7 +281,12 @@ def detail(request,pk):
     url=request.build_absolute_uri(reverse('motivation_distribution_detail',args=[pk]))+'?version='+str(revision)
     from .services.period_closure import closure
     payment_closure=closure(batch.subdivision,batch.year,batch.period)
-    editable=can_edit and batch.state=='draft' and not version and not payment_closure
+    open_draft = batch.state == 'draft' and not version and not payment_closure
+    editable = can_edit and open_draft
+    admin_kpi = (open_draft and shared and bool(batch.source.get('director_kpi_base'))
+                 and getattr(request, 'portal_preview_user', None) is not None
+                 and role_for(request.user, 'motivation') == BRANCH_DIRECTOR
+                 and role_for(request.portal_actor, 'motivation') == ADMIN)
     workflow=snapshot.get('source',{}).get('workflow') or {}
     stage=workflow.get('stage','legacy')
     visible_kind={'sales':'Продажи','policies':'Политики','directors':'Директора'}.get(stage) if snapshot['state']=='draft' else None
@@ -312,8 +317,77 @@ def detail(request,pk):
     from .services.distribution_kpi import presentation as kpi_presentation
     kpi_sections=kpi_presentation(snapshot,request.POST if request.method=='POST' and request.POST.get('action')=='confirm_kpi' else None)
     previous_distribution=snapshot.get('source',{}).get('previous_distribution')
-    return render(request,'admin_motivation/distribution/detail.html',{'kpi_sections':kpi_sections,'previous_distribution':previous_distribution,'skip_motivation_workflow':True,'shared_pool':shared,'can_upgrade_shared':editable and bool(workflow) and not shared,'directors':batch.subdivision.directors.filter(is_archived=False),'can_begin_stages':editable and stage=='legacy' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),'workflow':workflow,'stage':stage,'person_input':{'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','employee':request.POST.get('new_employee',''),'payment':request.POST.get('new_payment','')},'kind_funds':kind_funds,'display_rows':display_rows,'batch':batch,'snapshot':snapshot,'revision':revision,'funds':funds,'editable':editable,
+    return render(request,'admin_motivation/distribution/detail.html',{'admin_kpi':admin_kpi,'kpi_sections':kpi_sections,'previous_distribution':previous_distribution,'skip_motivation_workflow':True,'shared_pool':shared,'can_upgrade_shared':editable and bool(workflow) and not shared,'directors':batch.subdivision.directors.filter(is_archived=False),'can_begin_stages':editable and stage=='legacy' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),'workflow':workflow,'stage':stage,'person_input':{'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','employee':request.POST.get('new_employee',''),'payment':request.POST.get('new_payment','')},'kind_funds':kind_funds,'display_rows':display_rows,'batch':batch,'snapshot':snapshot,'revision':revision,'funds':funds,'editable':editable,
         'payment_closure':payment_closure,'can_mark_paid':(not version or version==batch.revision) and not payment_closure and batch.state=='completed' and role_for(request.user,'motivation') in (ADMIN,FINANCIER),
         'can_reopen':not version and not payment_closure and batch.state=='completed' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),
         'report_url':url,'mail_url':'mailto:?'+urlencode({'subject':f'Премии: {batch.subdivision} · {batch.year} · {batch.get_period_display()}', 'body':'Распределение премий завершено. Отчёт и Excel: '+url}),
         'employees':employees,'history':batch.events.select_related('actor'),'payments':service.PAYMENTS.items(),'kinds':service.KINDS})
+
+
+@require_http_methods(['POST'])
+def preview_director_kpi(request):
+    """Review first, then apply only the exact KPI values reviewed by the administrator."""
+    from django.core import signing
+    from django.db import transaction
+    from base.access import can_access
+    from .services.distribution_kpi import factor, presentation
+    from .services.distribution_shared import enabled
+    from .services.period_closure import ensure_open
+
+    actor = request.portal_actor
+    if (not request.portal_preview_user or not can_access(actor, 'admin')
+            or role_for(actor, 'motivation') != ADMIN
+            or role_for(request.user, 'motivation') != BRANCH_DIRECTOR):
+        raise PermissionDenied
+    action = request.POST.get('action')
+    salt = 'distribution.preview-director-kpi'
+    if action == 'apply_kpi':
+        try:
+            reviewed = signing.loads(request.POST.get('review', ''), salt=salt, max_age=600)
+        except signing.BadSignature:
+            raise PermissionDenied
+        if (reviewed['actor'], reviewed['target']) != (actor.pk, request.user.pk):
+            raise PermissionDenied
+        pk, revision = reviewed['batch'], reviewed['revision']
+    elif action == 'review_kpi':
+        try:
+            pk, revision = int(request.POST['batch']), int(request.POST['revision'])
+        except (KeyError, ValueError):
+            raise PermissionDenied
+    else:
+        raise PermissionDenied
+    batch = get_object_or_404(PremiumDistribution, pk=pk)
+    service.authorize(request.user, batch.subdivision, write=True)
+    service.authorize(actor, batch.subdivision, write=True)
+    url = reverse('motivation_distribution_detail', args=[pk]) + '#director-kpi'
+    try:
+        ensure_open(batch.subdivision, batch.year, batch.period)
+        if (batch.state != 'draft' or batch.revision != revision or not enabled(batch.source)
+                or not batch.source.get('director_kpi_base')):
+            raise ValidationError('Распределение изменилось или закрыто. Проверьте текущие KPI.')
+        if action == 'review_kpi':
+            sections = presentation({'source': batch.source}, request.POST)
+            values = {'kinds': {}, 'people': {}}
+            for section in sections:
+                if section['field'] not in request.POST:
+                    raise ValidationError('Заполните KPI каждого вида мотивации.')
+                values['kinds'][section['kind']] = str(factor(section['value']))
+                for row in section['rows']:
+                    if row['author'] and row['value'].strip():
+                        values['people'][row['id']] = str(factor(row['value']))
+            token = signing.dumps(dict(actor=actor.pk, target=request.user.pk, batch=pk,
+                                       revision=revision, values=values), salt=salt, compress=True)
+            return render(request, 'admin_motivation/distribution/preview_kpi_review.html', {
+                'admin_kpi': True, 'batch': batch, 'sections': sections, 'review': token,
+                'cancel_url': url, 'skip_motivation_workflow': True,
+            })
+        comment = f'Подтверждено администратором в режиме просмотра директора (ID {request.user.pk}).'
+        with transaction.atomic():
+            if batch.source['workflow']['stage'] != 'kpi':
+                batch = service.update(actor, pk, revision, {}, action='edit_kpi', comment=comment)
+            service.update(actor, pk, batch.revision, {}, action='confirm_kpi',
+                           addition=reviewed['values'], comment=comment)
+        messages.success(request, 'Администратор подтвердил KPI. Распределение перешло на этап продаж.')
+    except ValidationError as error:
+        messages.error(request, ' '.join(error.messages))
+    return redirect(url)

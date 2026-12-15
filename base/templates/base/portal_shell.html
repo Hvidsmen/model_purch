@@ -25,7 +25,7 @@
     </nav>
     {% if request.user.is_authenticated %}<span class="portal-user">{{ request.user.get_full_name|default:request.user.username }}<small>{{ portal_role_label }}</small></span><form class="portal-logout" method="post" action="{% url 'portal_logout' %}">{% csrf_token %}<button type="submit">Выйти</button></form>{% endif %}
 </header>
-{% if request.portal_preview_user %}<div style="background:#ede9fe;color:#312e81;padding:12px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap" role="status"><strong>Просмотр как {{ request.user.get_full_name|default:request.user.username }} · {{ portal_role_label }}. Только просмотр.</strong><form method="post" action="{% url 'portal_stop_preview' %}">{% csrf_token %}<button type="submit">Вернуться к администратору</button></form></div>{% endif %}
+{% if request.portal_preview_user %}<div style="background:#ede9fe;color:#312e81;padding:12px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap" role="status"><strong>Просмотр как {{ request.user.get_full_name|default:request.user.username }} · {{ portal_role_label }}. {% if admin_kpi %}KPI сохраняются от имени администратора после подтверждения.{% else %}Только просмотр.{% endif %}</strong><form method="post" action="{% url 'portal_stop_preview' %}">{% csrf_token %}<button type="submit">Вернуться к администратору</button></form></div>{% endif %}
 <div class="portal-layout">
     <aside class="portal-sidebar" id="portal-sidebar" aria-label="Навигация раздела">
         <a class="portal-home" href="{% url 'index_base' %}">← Главная портала</a>

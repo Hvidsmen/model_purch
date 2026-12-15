@@ -135,8 +135,9 @@ class DirectorKpiWorkflowTests(TestCase):
         self.assertContains(page, f'href="{url}#director-kpi">Посмотреть KPI директора')
         self.assertNotContains(page, 'Изменить KPI директора')
         detail = self.client.get(url)
-        self.assertContains(detail, 'KPI вида Политики 0.5')
-        for field in ('value="edit_kpi"', 'value="confirm_kpi"', 'name="kpi_kind_'):
+        self.assertContains(detail, 'name="kpi_kind_Политики" value="0.5"')
+        self.assertContains(detail, 'value="review_kpi"')
+        for field in ('value="edit_kpi"', 'value="confirm_kpi"', 'value="apply_kpi"'):
             self.assertNotContains(detail, field)
         denied = self.client.post(url, {'revision': batch.revision, 'action': 'edit_kpi'})
         self.assertEqual(denied.status_code, 403)
@@ -167,3 +168,46 @@ class DirectorKpiWorkflowTests(TestCase):
         self.assertEqual(batch.source['director_kpi']['actor'], actor.pk)
         self.assertEqual(batch.source['workflow']['stage'], 'sales')
         self.assertEqual(next(r for r in batch.rows if r['kind']=='Политики')['original'], '80.00')
+
+    def test_preview_admin_confirmation_is_scoped_signed_and_audited(self):
+        from base.preview import SESSION_KEY
+        batch = self.batch(confirm_kpi=False)
+        actor = self.branch_director()
+        session = self.client.session
+        session[SESSION_KEY] = {'actor': str(self.admin.pk), 'target': str(actor.pk)}
+        session.save()
+        url = reverse('motivation_preview_director_kpi')
+        detail = reverse('motivation_distribution_detail', args=[batch.pk])
+        page = self.client.get(detail)
+        self.assertContains(page, 'name="kpi_person_Политики"')
+        self.assertContains(page, 'value="review_kpi"')
+        data = dict(action='review_kpi', batch=batch.pk, revision=batch.revision,
+                    kpi_kind_Политики='0.8', kpi_kind_Директора='1', kpi_kind_Продажи='1',
+                    kpi_person_Политики='0.6')
+        self.assertEqual(self.client.post(url, dict(data, action='complete')).status_code, 403)
+        self.assertEqual(self.client.post(detail, dict(data, action='confirm_kpi')).status_code, 403)
+        review = self.client.post(url, data)
+        self.assertContains(review, 'Подтвердить KPI от имени администратора')
+        token = review.context['review']
+        self.assertEqual(self.client.post(url, {'action':'apply_kpi','review':token+'x'}).status_code, 403)
+        batch.refresh_from_db()
+        self.assertEqual(batch.source['workflow']['stage'], 'kpi')
+        self.assertEqual(batch.revision, data['revision'])
+        confirm = dict(action='apply_kpi', review=token, kpi_person_Политики='0.1')
+        self.assertEqual(self.client.post(url, confirm).status_code, 302)
+        batch.refresh_from_db()
+        self.assertEqual(batch.source['workflow']['stage'], 'sales')
+        self.assertEqual(batch.events.first().actor_id, self.admin.pk)
+        self.assertEqual(batch.source['director_kpi']['actor'], self.admin.pk)
+        self.assertEqual(next(r for r in batch.rows if r['kind']=='Политики')['original'], '60.00')
+        revision = batch.revision
+        self.client.post(url, confirm)
+        batch.refresh_from_db()
+        self.assertEqual(batch.revision, revision)
+        review = self.client.post(url, dict(data, revision=revision))
+        self.assertContains(review, 'сбросит ручные назначения')
+        self.assertEqual(self.client.post(url, dict(action='apply_kpi',review=review.context['review'])).status_code,302)
+        batch.refresh_from_db()
+        self.assertEqual(batch.revision, revision + 2)
+        self.client.force_login(actor)
+        self.assertEqual(self.client.post(url, data).status_code, 403)
