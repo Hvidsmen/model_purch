@@ -172,6 +172,7 @@ class SharedDistributionTests(TestCase):
         self.assertEqual(by_kind['Политики']['remaining'],Decimal(10))
         self.assertEqual(by_kind['Директора']['remaining'],Decimal(-5))
         self.assertEqual(sum(f['remaining'] for f in by_kind.values()),self.balance(batch))
+        self.assertContains(response,'data-equal-sales="quarter"',count=1)
         self.assertContains(response,'data-kind-fund',count=3)
         self.assertContains(response,'Остаток своего фонда',count=3)
 

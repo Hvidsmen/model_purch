@@ -26,6 +26,41 @@
    });
    for(const m of members){m.range.value=String(Math.max(m.minimum,m.value));m.range.setAttribute('aria-valuetext',money(m.value));m.input.setCustomValidity(m.value<m.minimum?'Ниже допустимого минимума.':rest<0?'Превышен общий остаток выплаты.':'');const reduction=m.original>0?(1-m.value/m.original)*100:0;const label=m.input.closest('tr')?.querySelector('[data-reduction-label]');if(label)label.textContent=m.original>0?'Уменьшение: '+reduction.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':'';m.hint.textContent=`Минимум ${money(m.minimum)} · уменьшение ${reduction.toLocaleString('ru-RU',{maximumFractionDigits:2})}% · доступно добавить ${money(Math.max(0,rest))}`;}
   };
+  const equalButton = [...document.querySelectorAll('[data-equal-sales]')]
+    .find(button => button.dataset.equalSales === card.dataset.poolPayment);
+  if (equalButton) {
+    const status = equalButton.nextElementSibling;
+    const sales = members.filter(m => m.input.dataset.rebalanceKind === 'Продажи');
+    const fund = [...document.querySelectorAll('[data-kind-fund]')].find(el =>
+      el.dataset.fundKind === 'Продажи' && el.dataset.fundPayment === card.dataset.poolPayment);
+    if (sales.length && fund) {
+      // Fixed allocations include other tabs and immutable negative corrections.
+      const own = cents(fund.dataset.fundAmount) - cents(fund.dataset.fixedAllocated);
+      const available = Math.min(own, budget - fixed);
+      if (Number.isSafeInteger(available) && available > 0) {
+        equalButton.disabled = false;
+        const summary = 'К распределению ' + money(available) + ' · сотрудников ' + sales.length;
+        status.textContent = summary;
+        equalButton.addEventListener('click', () => {
+          const share = Math.floor(available / sales.length);
+          const remainder = available % sales.length;
+          sales.forEach((member, index) => {
+            member.value = share + (index < remainder ? 1 : 0);
+            member.input.value = (member.value / 100).toFixed(2);
+          });
+          refresh();
+          status.textContent = 'Распределено ' + money(available) + '. Проверьте суммы и сохраните распределение.';
+        });
+        sales.forEach(m => {
+          for (const control of [m.input, m.range]) {
+            control.addEventListener('input', () => { status.textContent = summary; });
+          }
+        });
+      } else {
+        status.textContent = 'Нет доступной суммы для распределения';
+      }
+    }
+  }
   const signed=value=>/^[+-]/.test(value.replace(/\s/g,''));
   const commitRelative=m=>{
    const text=m.input.value.replace(/\s/g,'');

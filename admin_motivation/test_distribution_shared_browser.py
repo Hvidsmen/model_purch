@@ -82,3 +82,35 @@ class SharedPoolBrowserTests(TestCase):
             self.assertEqual(page.locator('[data-distribution-employee]:visible').count(),2)
             self.assertEqual(page.locator('[name=two]').input_value(),'203')
             browser.close()
+
+    def test_equal_sales_includes_hidden_people_and_separates_payments(self):
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path='/usr/bin/chromium', headless=True, args=['--no-sandbox'])
+            page = browser.new_page()
+            html = '<form>'
+            for payment, fixed in [('annual', '100'), ('catchup', '4000')]:
+                html += f"""
+                <article data-pool-payment="{payment}" data-fund-amount="4100" data-fixed-allocated="{fixed}">
+                  <span data-allocated></span><span data-remaining></span></article>
+                <article data-kind-fund data-fund-kind="Продажи" data-fund-payment="{payment}"
+                    data-fund-amount="3607.94" data-fixed-allocated="0">
+                  <span data-kind-allocated></span><span data-kind-remaining></span></article>
+                <button type="button" data-equal-sales="{payment}" disabled>Распределить поровну</button><span></span>"""
+                for i in range(3):
+                    html += f'''<input name="{payment}_{i}" value="{i}.00" data-shared-input
+                        data-rebalance-kind="Продажи" data-rebalance-payment="{payment}"
+                        data-minimum="0" data-original="0">'''
+            page.set_content(html + '</form>')
+            page.add_script_tag(path=str(Path(__file__).parent/'static/admin_motivation/distribution_shared.js'))
+            page.locator('[name=annual_2]').evaluate('el=>el.parentElement.hidden=true')
+            values = lambda: page.locator('form').evaluate('f=>Array.from(new FormData(f).values())')
+            page.locator('[data-equal-sales=annual]').click()
+            self.assertEqual(values(), ['1202.65','1202.65','1202.64','0.00','1.00','2.00'])
+            self.assertEqual(page.locator('[data-fund-payment=annual] [data-kind-remaining]').inner_text(), '0,00')
+            page.locator('[data-equal-sales=catchup]').click()
+            self.assertEqual(values()[3:], ['33.34','33.33','33.33'])
+            self.assertEqual(page.locator('[data-pool-payment=catchup] [data-remaining]').inner_text(), '0,00')
+            page.locator('[name=annual_0]').fill('50')
+            page.locator('[data-equal-sales=annual]').click()
+            self.assertEqual(values()[0], '1202.65')
+            browser.close()
