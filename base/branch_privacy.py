@@ -1,8 +1,10 @@
 """Temporary, portal-wide presentation masking for the motivation demonstration."""
+from functools import lru_cache
 import html
 import io
 import json
 import logging
+from os.path import commonprefix
 import re
 from urllib.parse import quote, quote_plus
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -20,6 +22,36 @@ def escaped(value):
     return (value, html.escape(value), quote(value, safe=''), quote_plus(value),
             json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1],
             value.encode('ascii', 'xmlcharrefreplace').decode())
+
+
+def prefix_pattern(keys, depth=0):
+    """Factor shared prefixes while trying the longest matching spelling first."""
+    if depth >= 48:
+        return '(?:' + '|'.join(map(re.escape, keys)) + ')'
+    if len(keys) == 1:
+        return re.escape(keys[0])
+    prefix = commonprefix(keys)
+    if prefix:
+        suffixes = [key[len(prefix):] for key in keys]
+        return re.escape(prefix) + prefix_pattern(suffixes, depth + 1)
+    branches = {}
+    optional = False
+    for key in keys:
+        if key:
+            branches.setdefault(key[0], []).append(key[1:])
+        else:
+            optional = True
+    parts = [re.escape(first) + prefix_pattern(tails, depth + 1) for first, tails in branches.items()]
+    if len(parts) == 1 and not optional:
+        return parts[0]
+    return '(?:' + '|'.join(parts) + ')' + ('?' if optional else '')
+
+
+@lru_cache(maxsize=4)
+def compiled_aliases(entries):
+    # The complete mapping, including session-only authors, is the cache key.
+    # Only the immutable matcher is reused, never a user's response or filters.
+    return Aliases(dict(entries))
 
 
 class Aliases:
@@ -47,7 +79,7 @@ class Aliases:
                 self.values.setdefault(key.casefold(), value)
         self.originals[LABEL] = BRANCH
         keys = sorted(self.values, key=lambda key: (-len(key), key))
-        self.pattern = re.compile(r'(?<![\w])(?:' + '|'.join(map(re.escape, keys)) + r')(?![\w])', re.I)
+        self.pattern = re.compile(r'(?<!\w)' + prefix_pattern(keys) + r'(?!\w)', re.I)
 
     def mask(self, text):
         return self.pattern.sub(lambda m: self.values.get(m[0].casefold(), 'Сотрудник'), text)
@@ -141,7 +173,7 @@ class BranchPrivacyMiddleware:
             if names:
                 for key, value in request.session.get('display_authors', {}).items():
                     names.setdefault(value, key)
-                aliases = Aliases(names)
+                aliases = compiled_aliases(tuple(names.items()))
         except Exception:
             log.exception('Unable to prepare branch aliases')
             return unavailable()
@@ -163,9 +195,10 @@ class BranchPrivacyMiddleware:
         finally:
             observed.reset(token)
         try:
-            if request.method == 'POST' and response.status_code == 200:
+            refresh = request.method == 'POST' and response.status_code == 200
+            if refresh:
                 names.update(collect())
-            if extra or request.method == 'POST':
+            if extra or refresh:
                 additional = {}
                 for name in extra:
                     if name and name not in names:
@@ -174,7 +207,8 @@ class BranchPrivacyMiddleware:
                         additional[alias] = name
                 if additional:
                     request.session['display_authors'] = {**request.session.get('display_authors',{}), **additional}
-                aliases = Aliases(names)
+                if refresh or additional:
+                    aliases = compiled_aliases(tuple(names.items()))
             return redact(response, aliases)
         except Exception:
             log.exception('Unable to mask report')

@@ -115,3 +115,36 @@ class BranchPrivacyTests(TestCase):
         self.assertNotIn(name,content)
         self.assertNotIn(BRANCH,content)
         self.assertIn('Сотрудник ',content)
+
+    def test_reused_matcher_keeps_longest_name_and_all_encodings(self):
+        import re
+        from .branch_privacy import compiled_aliases, escaped
+        employee = 'Сидоров Алексей'
+        names = {BRANCH: LABEL, 'Сидоров': 'Фамилия 1', employee: 'Сотрудник 1',
+                 'Сидоров Алексей Петрович': 'Сотрудник 2',
+                 'DOMAIN\\a.sidorov': 'user-1', 'А'*240+'1': 'Длинное имя'}
+        entries = tuple(names.items())
+        matcher = compiled_aliases(entries)
+        self.assertIs(matcher, compiled_aliases(entries))
+        old = re.compile(r'(?<!\w)(?:' + '|'.join(map(re.escape, sorted(
+            matcher.values, key=lambda key: (-len(key), key)))) + r')(?!\w)', re.I)
+        text = ' / '.join(value for name in names for value in escaped(name))
+        text += ' сидоров АЛЕКСЕЙ Сидоров АлексейX XСидоров Сидоров_1'
+        self.assertEqual(matcher.mask(text), old.sub(lambda m: matcher.values[m[0].casefold()],text))
+        self.assertEqual(matcher.mask(employee),'Сотрудник 1')
+        updated = compiled_aliases((*entries, ('Новый сотрудник', 'Сотрудник 3')))
+        self.assertEqual(updated.mask('Новый сотрудник'),'Сотрудник 3')
+        self.assertEqual(matcher.mask('Новый сотрудник'),'Новый сотрудник')
+
+    def test_directory_query_and_membership_change(self):
+        from .branch_aliases import directory_rows
+        actor = User.objects.create_user('linked-user')
+        person = m.PoliticianEmployee.objects.create(full_name='Тестов Илья', deal_author='Тестов Илья Петрович', user=actor)
+        with self.assertNumQueries(1):
+            self.assertFalse(list(directory_rows([self.region.pk])))
+        before = collect()
+        self.assertNotIn(actor.username, before)
+        person.subdivisions.add(self.region)
+        after = collect()
+        self.assertIn(actor.username, after)
+        self.assertEqual(after[person.full_name],after[person.deal_author])
