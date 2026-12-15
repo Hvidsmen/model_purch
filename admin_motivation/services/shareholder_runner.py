@@ -62,7 +62,19 @@ def progress(run,text):
     ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(stage=text)
 
 
+def scenario_label(run, mode):
+    if run.main_job_id:
+        title = 'Основной расчёт 2026'
+        if run.scenario == 'separate':
+            title += ' · вариант 1 из 2' if mode == 'combined' else ' · вариант 2 из 2'
+        return title
+    return 'Москва + ТТ' if mode == 'combined' else 'Москва и ТТ раздельно'
+
+
 _DATASETS = {
+    'forecast_history':'История скидок', 'mapping':'Распределение по авторам',
+    'policy_plan_shares':'Доли плана', 'policy_rates':'Ставки политиков',
+    'policy_defaults':'Базовые настройки политиков',
     'forecast_plan':'Прогноз', 'deals':'Сделки', 'partners':'Партнёры',
     'basis':'База расчёта', 'execution':'Выполнение плана', 'eligibility':'Условия выплаты',
     'report':'Премии', 'perf':'Показатели', 'dept':'Подразделения',
@@ -77,8 +89,7 @@ def save_query(run,cursor,mode,dataset,sql,args=(),kind=None):
     label = _DATASETS.get(prefix, dataset)
     if role in _ROLES:
         label += ' · ' + _ROLES[role]
-    scenario = 'Москва + ТТ' if mode == 'combined' else 'Москва и ТТ раздельно'
-    stage = f'{scenario} · {label}'
+    stage = f'{scenario_label(run, mode)} · {label}'
     running = run.state == 'running'
     if running:
         progress(run, stage + ' · получение данных')
@@ -225,7 +236,9 @@ def execute(run,connector=None):
             for name in temporary_tables(batch):
                 if name in ('#share_parameters','#share_author_map','#share_payout_thresholds'):continue
                 cursor.execute("IF OBJECT_ID('tempdb.."+name+"') IS NOT NULL DROP TABLE "+name)
-            progress(run,('Расчёт по исходным авторам · ' if config.get('author_allocation')=='original-v1' else 'Перераспределение и пересчёт премий · ')+('Москва + ТТ' if mode=='combined' else 'Москва и ТТ раздельно'))
+            title = scenario_label(run, mode)
+            action = 'Расчёт по исходным авторам' if config.get('author_allocation')=='original-v1' else 'Перераспределение и пересчёт премий'
+            progress(run, f'{title} · {action}')
             cursor.execute(batch)
             prepared=None
             while True:
@@ -237,7 +250,7 @@ def execute(run,connector=None):
                 save_query(run,cursor,mode,'policy_rates','SELECT * FROM #share_region_coefficients')
                 save_query(run,cursor,mode,'policy_defaults','SELECT * FROM #share_region_defaults')
             metadata['procedure_hashes'][mode]=fingerprint(definition)
-            progress(run,'Сохранение согласованных снимков пяти отчётов · '+mode)
+            progress(run, f'{title} · Сохранение отчётов')
             counts={}
             for dataset in ('report','performance','department','annual','eligibility'):counts[dataset]=0
             # Store all coefficient kinds without multiplying different bases together.

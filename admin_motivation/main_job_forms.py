@@ -8,7 +8,7 @@ class MainJobForm(forms.ModelForm):
     class Meta:
         model=MainCalculationJob
         fields=['source_job','scenario','forecast_usd_rub','mode','enabled','run_at']
-        labels={'source_job':'Исходное задание · все кварталы 2026','scenario':'Сценарий','forecast_usd_rub':'Плановый курс USD/RUB','mode':'Расписание','enabled':'Автозапуск включён','run_at':'Однократный запуск · МСК'}
+        labels={'source_job':'Исходное задание · все кварталы 2026','scenario':'Как учитывать Москву и ТЕРМОТРЕЙД','forecast_usd_rub':'Плановый курс USD/RUB','mode':'Расписание','enabled':'Автозапуск включён','run_at':'Однократный запуск · МСК'}
         widgets={'run_at':forms.DateTimeInput(format='%Y-%m-%dT%H:%M',attrs={'type':'datetime-local'})}
 
     def __init__(self,*args,**kwargs):

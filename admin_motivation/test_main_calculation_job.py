@@ -77,6 +77,24 @@ class MainJobTests(TestCase):
         self.assertContains(page,reverse('motivation_main_job_monitor'))
         self.assertEqual(self.client.get(reverse('motivation_main_calculations'),{'year':'2027'}).status_code,200)
 
+    def test_main_progress_identifies_job_independently_of_branch_merging(self):
+        run = service.start(self.user)
+        run.state = 'running'
+        run.save(update_fields=['state'])
+        cursor = Mock(description=[('АвторСделки',)])
+        cursor.fetchmany.side_effect = [[('Тест',)], []]
+        service.runner.save_query(run, cursor, 'combined', 'partners_pol', 'SELECT fixture')
+        status = self.client.get(reverse('motivation_main_job_monitor')).json()
+        self.assertIn('Основной расчёт 2026 · Партнёры · Политики', status['stage'])
+        self.assertIn('сохранено строк: 1', status['stage'])
+        self.assertNotIn('Москва', status['stage'])
+        self.assertEqual(status['history'][0]['stage'], status['stage'])
+        run.scenario = 'separate'
+        self.assertIn('вариант 1 из 2', service.runner.scenario_label(run, 'combined'))
+        self.assertIn('вариант 2 из 2', service.runner.scenario_label(run, 'separate'))
+        run.main_job_id = None
+        self.assertEqual(service.runner.scenario_label(run, 'combined'), 'Москва + ТТ')
+
     def test_manual_launch_freezes_full_year_and_links_only_own_history(self):
         with patch.object(service.runner,'launch') as launch,self.captureOnCommitCallbacks(execute=True):
             run=service.start(self.user)
