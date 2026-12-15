@@ -9,7 +9,7 @@
 <form method="post" class="calculation-form">{% csrf_token %}{% if portal_motivation_readonly %}<fieldset disabled>{% endif %}{{ main_form.as_p }}<button class="calculation-button" name="action" value="save_main_job">Сохранить основное задание</button>{% if portal_motivation_readonly %}</fieldset>{% endif %}</form>
 <p>Автозапуск выполняется работающим порталом после нового успешно подготовленного набора. Один набор запускает задание один раз; после ошибки повторите запуск вручную. Все четыре квартала включены. После 2026 года дата факта ограничена 31.12.2026.</p>
 </details>
-<details><summary>История основного расчёта</summary><div data-main-job-history>{% for run in main_history %}<p><a href="{% url 'motivation_shareholder_report' run.pk 'team' %}">{{ run.created_at|date:'d.m.Y H:i' }}</a> · {{ run.stage }} {% if run.error %}{{ run.error }}{% endif %}</p>{% empty %}<p>Запусков пока нет.</p>{% endfor %}</div></details>
+<details><summary>История основного расчёта</summary><div data-main-job-history>{% for run in main_history %}<p><a href="{% url 'motivation_shareholder_report' run.pk 'team' %}">{{ run.created_at|date:'d.m.Y H:i' }}</a> · {{ run.stage }} {% if run.error %}{{ run.error }}{% endif %}{% if portal_can_administer_motivation and run.state == 'failed' %} · <a href="{% url 'motivation_main_job_monitor' %}?diagnostic={{ run.pk }}">Скачать диагностику</a>{% endif %}</p>{% empty %}<p>Запусков пока нет.</p>{% endfor %}</div></details>
 <p><a href="{% url 'motivation_shareholders' %}">Все сохранённые срезы и расширенный ручной запуск →</a></p>
 </article>
 {% endtimezone %}
