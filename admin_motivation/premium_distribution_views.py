@@ -39,10 +39,49 @@ def latest_calculation(variant):
     return runs.filter(state='completed').order_by('-started_at','-pk').first()
 
 
+def director_preview(request):
+    from base.access import can_access
+    return (getattr(request, 'portal_preview_user', None) is not None
+            and can_access(request.portal_actor, 'admin')
+            and role_for(request.portal_actor, 'motivation') == ADMIN
+            and role_for(request.user, 'motivation') == BRANCH_DIRECTOR)
+
+
+@require_http_methods(['POST'])
+def preview_allocation(request):
+    """Only director workflow actions, scoped to the viewed director and audited as admin."""
+    from .services.distribution_shared import enabled, STAGES
+    if not director_preview(request) or request.POST.get('preview_target') != str(request.user.pk):
+        raise PermissionDenied
+    action = request.POST.get('action')
+    if not action and 'year' in request.POST and 'subdivision' in request.POST:
+        return index(request)
+    if action not in {'delete_draft', 'save', 'go_sales', 'go_policies', 'go_directors',
+                      'add_person', 'add_new_person', 'add_director', 'complete'}:
+        raise PermissionDenied
+    try:
+        pk = int(request.POST['batch'])
+    except (KeyError, ValueError):
+        raise PermissionDenied
+    batch = get_object_or_404(PremiumDistribution, pk=pk)
+    service.authorize(request.user, batch.subdivision, write=True)
+    service.authorize(request.portal_actor, batch.subdivision, write=True)
+    if action == 'delete_draft':
+        return index(request)
+    if (batch.state != 'draft' or not enabled(batch.source)
+            or batch.source['workflow'].get('stage') not in STAGES
+            or not batch.source.get('director_kpi') or 'version' in request.GET):
+        raise PermissionDenied
+    return detail(request, pk, allocation_actor=request.portal_actor)
+
+
 @require_http_methods(['GET','POST'])
 def index(request):
     allowed=service.branches(request.user)
-    can_edit=role_for(request.user,'motivation') in (ADMIN,DIRECTOR,BRANCH_DIRECTOR) and not getattr(request, 'portal_preview_user', None)
+    admin_allocation = director_preview(request)
+    actor = request.portal_actor if admin_allocation else request.user
+    can_edit = admin_allocation or (role_for(request.user,'motivation') in (ADMIN,DIRECTOR,BRANCH_DIRECTOR)
+                                    and not getattr(request, 'portal_preview_user', None))
     is_admin=role_for(request.user,'motivation')==ADMIN
     archived=request.GET.get('archive')=='1'
     batches=PremiumDistribution.objects.select_related('subdivision','execution').filter(state='archived') if archived else PremiumDistribution.objects.select_related('subdivision','execution').filter(state__in=['draft','completed'])
@@ -73,7 +112,7 @@ def index(request):
         try:
             batch=get_object_or_404(PremiumDistribution,pk=int(request.POST.get('batch','0')))
             return_period={'year':batch.year,'period':batch.period,'branch_filter':selected_branches}
-            service.retire(request.user,batch.pk,int(request.POST.get('revision','0')),request.POST['action'],request.POST.get('reason',''))
+            service.retire(actor,batch.pk,int(request.POST.get('revision','0')),request.POST['action'],request.POST.get('reason',''))
             messages.success(request,'Распределение перенесено в архив и больше не применяется.' if request.POST['action']=='archive' else 'Черновик удалён. Можно создать новое распределение за этот период.')
         except (ValidationError,ValueError) as exc:
             messages.error(request,'; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Некорректная версия.')
@@ -121,6 +160,8 @@ def index(request):
         if form.is_valid():
             try:
                 values=dict(form.cleaned_data)
+                if admin_allocation:
+                    service.authorize(request.user, values['subdivision'], write=True)
                 if 'year' in request.POST and (not selected or values['period'] != selected_period
                         or request.POST['year'] != str(selected_year)):
                     raise ValidationError('Год или период изменился. Обновите страницу.')
@@ -130,7 +171,7 @@ def index(request):
                     if request.POST.get('displayed_run', str(snapshot.pk)) != str(snapshot.pk):
                         raise ValidationError('Основной расчёт изменился. Проверьте обновлённые суммы и повторите действие.')
                     from .services.distribution_sources import create as create_main
-                    batch=create_main(request.user,snapshot,values['subdivision'],values['period'],values['currency'])
+                    batch=create_main(actor,snapshot,values['subdivision'],values['period'],values['currency'])
                 else:
                     from .services.execution_tracking import latest_for_report
                     period=values['period']
@@ -139,7 +180,7 @@ def index(request):
                     if 'year' not in request.POST and (execution.parameters.get('fact_year') or 0) >= 2026:
                         raise ValidationError('Обновите страницу для выбора года выплаты.')
                     if 'year' in request.POST and execution.parameters.get('fact_year')!=selected_year:raise ValidationError('Источник относится к другому году.')
-                    batch=service.create(request.user,execution=execution,**values)
+                    batch=service.create(actor,execution=execution,**values)
                 return redirect('motivation_distribution_detail',pk=batch.pk)
             except (ValidationError,IntegrityError) as exc:
                 form.add_error(None,'Распределение уже создано.' if isinstance(exc,IntegrityError) else exc)
@@ -178,7 +219,7 @@ def index(request):
         selected_branches=selected_branches,branch_filter_caption=', '.join(options[value] for value in selected_branches if value in options) if 0<len(selected_branches)<=2 else f'Выбрано: {len(selected_branches)}' if selected_branches else 'Все подразделения',
         branch_filter_query=''.join('&branch_filter='+value for value in selected_branches))
     closing.update(registry_rows=registry_rows,registry_counts=registry_counts,selected_year=selected_year,selected_period=selected_period,skip_motivation_workflow=True)
-    return render(request,'admin_motivation/distribution/index.html',{**closing,'displayed_run':snapshot,'source_ready':ready,'can_fao':role_for(request.user,'motivation') in (ADMIN,'Финансист'),'can_edit_distributions':can_edit,'is_admin':is_admin,'archived':archived,'coefficient_form':coefficient_form,'coefficients':coefficients[:200],'form':form,'batches':batches[:200],'sources':[('Д-Москва 2026',latest_calculation('main'))] if selected_year==2026 and selected_period in (4,5) else []})
+    return render(request,'admin_motivation/distribution/index.html',{**closing,'admin_allocation':admin_allocation,'displayed_run':snapshot,'source_ready':ready,'can_fao':role_for(request.user,'motivation') in (ADMIN,'Финансист'),'can_edit_distributions':can_edit,'is_admin':is_admin,'archived':archived,'coefficient_form':coefficient_form,'coefficients':coefficients[:200],'form':form,'batches':batches[:200],'sources':[('Д-Москва 2026',latest_calculation('main'))] if selected_year==2026 and selected_period in (4,5) else []})
 
 
 def snapshot_for(batch,user,version):
@@ -234,7 +275,7 @@ def export(request,batch,snapshot,revision):
 
 
 @require_http_methods(['GET','POST'])
-def detail(request,pk):
+def detail(request,pk, *, allocation_actor=None):
     batch=get_object_or_404(PremiumDistribution.objects.select_related('subdivision','execution'),pk=pk)
     service.authorize(request.user,batch.subdivision)
     can_edit=role_for(request.user,'motivation') in (ADMIN,DIRECTOR,BRANCH_DIRECTOR) and not getattr(request, 'portal_preview_user', None)
@@ -260,14 +301,21 @@ def detail(request,pk):
                 if not request.POST.get('new_employee'):raise ValidationError('Выберите сотрудника для добавления.')
                 action='save'
             changes={r['id']:{'amount':request.POST.get('amount_'+r['id'],r['amount'] if batch.source.get('workflow',{}).get('rebalance_policy')=='shared-payments-v1' else ''),'comment':request.POST.get('comment_'+r['id'],''),'weight':request.POST.get('weight_'+r['id'],r.get('weight','0')),'direct_amount':request.POST.get('sales_amounts')=='1'} for r in batch.rows}
-            batch=service.update(request.user,pk,int(request.POST.get('revision','0')),changes,action=action,
-                addition={'kinds':{kind:request.POST.get('kpi_kind_'+kind,'1') for kind in service.KINDS},'people':{key[len('kpi_person_'):]:value for key,value in request.POST.items() if key.startswith('kpi_person_')},'director':request.POST.get('new_director',''),'direct_amount':request.POST.get('sales_amounts')=='1','employee':request.POST.get('new_employee','') if not creating else '', 'create':creating,'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','kind':request.POST.get('new_kind',''),'payment':request.POST.get('new_payment','')},comment=request.POST.get('reason',''))
+            comment = request.POST.get('reason','')
+            if allocation_actor:
+                comment = f'Распределение администратором в режиме директора (ID {request.user.pk}).'
+            batch=service.update(allocation_actor or request.user,pk,int(request.POST.get('revision','0')),changes,action=action,
+                addition={'kinds':{kind:request.POST.get('kpi_kind_'+kind,'1') for kind in service.KINDS},'people':{key[len('kpi_person_'):]:value for key,value in request.POST.items() if key.startswith('kpi_person_')},'director':request.POST.get('new_director',''),'direct_amount':request.POST.get('sales_amounts')=='1','employee':request.POST.get('new_employee','') if not creating else '', 'create':creating,'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','kind':request.POST.get('new_kind',''),'payment':request.POST.get('new_payment','')},comment=comment)
             messages.success(request,'Распределение завершено. Excel и ссылка готовы для передачи финансистам.' if batch.state=='completed' else 'Изменения сохранены.')
+            if allocation_actor and batch.state == 'draft':
+                return redirect(reverse('motivation_distribution_detail',args=[pk]) + '#allocation')
             return redirect('motivation_distribution_detail',pk=pk)
         except (ValidationError,ValueError) as exc:
             messages.error(request,'; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Некорректная версия.')
             # Preserve entered values so an unsuccessful completion never loses work.
             batch.refresh_from_db()
+            if allocation_actor and str(batch.revision) != request.POST.get('revision'):
+                return redirect('motivation_distribution_detail', pk=pk)
             if batch.state=='draft':
                 batch.rows=[{**r,'amount':request.POST.get('amount_'+r['id'],r['amount']),'comment':request.POST.get('comment_'+r['id'],r['comment']),'weight':request.POST.get('weight_'+r['id'],r.get('weight','0'))} for r in batch.rows]
     try:version=int(request.GET['version']) if request.GET.get('version') else None
@@ -284,12 +332,12 @@ def detail(request,pk):
     open_draft = batch.state == 'draft' and not version and not payment_closure
     editable = can_edit and open_draft
     admin_kpi = (open_draft and shared and bool(batch.source.get('director_kpi_base'))
-                 and getattr(request, 'portal_preview_user', None) is not None
-                 and role_for(request.user, 'motivation') == BRANCH_DIRECTOR
-                 and role_for(request.portal_actor, 'motivation') == ADMIN)
+                 and director_preview(request))
     workflow=snapshot.get('source',{}).get('workflow') or {}
     stage=workflow.get('stage','legacy')
     visible_kind={'sales':'Продажи','policies':'Политики','directors':'Директора'}.get(stage) if snapshot['state']=='draft' else None
+    admin_allocation = bool(admin_kpi and visible_kind and batch.source.get('director_kpi'))
+    editable = editable or admin_allocation
     visible_rows=[r for r in snapshot['rows'] if visible_kind is None or r['kind']==visible_kind]
     if visible_kind and not shared:funds=[f for f in funds if f['kind']==visible_kind]
     employees=service.eligible_employees(batch)
@@ -317,7 +365,7 @@ def detail(request,pk):
     from .services.distribution_kpi import presentation as kpi_presentation
     kpi_sections=kpi_presentation(snapshot,request.POST if request.method=='POST' and request.POST.get('action')=='confirm_kpi' else None)
     previous_distribution=snapshot.get('source',{}).get('previous_distribution')
-    return render(request,'admin_motivation/distribution/detail.html',{'admin_kpi':admin_kpi,'kpi_sections':kpi_sections,'previous_distribution':previous_distribution,'skip_motivation_workflow':True,'shared_pool':shared,'can_upgrade_shared':editable and bool(workflow) and not shared,'directors':batch.subdivision.directors.filter(is_archived=False),'can_begin_stages':editable and stage=='legacy' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),'workflow':workflow,'stage':stage,'person_input':{'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','employee':request.POST.get('new_employee',''),'payment':request.POST.get('new_payment','')},'kind_funds':kind_funds,'display_rows':display_rows,'batch':batch,'snapshot':snapshot,'revision':revision,'funds':funds,'editable':editable,
+    return render(request,'admin_motivation/distribution/detail.html',{'admin_allocation':admin_allocation,'admin_kpi':admin_kpi,'kpi_sections':kpi_sections,'previous_distribution':previous_distribution,'skip_motivation_workflow':True,'shared_pool':shared,'can_upgrade_shared':editable and bool(workflow) and not shared,'directors':batch.subdivision.directors.filter(is_archived=False),'can_begin_stages':editable and stage=='legacy' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),'workflow':workflow,'stage':stage,'person_input':{'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','employee':request.POST.get('new_employee',''),'payment':request.POST.get('new_payment','')},'kind_funds':kind_funds,'display_rows':display_rows,'batch':batch,'snapshot':snapshot,'revision':revision,'funds':funds,'editable':editable,
         'payment_closure':payment_closure,'can_mark_paid':(not version or version==batch.revision) and not payment_closure and batch.state=='completed' and role_for(request.user,'motivation') in (ADMIN,FINANCIER),
         'can_reopen':not version and not payment_closure and batch.state=='completed' and role_for(request.user,'motivation') in (ADMIN,DIRECTOR),
         'report_url':url,'mail_url':'mailto:?'+urlencode({'subject':f'Премии: {batch.subdivision} · {batch.year} · {batch.get_period_display()}', 'body':'Распределение премий завершено. Отчёт и Excel: '+url}),
@@ -329,15 +377,12 @@ def preview_director_kpi(request):
     """Review first, then apply only the exact KPI values reviewed by the administrator."""
     from django.core import signing
     from django.db import transaction
-    from base.access import can_access
     from .services.distribution_kpi import factor, presentation
     from .services.distribution_shared import enabled
     from .services.period_closure import ensure_open
 
     actor = request.portal_actor
-    if (not request.portal_preview_user or not can_access(actor, 'admin')
-            or role_for(actor, 'motivation') != ADMIN
-            or role_for(request.user, 'motivation') != BRANCH_DIRECTOR):
+    if not director_preview(request):
         raise PermissionDenied
     action = request.POST.get('action')
     salt = 'distribution.preview-director-kpi'
@@ -387,6 +432,7 @@ def preview_director_kpi(request):
                 batch = service.update(actor, pk, revision, {}, action='edit_kpi', comment=comment)
             service.update(actor, pk, batch.revision, {}, action='confirm_kpi',
                            addition=reviewed['values'], comment=comment)
+        url = reverse('motivation_distribution_detail', args=[pk]) + '#allocation'
         messages.success(request, 'Администратор подтвердил KPI. Распределение перешло на этап продаж.')
     except ValidationError as error:
         messages.error(request, ' '.join(error.messages))

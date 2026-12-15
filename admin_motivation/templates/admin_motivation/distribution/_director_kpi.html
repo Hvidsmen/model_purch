@@ -1,5 +1,5 @@
 {% load report_format %}
-<section id="director-kpi" class="pd-fund" aria-label="KPI директора">
+<section{% if not admin_allocation %} id="director-kpi"{% endif %} class="pd-fund" aria-label="KPI директора">
 <h2>KPI директора</h2>
 <p>Премия по расчёту × коэффициент гендиректора × KPI директора. Оба коэффициента — от 0 до 1. Распределяется фонд после обоих коэффициентов.</p>
 {% if stage == 'kpi' or request.portal_preview_user and snapshot.source.director_kpi_base %}

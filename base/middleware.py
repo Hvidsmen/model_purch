@@ -50,7 +50,7 @@ class PortalAccessMiddleware:
             personal = name in ('index_admin_motivation', 'motivation_reports', 'motivation_reports_next', 'motivation_moscow_reports', 'motivation_main_plan_report', 'motivation_report_all_2026') or (name == 'motivation_report_next' and (view_kwargs.get('kind') in ('mine', 'team', 'detail', 'deals') or view_kwargs.get('kind') == 'registry' and motivation_role in (BRANCH_DIRECTOR, DEPUTY_DIRECTOR, POLITICIAN))) or (name == 'motivation_report' and view_kwargs.get('kind') in report_kinds(request.user))
             shareholder = name in {'motivation_shareholders','motivation_shareholder_report','motivation_shareholder_status','motivation_how_calculated','motivation_coefficient_details', 'motivation_calculation_guide_2026'}
             personal = personal or shareholder
-            branch_tasks = motivation_role == BRANCH_DIRECTOR and name in {'motivation_distributions','motivation_distribution_detail','motivation_preview_director_kpi','motivation_sales_employees'}
+            branch_tasks = motivation_role == BRANCH_DIRECTOR and name in {'motivation_distributions','motivation_distribution_detail','motivation_preview_director_kpi','motivation_preview_allocation','motivation_sales_employees'}
             information = name=='motivation_calculation_guide' and request.method in ('GET','HEAD','OPTIONS')
             static = module == 'django.views.static' and request.path.startswith(settings.STATIC_URL)
             if personal:
