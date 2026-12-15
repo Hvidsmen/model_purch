@@ -12,6 +12,53 @@ from .main_job_forms import MainJobForm
 
 
 class MainJobTests(TestCase):
+    def test_failed_main_diagnostic_is_scoped_and_redacted(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        run = service.start(self.user)
+        url = reverse('motivation_main_job_monitor')
+        params = {'diagnostic': str(run.pk)}
+        self.assertEqual(self.client.get(url, params).status_code, 404)
+        run.state = 'failed'
+        run.error = 'Код: abcdef012345'
+        run.save()
+        self.assertTrue(self.client.get(url).json()['history'][0]['diagnostic'])
+        with TemporaryDirectory() as root, self.settings(BASE_DIR=root):
+            directory = Path(root) / '.local' / 'shareholder-runs'
+            directory.mkdir(parents=True)
+            path = directory / f'{run.pk}.log'
+            marker = f'Shareholder calculation {run.pk} failed, reference '
+            trace = ('\n  File "C:/secret/admin_motivation/services/shareholder_runner.py", line 98\n'
+                     "django.db.utils.ProgrammingError: ('42S22', '[42S22] secret (207) (SQLExecDirectW)')")
+            path.write_text(marker + '123456abcdef' + trace)
+            self.assertNotContains(self.client.get(url, params), '42S22')
+            path.write_text(marker + 'abcdef012345' + trace)
+            response = self.client.get(url, params)
+            self.assertContains(response, 'shareholder_runner.py:98')
+            self.assertContains(response, 'SQLSTATE 42S22, SQL 207')
+            self.assertNotContains(response, 'secret')
+            with patch('admin_motivation.operation_views.can_access', return_value=False), patch(
+                    'admin_motivation.operation_views.role_for', return_value='financier'):
+                self.assertEqual(self.client.get(url, params).status_code, 403)
+            run.main_job = None
+            run.save()
+            self.assertEqual(self.client.get(url, params).status_code, 404)
+
+    def test_cleanup_does_not_mask_original_sql_failure(self):
+        run = service.start(self.user)
+        conn, cursor = Mock(), Mock()
+        cursor.fetchone.return_value = (0,)
+        cursor.execute.side_effect = [None, RuntimeError("('08S01', 'secret')"), RuntimeError('release')]
+        conn.close.side_effect = RuntimeError('close')
+        with self.assertLogs(service.runner.logger, level='WARNING'):
+            service.runner.run_calculation(run.pk, connector=lambda *args: (conn, cursor))
+        run.refresh_from_db()
+        self.assertEqual(run.state, 'failed')
+        self.assertIn('Подключение', run.stage)
+        self.assertIn('08S01', run.error)
+        self.assertNotIn('secret', run.error)
+        conn.close.assert_called_once()
+
     def setUp(self):
         self.user=authorize_admin(self.client)
         self.moscow=MotivationCalculationSchedule.objects.create(name='Д-Москва 2026',variant='main',fact_year=2026,plan_version='Moscow')

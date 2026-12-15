@@ -407,11 +407,28 @@ def coefficient_edit_log(request, log_id):
 @require_http_methods(['GET'])
 def main_job_monitor(request):
     admin_required(request)
-    from .models import MainCalculationJob
+    from .models import MainCalculationJob, ShareholderCalculation
+    allowed = can_access(request.user, 'motivation_admin')
+    if 'diagnostic' in request.GET:
+        from uuid import UUID
+        from django.http import Http404, HttpResponse
+        from .services.calculation_failure import diagnostic
+        if not allowed:
+            raise PermissionDenied
+        try:
+            pk = UUID(request.GET['diagnostic'])
+        except ValueError:
+            raise Http404
+        failed = get_object_or_404(ShareholderCalculation, pk=pk, main_job_id=1,
+                                   state='failed', as_of__year=2026)
+        response = HttpResponse(diagnostic(failed), content_type='text/plain; charset=utf-8')
+        response['Content-Disposition'] = f'attachment; filename="calculation-{pk}.txt"'
+        return response
     job=MainCalculationJob.objects.select_related('last_run').filter(pk=1).first() or MainCalculationJob(pk=1)
     run=job.last_run
     return JsonResponse({'state':run.state if run else 'unconfigured' if not job.owner_id else 'ready',
         'stage':run.stage if run else 'Настройте задание' if not job.owner_id else 'Готов к запуску',
         'history':[{'id':str(r.pk),'state':r.state,'stage':r.stage,'error':r.error,
+            'diagnostic':allowed and r.state=='failed',
             'created_at':timezone.localtime(r.created_at,ZoneInfo('Europe/Moscow')).strftime('%d.%m.%Y %H:%M'),
             'url':reverse('motivation_shareholder_report',args=[r.pk,'team'])} for r in job.runs.order_by('-created_at')[:30]]})

@@ -15,6 +15,12 @@
         link.href = row.url;
         link.textContent = row.created_at;
         line.append(link, document.createTextNode(' · ' + row.stage + (row.error ? ' · ' + row.error : '')));
+        if (row.diagnostic) {
+          const download = document.createElement('a');
+          download.href = card.dataset.mainJobMonitor + '?diagnostic=' + encodeURIComponent(row.id);
+          download.textContent = 'Скачать диагностику';
+          line.append(' · ', download);
+        }
         history.append(line);
       }
       if (!data.history.length) history.textContent = 'Запусков пока нет.';

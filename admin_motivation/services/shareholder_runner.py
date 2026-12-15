@@ -55,10 +55,14 @@ def launch(run):
         ShareholderCalculation.objects.filter(pk=run.pk,state='queued').update(state='failed',error='Не удалось запустить отдельный процесс расчёта.',stage='Ошибка запуска',completed_at=timezone.now())
 
 
-def progress(run,text):ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(stage=text)
+def progress(run,text):
+    run.stage = text
+    run._dataset = None
+    ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(stage=text)
 
 
 def save_query(run,cursor,mode,dataset,sql,args=(),kind=None):
+    run._dataset = dataset
     cursor.execute(sql,*args) if args else cursor.execute(sql)
     fields=[column[0] for column in cursor.description]
     from django.db.models import Max
@@ -91,6 +95,7 @@ def save_query(run,cursor,mode,dataset,sql,args=(),kind=None):
         from .report_read_models import model_for
         if model_for(dataset):
             run._read_counts[dataset] = run._read_counts.get(dataset,0)+count
+    run._dataset = None
     return count
 
 
@@ -282,7 +287,13 @@ def execute(run,connector=None):
             try:
                 if locked:
                     cursor.execute("EXEC sys.sp_releaseapplock @Resource=N'PortalMotivationCalculation',@LockOwner=N'Session';")
-            finally:connection.close()
+            except Exception:
+                logger.warning('Failed to release SQL lock for %s', run.pk, exc_info=True)
+            finally:
+                try:
+                    connection.close()
+                except Exception:
+                    logger.warning('Failed to close SQL connection for %s', run.pk, exc_info=True)
 
 
 def run_calculation(pk,connector=None):
@@ -305,7 +316,13 @@ def run_calculation(pk,connector=None):
             elif re.search(r'\(5008[234]\)',str(error)):reason='Не удалось проверить доли, сохранность плана или утверждённые коэффициенты Ростова/Питера. Результаты не опубликованы.'
             elif re.search(r'\(50081\)',str(error)):reason='Не найдены выгруженные ставки куратора. Проверьте назначения и выгрузку утверждённой версии.'
             elif re.search(r'\(50040\)',str(error)):reason='Нет совместимого подготовленного факта. Обновите подготовку в Центре расчётов.'
-        ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(state='failed',stage='Расчёт остановлен',error=reason+' Код: '+reference,completed_at=timezone.now())
+            else:
+                from .calculation_failure import sql_reason
+                reason = sql_reason(str(error)) or reason
+        stage = 'Расчёт остановлен · ' + run.stage
+        if getattr(run, '_dataset', None):
+            stage += ' · ' + run._dataset
+        ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(state='failed',stage=stage[:200],error=reason+' Код: '+reference,completed_at=timezone.now())
         # Incomplete financial rows are never useful report data.
         from ..models import ShareholderPeriodRead
         ShareholderPeriodRead.objects.filter(calculation=run).delete()
