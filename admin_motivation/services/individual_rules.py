@@ -159,10 +159,17 @@ def patch(source,table=TABLE,curator=False):
     if len(candidates)!=1 or points!=2:
         raise ValidationError('Не найдена точка применения индивидуальных правил перед сохранением факта и объединением плана. Обновите SQL-задание расчёта.')
     locations=candidates[0]
+    # The native plan can be numbered (e.g. #plan_2024). Match the table
+    # built before PlanFact, using the same naming convention as the split.
+    plans = set(re.findall(r'\bINTO\s+(#plan(?:_[0-9]+)?)(?![\w#$@])',
+                           code[:locations[1]], re.I))
+    if len(plans) != 1:
+        raise ValidationError('Не удалось однозначно определить временную таблицу плана для индивидуальных правил. Проверьте SQL-задание расчёта.')
+    plan_table, = plans
     variable='@PortalIndividualScope'+('Snapshot' if table==TEMP else 'Main')+('Curator' if curator else '')
     from .motivation_exclusions import group_sql
     statements=[]
-    for relation,kind in (('#fact','ТипКоэф'),('#plan','TypeCoeff_')):
+    for relation,kind in (('#fact','ТипКоэф'),(plan_table,'TypeCoeff_')):
         type_expr=("CASE WHEN p.["+kind+"]=N'Директора' THEN N'Кураторы' ELSE p.["+kind+"] END") if curator else 'p.['+kind+']'
         statements.append(f'''DELETE p FROM {relation} p WHERE EXISTS(SELECT 1 FROM {table} r
  WHERE r.Author=p.[АвторСделки] AND r.Subdivision=p.[Подразделение] AND r.Kind={type_expr}

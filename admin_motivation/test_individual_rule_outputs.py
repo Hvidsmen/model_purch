@@ -36,6 +36,24 @@ class IndividualOutputTests(SimpleTestCase):
                         self.assertEqual(rules.patch(sql,table=table,curator=curator),sql)
                         if curator:self.assertIn("THEN N'Кураторы'",sql)
 
+    def test_numbered_plan_preserves_spelling_and_ignores_comments_and_literals(self):
+        for private in (False, True):
+            for table, curator in ((rules.TABLE, False), (rules.TEMP, True)):
+                source = ("/* SELECT 1 INTO #plan */ SELECT N'INTO #plan_2001'; " +
+                          output_source(private).replace('INTO #plan;', 'INTO #Plan_2024;'))
+                sql = rules.patch(source, table=table, curator=curator)
+                self.assertIn('DELETE p FROM #Plan_2024 p WHERE', sql)
+                self.assertNotIn('DELETE p FROM #plan p', sql)
+                self.assertEqual(rules.patch(sql, table=table, curator=curator), sql)
+                self.assertEqual(rules.strip(sql), source)
+
+    def test_missing_late_or_ambiguous_plan_is_rejected(self):
+        source = output_source(True)
+        for replacement in ('', 'SELECT 1 INTO #plan_other;',
+                            'SELECT 1 INTO #plan; SELECT 1 INTO #plan_2024;'):
+            with self.assertRaises(ValidationError):
+                rules.patch(source.replace('SELECT 1 INTO #plan;', replacement) + ' SELECT 1 INTO #plan;')
+
     def test_missing_mixed_or_ambiguous_outputs_still_fail_closed(self):
         private=output_source(True)
         mixed=private.replace('tempdb..#share_plan_fact','DataWH.motivation.PlanFact')
