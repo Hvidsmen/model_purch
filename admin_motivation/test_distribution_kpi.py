@@ -110,3 +110,35 @@ class DirectorKpiWorkflowTests(TestCase):
         book=load_workbook(BytesIO(b''.join(response.streaming_content)))
         self.assertEqual(list(book['KPI директора'].values)[1][3:6],(80,'0.5',40))
         book.close()
+
+    def test_branch_director_revises_admin_kpi_in_open_distribution(self):
+        from django.contrib.auth.models import User, Group
+        from base.access import BRANCH_DIRECTOR
+        from base.models import PortalReportGroup
+        batch = self.confirm_kpi(self.batch(confirm_kpi=False), kinds={'Политики': '0.5'})
+        base = batch.source['director_kpi_base']
+        actor = User.objects.create_user('branch-kpi')
+        group = Group.objects.create(name='KPI branch')
+        scope = PortalReportGroup.objects.create(group=group, portal_role=BRANCH_DIRECTOR)
+        scope.subdivisions.add(self.branch)
+        actor.groups.add(Group.objects.get(name=BRANCH_DIRECTOR), group)
+        self.client.force_login(actor)
+        url = reverse('motivation_distribution_detail', args=[batch.pk])
+        index = reverse('motivation_distributions')
+        page = self.client.get(index, {'year': 2025, 'period': 4})
+        self.assertContains(page, 'Изменить KPI директора')
+        self.assertContains(self.client.get(url), 'Изменить KPI директора')
+        old_rows = batch.rows
+        response = self.client.post(url, {'revision': batch.revision, 'action': 'edit_kpi'}, follow=True)
+        self.assertContains(response, 'Повторное подтверждение сбросит ручные назначения')
+        batch.refresh_from_db()
+        self.assertEqual(batch.rows, old_rows)
+        self.assertEqual(batch.source['workflow']['stage'], 'kpi')
+        response = self.client.post(url, {'revision': batch.revision, 'action': 'confirm_kpi',
+                                          'kpi_kind_Политики': '0.8'})
+        self.assertEqual(response.status_code, 302)
+        batch.refresh_from_db()
+        self.assertEqual(batch.source['director_kpi_base'], base)
+        self.assertEqual(batch.source['director_kpi']['actor'], actor.pk)
+        self.assertEqual(batch.source['workflow']['stage'], 'sales')
+        self.assertEqual(next(r for r in batch.rows if r['kind']=='Политики')['original'], '80.00')
