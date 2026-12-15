@@ -175,6 +175,11 @@ def load(run,query,periods,kinds,*,audit=True,cache_result=False):
 def _cached_load(run,query,periods,kinds,*,audit=True,cache_result=False,minimum_only=False,compact=False):
     """Cache only immutable plan estimates, never live CEO/KPI/distribution data."""
     def build():
+        if minimum_only and compact:
+            from .report_metrics import minimum
+            prepared = minimum(run, query, periods, kinds)
+            if prepared is not None:
+                return prepared
         rows=_load(run,query,periods,kinds,audit=audit,minimum_only=minimum_only)
         return compact_minimum(rows) if minimum_only and compact else rows
     if not cache_result or not run.completed_at or run.state!='completed':

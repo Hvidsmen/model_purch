@@ -132,6 +132,9 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     multipliers=ReportMultipliers(physical=True,mode=run.metadata.get('manager_correction_mode','legacy'))
     from .shareholder_original_rules import enabled,attach
     original_rules=enabled(run)
+    from . import report_metrics
+    sql_metrics = run.scenario == 'combined' and report_metrics.active(run)
+    compact = sql_metrics and not detailed and not defer_detail
     matching=matcher(query);personal_matching=matcher(query,products=False)
     sections=[];rows=[];performance=[];department=[];coefficient_performance=[]
     lifetime_total=ZERO
@@ -147,7 +150,9 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         from .report_read_models import ready as indexed_ready
         indexed_run=indexed_ready(run)
         if indexed_run:
-            raw=list(records(run,'report_'+tag,query=query,products=False))
+            raw = report_metrics.compact_inputs(run, 'report_'+tag, query) if compact else None
+            if raw is None:
+                raw=list(records(run,'report_'+tag,query=query,products=False))
             basis=None
             with execution_basis():
                 basis_inputs=list(records(run,'basis_'+tag,query=query,author=False,products=False))
@@ -184,6 +189,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             eligibility=(r for r in records(run,'eligibility_'+tag,query=query,products=False)
                          if (r.get('Подразделение'),r.get('АвторСделки'),r.get('Год')) in identities)
             selected=attach(selected,eligibility,curator=tag=='cur')
+        amounts = None
         if include_lifetime_total:
             # Reuse the already authorized, product-filtered source. Do not
             # fetch the snapshot again or build an all-period product tree.
@@ -191,7 +197,11 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             all_filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in all_codes])
             from .first_quarter_inputs import normalize
             from .manager_detail import period_motivation_summary
-            lifetime_summary=period_motivation_summary(normalize(all_filtered),currency)
+            if sql_metrics and all_filtered:
+                amounts = report_metrics.payments(run, 'report_'+tag, query, all_codes, kind, currency, all_filtered, multipliers)
+            lifetime_summary=period_motivation_summary(amounts if amounts is not None else normalize(all_filtered),currency)
+            if amounts is not None:
+                amounts = [row for row in amounts if row['code'] in periods]
             year_indexes=[i for i,c in enumerate(lifetime_summary['columns']) if period_code(c['label'])=='5']
             for item in lifetime_summary['rows']:
                 lifetime_total+=sum((value for value in item['values'] if value is not None),ZERO)
@@ -200,12 +210,14 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         else:
             filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in periods])
 
+        if sql_metrics and filtered and not include_lifetime_total:
+            amounts = report_metrics.payments(run, 'report_'+tag, query, periods, kind, currency, filtered, multipliers)
         if detailed and not defer_detail:
-            data=manager_detail_report(filtered,currency,performance_rows=source,include_products=include_products)
+            data=manager_detail_report(filtered,currency,performance_rows=source,include_products=include_products,summary_rows=amounts)
         else:
             from .first_quarter_inputs import normalize
             from .manager_detail import period_motivation_summary
-            data={'period_summary':period_motivation_summary(normalize(filtered),currency),'currency':currency}
+            data={'period_summary':period_motivation_summary(amounts if amounts is not None else normalize(filtered),currency),'currency':currency}
             if defer_detail:
                 data.update(_source_rows=filtered,_performance_rows=source,_deferred_detail=True)
         from .shareholder_regions import enabled as regional_enabled,REGIONS
@@ -233,7 +245,10 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         performance.extend(presentation_rows(perf,kind));department.extend(presentation_rows(dept,DEPARTMENT))
         sections.append({'kind':kind,'data':data})
         annual=defaultdict(lambda:ZERO)
-        annual_source=multipliers.apply([row for row in records(run,'annual_'+tag,query=query) if matching(row)])
+        annual_source = report_metrics.annual_rows(run, 'annual_'+tag, query) if compact else None
+        if annual_source is None:
+            annual_source = [row for row in records(run,'annual_'+tag,query=query) if matching(row)]
+        annual_source = multipliers.apply(annual_source)
         if include_minimum:data['_annual_rows']=annual_source
         for row in annual_source:
             annual[(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',str(row['Квартал']))]+=Decimal(str(row.get('AnnualRUB' if currency=='RUB' else 'AnnualUSD') or 0))

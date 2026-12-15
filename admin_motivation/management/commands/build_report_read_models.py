@@ -8,6 +8,7 @@ class Command(BaseCommand):
     help='Build indexed SQL report tables from an existing completed snapshot; no DWH or premium recalculation.'
 
     def add_arguments(self,parser):
+        parser.add_argument('--status', action='store_true', help='Проверить заполнение без изменения данных.')
         choice=parser.add_mutually_exclusive_group(required=True)
         choice.add_argument('--run',dest='run_id')
         choice.add_argument('--latest',action='store_true')
@@ -20,6 +21,27 @@ class Command(BaseCommand):
             try:run=ShareholderCalculation.objects.filter(pk=options['run_id']).first()
             except (ValidationError,ValueError):raise CommandError('Некорректный идентификатор расчёта.')
         if run is None:raise CommandError('Завершённый расчёт не найден.')
+        if options['status']:
+            from django.db import connection
+            from django.db.models import Count
+            from admin_motivation import models
+            from admin_motivation.services import report_read_models, coefficient_report_store
+            self.stdout.write(f'{run.pk} • {connection.vendor} • {run.state} • {run.scenario}')
+            self.stdout.write(f'Индексированные таблицы: {report_read_models.ready(run)}')
+            self.stdout.write(f'Версия числовых полей: {run.metadata.get("report_metrics_version", "—")}')
+            self.stdout.write(f'Коэффициенты: {coefficient_report_store.ready(run)}')
+            for name in ('Premium', 'Forecast', 'Annual', 'Deal', 'Execution', 'Partner'):
+                model = getattr(models, 'Shareholder'+name+'Read')
+                rows = model.objects.filter(calculation=run)
+                if name == 'Annual':
+                    rows = rows.filter(dataset__startswith='annual_')
+                if hasattr(model, 'metrics_ready'):
+                    result = rows.aggregate(total=Count('pk'), prepared=Count('metrics_ready'))
+                    self.stdout.write(f'{name}: {result["prepared"]} / {result["total"]} строк с числовыми полями')
+                else:
+                    self.stdout.write(f'{name}: {rows.count()} строк')
+            self.stdout.write(f'CoefficientReportSummary: {models.CoefficientReportSummary.objects.filter(calculation=run).count()} строк')
+            return
         try:count=rebuild(run)
         except ValidationError as error:raise CommandError(str(error))
         self.stdout.write(self.style.SUCCESS(f'Готовы отчётные SQL-таблицы: {run.pk}; исходных строк: {count}. Премии не пересчитывались.'))

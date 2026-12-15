@@ -45,13 +45,19 @@ def records(run, kind, *, query=None, start=None, end=None):
             continue
         from .shareholder_scope import permits
         if not permits(row,'deals_'+KINDS[kind],kind=kind,run=run):continue
-        row['ДатаЗакрытияСделки'] = closed
-        if row.get('ДатаОтгрузки'):
-            row['ДатаОтгрузки'] = date.fromisoformat(str(row['ДатаОтгрузки'])[:10])
-        for key, _, type_ in COLUMNS:
-            if type_ in ('money', 'percent', 'raw_percent') and row.get(key) is not None:
-                row[key] = Decimal(str(row[key]))
-        yield row
+        yield decode(row)
+
+
+def decode(stored):
+    row = dict(stored)
+    closed = date.fromisoformat(str(row['ДатаЗакрытияСделки'])[:10])
+    row['ДатаЗакрытияСделки'] = closed
+    if row.get('ДатаОтгрузки'):
+        row['ДатаОтгрузки'] = date.fromisoformat(str(row['ДатаОтгрузки'])[:10])
+    for key, _, type_ in COLUMNS:
+        if type_ in ('money', 'percent', 'raw_percent') and row.get(key) is not None:
+            row[key] = Decimal(str(row[key]))
+    return row
 
 
 def scoped_rows(run,kind,query,*,start=None,end=None):
@@ -79,6 +85,7 @@ def build(run, query, *, load=True):
     allowed_kinds=current.get().kinds if current.get() else list(KINDS)
     options['type'].update(allowed_kinds)
     matched = []
+    page_data = None
     from .report_read_models import ready
     if ready(run):
         if load and '_column_choices' in query:
@@ -96,6 +103,10 @@ def build(run, query, *, load=True):
                 if field not in ('type','subdivision') and not (kind and query.get('subdivision')):continue
                 options[field].update(sql_rows(source_kind,target).values_list(field,flat=True).distinct())
             if load and kind and query.get('subdivision'):
+                from .report_metrics import deal_page
+                page_data = deal_page(run, source_kind, query, sql_rows(source_kind, query))
+                if page_data is not None:
+                    continue
                 for row in records(run,source_kind,query=query,start=values['StartDate'],end=values['EndDate']):
                     if all(not selected[key] or row.get(column) in selected[key] for key,column in FILTER_COLUMNS.items() if key!='type'):
                         matched.append(row)
@@ -122,6 +133,8 @@ def build(run, query, *, load=True):
         choices = options[name] | set(selected[name])
         filters.append(dict(name=name, label=label, multiple=multiple,
                             options=[dict(value=v, selected=v in selected[name]) for v in sorted(v for v in choices if v)]))
+    if page_data is not None:
+        return present_page(page_data, query), filters
     if not load or not kind or not query.get('subdivision'):
         return None, filters
     if query.get('_partner_rows')=='1':
@@ -162,9 +175,13 @@ def build(run, query, *, load=True):
     data = dict(summary=summary, totals=totals, details=list(page), page=page.number,
                 pages=page.paginator.num_pages, offset=(page.number-1)*50)
     if query.get('export')=='xlsx':data['all_details']=matched
+    return present_page(data,query),filters
+
+
+def present_page(data,query):
     result=prepare(data,query)
     selected={i:query.getlist('col_'+str(i)) for i in range(len(COLUMNS))}
     result['column_filters']=True
     for i,column in enumerate(result['columns']):
         column.update(filter_index=i,filter_active=bool(selected[i]),sort_direction=query.get('col_dir','asc') if query.get('col_sort')==str(i) else '')
-    return result,filters
+    return result
