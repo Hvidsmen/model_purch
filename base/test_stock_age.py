@@ -39,6 +39,23 @@ class StockAgeTests(TestCase):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(self.url + "?data=1").status_code, 403)
 
+    @patch("stock_age.views.store.payload")
+    def test_portal_admin_can_view_without_explicit_cost_permission(self, read):
+        ensure_roles()
+        admin = User.objects.create_user("portal-admin")
+        admin.groups.add(Group.objects.get(name=ADMIN))
+        self.assertFalse(admin.has_perm("base.view_stock_age_cost"))
+        req = RequestFactory().get("/split-monitoring/")
+        req.user = admin
+        self.assertIn(self.url, admin_toolbar(req, b"<body></body>").decode())
+        self.client.force_login(admin)
+        with patch("stock_age.release.fetch", return_value=("a"*40, "<body>test</body>")):
+            release.install()
+        self.assertContains(self.client.get(reverse("split_monitoring_updates")), 'id="age-link"')
+        self.assertContains(self.client.get(self.url), "Возраст товарных остатков")
+        read.return_value = gzip.compress(b'{"days":[]}')
+        self.assertEqual(self.client.get(self.url + "?data=1").json(), {"days": []})
+
     def test_explicit_cost_only(self):
         ensure_roles()
         group = Group.objects.get(name=ADMIN)

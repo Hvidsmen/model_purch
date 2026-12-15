@@ -1,3 +1,4 @@
+from base.access import can_access
 from django.conf import settings
 from django.urls import reverse
 from django.utils.html import format_html
@@ -5,7 +6,7 @@ from django.utils.html import format_html
 
 def allowed(user):
     permission = getattr(settings, "STOCK_AGE_PERMISSION", None)
-    return bool(permission and user.has_perm(permission))
+    return can_access(user, "admin") or bool(permission and user.has_perm(permission))
 
 
 def tabs(active=False, *, can_view_age=True):
