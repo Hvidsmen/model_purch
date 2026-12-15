@@ -6,3 +6,16 @@
 <div class="pd-person-cards"><section class="pd-person-card"><h3>Из справочника</h3><p>Сотрудники этого подразделения, которых ещё можно добавить в выбранные фонды.</p><label>Сотрудник<select name="new_employee"><option value="">Выберите сотрудника</option>{% for employee in employees %}<option value="{{ employee.pk }}"{% if employee.pk|stringformat:'s' == person_input.employee %} selected{% endif %}>{{ employee.full_name }}</option>{% endfor %}</select></label><button name="action" value="add_person" class="btn btn-outline-primary">Добавить выбранного сотрудника</button></section>
 <section class="pd-person-card pd-person-card-new"><h3>Новый сотрудник</h3><p>Сохранится в справочнике подразделения и сразу появится в распределении.</p><div class="pd-person-fields"><label>ФИО<input name="new_full_name" value="{{ person_input.full_name }}" maxlength="255" autocomplete="off" placeholder="Фамилия Имя Отчество"></label></div><button name="action" value="add_new_person" class="btn btn-primary">Создать и добавить в продажи</button></section></div>
 <p style="margin:14px 0 0">Новый сотрудник добавляется с нулевой премией. Текущие суммы сохраняются. Табельный номер назначается автоматически.</p></section>
+{% if shared_pool and kind_funds %}
+<section class="pd-fund" aria-label="Равномерное распределение фонда продаж">
+  <h2 style="font-size:16px">Фонд продаж</h2>
+  <p>Кнопка заменит суммы всех сотрудников продаж, включая скрытых поиском. Отрицательные корректировки сохранятся.</p>
+  {% for f in kind_funds %}{% if f.kind == 'Продажи' %}
+  <div class="pd-actions">
+    <strong>{{ f.label }}</strong>
+    <button type="button" class="btn btn-primary" data-equal-sales="{{ f.payment }}" disabled>Распределить поровну</button>
+    <span role="status" class="pd-source">Нет сотрудников для распределения</span>
+  </div>
+  {% endif %}{% endfor %}
+</section>
+{% endif %}
