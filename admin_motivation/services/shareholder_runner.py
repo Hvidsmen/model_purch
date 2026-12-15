@@ -250,6 +250,8 @@ def execute(run,connector=None):
         metadata['partner_premium_version']=PARTNER_VERSION
         from .report_read_models import VERSION as READ_VERSION
         metadata['report_read_models_version']=READ_VERSION
+        from .report_metrics import VERSION as METRICS_VERSION
+        metadata['report_metrics_version']=METRICS_VERSION
         from .plan_execution import VERSION as EXECUTION_VERSION
         metadata['missing_plan_policy']=EXECUTION_VERSION
         from .department_slices import VERSION as SLICE_VERSION

@@ -21,6 +21,7 @@ def write(chunk):
     if model is None:return
     from .reports_next import period_code
     objects=[]
+    from .report_metrics import project
     for position,row in enumerate(chunk.payload):
         values={key:row.get(field) for key,field in FIELDS.items()}
         if values['author'] is None:values['author']=row.get('ScopeAuthor')
@@ -31,7 +32,7 @@ def write(chunk):
         try:closed=date.fromisoformat(str(closed)[:10]) if closed else None
         except ValueError:closed=None
         objects.append(model(calculation_id=chunk.calculation_id,chunk=chunk,position=position,
-            mode=chunk.mode,sequence=chunk.sequence,dataset=chunk.dataset,period=code,closed_date=closed,payload=row,**values))
+            mode=chunk.mode,sequence=chunk.sequence,dataset=chunk.dataset,period=code,closed_date=closed,payload=row,**values,**project(chunk.dataset, row)))
     model.objects.bulk_create(objects,batch_size=500)
 
 
@@ -115,6 +116,7 @@ def rebuild(run):
             for dataset,values in [('basis_'+tag,inputs),('execution_'+tag,execution)]:
                 chunk=models.ShareholderSnapshot.objects.create(calculation=run,mode=mode,dataset=dataset,sequence=0,payload=serial(values))
                 write(chunk)
-        run.metadata={**run.metadata,'report_read_models_version':VERSION}
+        from .report_metrics import VERSION as METRICS_VERSION
+        run.metadata={**run.metadata,'report_read_models_version':VERSION,'report_metrics_version':METRICS_VERSION}
         run.save(update_fields=['metadata'])
     return count

@@ -127,7 +127,7 @@ def period_motivation_summary(rows, currency='USD', pilot=False):
             'totals': summary(rows), 'currency': currency}
 
 
-def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=False, *, include_products=True):
+def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=False, *, include_products=True, summary_rows=None):
     from .first_quarter_inputs import normalize
     rows = normalize(rows)
     if not include_products:
@@ -256,7 +256,7 @@ def manager_detail_report(rows, currency='USD', performance_rows=None, pilot=Fal
     from .curators import finish_report
     return finish_report({'_source_rows': rows, '_performance_rows': performance_rows, 'has_unallocated': any(unallocated_author(row.get('АвторСделки')) for row in rows), 'global_subdivision_mode': global_mode, 'periods': periods, '_include_products': include_products, 'nodes': nodes(rows) if include_products else [], 'detail_totals': blocks(rows, True),
             'headers': [{'label': label, 'detail': index < 13, 'title': f'Средневзвешенный K{index}: Σ(K{index} × O{index}) / Σ(O{index})' if index < 5 else label} for index, label in enumerate(HEADERS)],
-            'cards': [card for card in cards if card['currency'] == currency], 'years': years, 'currency': currency, 'division_performance': performance, 'division_execution': execution, 'period_summary': period_motivation_summary(rows, currency, pilot=pilot)})
+            'cards': [card for card in cards if card['currency'] == currency], 'years': years, 'currency': currency, 'division_performance': performance, 'division_execution': execution, 'period_summary': period_motivation_summary(rows if summary_rows is None else summary_rows, currency, pilot=pilot)})
 
 
 def combine_reports(sections, currency='USD'):

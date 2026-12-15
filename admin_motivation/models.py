@@ -1154,6 +1154,19 @@ class ShareholderReadRow(models.Model):
         abstract = True
 
 class ShareholderPremiumRead(ShareholderReadRow):
+    metrics_ready = models.BooleanField(null=True)
+    formula = models.CharField(max_length=255, null=True)
+    year_key = models.IntegerField(null=True)
+    period_label = models.CharField(max_length=64, null=True)
+    paid_usd = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    paid_rub = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    possible_usd = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    possible_rub = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    plan_usd = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    fact_usd = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    quarter_plan = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    quarter_fact = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+
     class Meta:
         constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_premium_position')]
         indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_premium_identity'),
@@ -1162,6 +1175,12 @@ class ShareholderPremiumRead(ShareholderReadRow):
 
 
 class ShareholderForecastRead(ShareholderReadRow):
+    metrics_ready = models.BooleanField(null=True)
+    minimum_q_usd = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    minimum_y_usd = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    minimum_q_rub = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    minimum_y_rub = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+
     class Meta:
         constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_forecast_position')]
         indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_forecast_identity'),
@@ -1179,6 +1198,13 @@ class ShareholderPartnerRead(ShareholderReadRow):
 
 
 class ShareholderDealRead(ShareholderReadRow):
+    metrics_ready = models.BooleanField(null=True)
+    deal_number = models.CharField(max_length=255, null=True)
+    deal_model = models.CharField(max_length=255, null=True)
+    shipments = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    quarterly = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    annual = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+
     class Meta:
         constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_deal_position')]
         indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_deal_identity'),
@@ -1197,6 +1223,12 @@ class ShareholderExecutionRead(ShareholderReadRow):
 
 
 class ShareholderAnnualRead(ShareholderReadRow):
+    metrics_ready = models.BooleanField(null=True)
+    year_key = models.IntegerField(null=True)
+    kind_key = models.CharField(max_length=64, null=True)
+    annual_usd = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    annual_rub = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+
     class Meta:
         constraints = [models.UniqueConstraint(fields=['chunk','position'], name='read_annual_position')]
         indexes = [models.Index(fields=['calculation','dataset','subdivision','author'], name='read_annual_identity'),
