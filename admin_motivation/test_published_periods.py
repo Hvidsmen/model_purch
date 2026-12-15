@@ -18,6 +18,75 @@ class PeriodTests(TestCase):
             rebuild(self.run)
         self.run.refresh_from_db()
 
+    def test_non_money_exception_keeps_sql_period_summary_and_exact_input(self):
+        from decimal import Decimal
+        from .models import ShareholderPremiumRead
+        chunk = self.run.chunks.get(dataset='report_pol')
+        value = '0.0000000000000000007'
+        chunk.payload[0]['СуммаПланUSDКвартал'] = value
+        chunk.save()
+        self.prepare()
+        self.assertEqual(ShareholderPremiumRead.objects.filter(metrics_ready__isnull=True).count(), 1)
+        self.assertTrue(periods.ready(self.run, 'pol'))
+        rows = periods.read(self.run,'pol',QueryDict())
+        first = next(row for row in rows if row['КварталМотивации']=='1 Квартал')
+        self.assertEqual(first['_personal_inputs']['СуммаПланUSDКвартал'], Decimal(value))
+        self.assertEqual(first['СуммаМотивацииUSDУчетПроцента'], 100)
+        self.assertEqual(first['СуммаМотивацииRURУчетПроцента'], 9000)
+
+    def test_exception_in_same_group_as_ready_row_and_mismatch(self):
+        from .models import ShareholderPremiumRead
+        chunk = self.run.chunks.get(dataset='report_pol')
+        chunk.payload.append(dict(chunk.payload[0], Марка='B', СуммаПланUSD='1e-21'))
+        chunk.save()
+        self.prepare()
+        self.assertEqual(ShareholderPeriodRead.objects.get(period='1').paid_rub, 18000)
+        rows = ShareholderPremiumRead.objects.filter(dataset='report_pol')
+        expected = periods.totals(rows.values_list('payload',flat=True))
+        bad = rows.get(metrics_ready__isnull=True)
+        bad.payload['СуммаМотивацииRURУчетПроцента'] = '8999.9999999999999999999'
+        bad.save(update_fields=['payload'])
+        with self.assertRaisesMessage(ValidationError, 'Сверка'):
+            periods.sql_totals(self.run, 'pol', expected)
+
+    def test_exact_money_too_precise_for_period_uses_verified_product_rows(self):
+        from decimal import Decimal
+        from .models import ShareholderPremiumRead
+        chunk = self.run.chunks.get(dataset='report_pol')
+        value = '100.0000000000000000001'
+        for name in ('СуммаМотивацииUSD','СуммаМотивацииUSDУчетПроцента'):
+            chunk.payload[0][name] = value
+        chunk.save()
+        self.prepare()
+        self.assertFalse(periods.ready(self.run,'pol'))
+        self.assertEqual(self.run.metadata['period_product_fallback'], ['pol'])
+        self.assertFalse(ShareholderPeriodRead.objects.filter(dataset='period_pol').exists())
+        self.assertEqual(ShareholderPremiumRead.objects.get(period='1').payload['СуммаМотивацииUSD'],value)
+        for currency, amount in [('USD', Decimal(value)), ('RUB', 9000)]:
+            query = QueryDict('type=Политики&period=1&currency='+currency)
+            with patch.object(report_metrics,'active',return_value=True), patch.object(
+                    originals.original,'attach',side_effect=AssertionError('live annual')):
+                for detailed in (True, False):
+                    report = reports.data_for(self.run, query, detailed=detailed)
+                    self.assertEqual(report['total'], amount)
+
+        with patch.object(report_metrics,'active',return_value=True), patch.object(
+                originals.original,'attach',side_effect=AssertionError('live annual')):
+            for currency, expected in [('USD',550), ('RUB',49500)]:
+                query = QueryDict('type=Политики&period=5&brand=A&currency='+currency)
+                result = reports.data_for(self.run, query, detailed=False)
+                self.assertEqual(result['total'], expected)
+
+    def test_exact_sum_preserves_low_digits_and_rejects_invalid_money(self):
+        from decimal import Decimal
+        row = originals.row('1',1,1)
+        amount = '12345678901234567890.123456789012345678'
+        row['СуммаМотивацииUSD'] = amount
+        self.assertEqual(periods.totals([row])[periods.key(row)]['possible_usd'], Decimal(amount))
+        for invalid in ('NaN', 'Infinity', 'invalid'):
+            with self.assertRaises(ValidationError):
+                periods.totals([dict(row, СуммаМотивацииUSD=invalid)])
+
     def test_worker_stages_product_rows_before_publication(self):
         from unittest.mock import Mock
         from .services import shareholder_runner as runner

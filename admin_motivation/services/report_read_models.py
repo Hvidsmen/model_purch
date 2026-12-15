@@ -157,6 +157,7 @@ def rebuild(run):
         else:
             run.metadata.pop('period_facts_version',None)
             run.metadata.pop('period_facts_counts',None)
+            run.metadata.pop('period_product_fallback',None)
             run.metadata.pop('verified_read_counts',None)
             models.ShareholderPeriodRead.objects.filter(calculation=run).delete()
         run.save(update_fields=['metadata'])

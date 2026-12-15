@@ -1,7 +1,7 @@
 """Publish employee/period facts from immutable, versioned 2026 product rows."""
 from collections import defaultdict
 from copy import copy
-from decimal import Decimal
+from decimal import Decimal, Inexact, localcontext, DecimalException
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.http import QueryDict
@@ -24,8 +24,17 @@ def supported(run):
             and shareholder_original_rules.enabled(run))
 
 
-def ready(run):
-    return report_read_models.ready(run) and run.metadata.get('period_facts_version') == VERSION
+def ready(run, tag=None):
+    if not report_read_models.ready(run) or run.metadata.get('period_facts_version') != VERSION:
+        return False
+    if tag is None:
+        return any(run.metadata.get('period_facts_counts', {}).values())
+    return tag not in run.metadata.get('period_product_fallback', [])
+
+
+def frozen_products(run, tag):
+    return (report_read_models.ready(run) and run.metadata.get('period_facts_version') == VERSION
+            and tag in run.metadata.get('period_product_fallback', []))
 
 
 def source(run, dataset):
@@ -48,13 +57,27 @@ def key(row):
     return (row.get('Подразделение'),row.get('АвторСделки'),int(row['Год']),row['КварталМотивации'])
 
 
-def totals(rows):
-    result = defaultdict(lambda:dict.fromkeys(MONEY,ZERO))
-    for row in rows:
-        amounts = result[key(row)]
-        for field,label in MONEY.items():
-            amounts[field] += Decimal(str(row.get(label) or 0))
-    return dict(result)
+def totals(rows, result=None):
+    if result is None:
+        result = {}
+    # SQL decimal(38,18) sums can exceed Python's default 28 significant digits.
+    with localcontext() as ctx:
+        ctx.prec = 80
+        ctx.traps[Inexact] = True
+        try:
+            for row in rows:
+                identity = key(row)
+                if identity not in result:
+                    result[identity] = dict.fromkeys(MONEY, ZERO)
+                amounts = result[identity]
+                for field,label in MONEY.items():
+                    amount = Decimal(str(row.get(label) or 0))
+                    if not amount.is_finite():
+                        raise ValidationError('Некорректная сумма премии USD/RUB.')
+                    amounts[field] += amount
+        except DecimalException as exc:
+            raise ValidationError('Не удалось точно сложить суммы премии USD/RUB.') from exc
+    return result
 
 
 def check(actual, expected):
@@ -65,13 +88,23 @@ def check(actual, expected):
 def sql_totals(run, tag, expected):
     # The same SQL GROUP BY is used for filtered product reports. Compare each
     # employee separately so opposite discrepancies cannot cancel each other.
-    groups = report_metrics.grouped(run,'report_'+tag,QueryDict(),MONEY,('year_key','period_label'))
-    if groups is None:
-        raise ValidationError('Есть суммы вне точности отчётных полей. Публикация остановлена.')
+    dataset = 'report_'+tag
+    args = (run, dataset, QueryDict(), MONEY, ('year_key','period_label'))
+    groups = report_metrics.grouped(*args)
+    partial = groups is None
+    if partial:
+        # A rejected projection can be caused by a plan, formula or dimension
+        # as well as money. Read only those exceptions from persisted JSON.
+        groups = report_metrics.grouped(*args, ready_only=True)
+        if groups is None:
+            raise ValidationError('Не удалось проверить подготовленные суммы USD/RUB.')
     values = {}
     for group in groups:
         identity = (group['Подразделение'],group['АвторСделки'],group['year_key'],group['period_label'])
         values[identity] = {field:group[label] or ZERO for field,label in MONEY.items()}
+    if partial:
+        exceptions = report_read_models.queryset(run, dataset).exclude(metrics_ready=True)
+        totals(exceptions.order_by().values_list('payload', flat=True).iterator(chunk_size=500), values)
     check(values,expected)
     return values
 
@@ -144,6 +177,29 @@ def period_facts(run, tag, rows, amounts):
                 **amounts[sub,author,year,label],explanation=serial(details))
 
 
+def fits_period(value):
+    if value is None:
+        return True
+    amount = Decimal(str(value))
+    if not amount.is_finite():
+        raise ValidationError('Некорректное значение в итогах периода.')
+    with localcontext() as ctx:
+        ctx.prec = 38
+        return amount.adjusted() < 20 and amount == amount.quantize(Decimal('1e-18'))
+
+
+def preserve_inputs(fact):
+    # Nullable, non-payment measures can retain extra digits in the same
+    # period record. Do not let the database silently round them.
+    for field in fact._meta.concrete_fields:
+        if getattr(field, 'decimal_places', None) != 18 or not field.null:
+            continue
+        value = getattr(fact, field.name)
+        if not fits_period(value):
+            fact.explanation.setdefault('exact_inputs', {})[field.name] = str(value)
+            setattr(fact, field.name, None)
+
+
 def publish_kind(run, tag):
     from .shareholder_runner import serial
     dataset = 'report_'+tag
@@ -163,7 +219,16 @@ def publish_kind(run, tag):
     check(ShareholderPremiumRead.objects.filter(calculation=run,dataset=dataset).count(),offset)
     expected = totals(attached)
     amounts = sql_totals(run,tag,expected)
+    # Never approximate a monetary total. If the period table cannot hold it,
+    # retain the already reconciled product rows for this role only.
+    if (any(not fits_period(value) for row in amounts.values() for value in row.values())
+            or any(r.get('_source_subdivision') or r.get('_closing_multiplier_applied')
+                   or (not r.get('АвторСделки') and r.get('ScopeAuthor'))
+                   or len(r['КварталМотивации']) > 64 for r in attached)):
+        return None
     facts = list(period_facts(run,tag,attached,amounts))
+    for fact in facts:
+        preserve_inputs(fact)
     if run.metadata.get('manager_correction_mode') == 'period-unified-v1':
         from .published_payments import adjust
         adjust(facts)
@@ -191,9 +256,13 @@ def publish(run, metadata):
         for model in {report_read_models.model_for(dataset) for dataset in expected}:
             actual.update(model.objects.filter(calculation=run).values_list('dataset').annotate(n=Count('pk')))
         check(actual,expected)
-    if not sum(counts.values()):
+    fallback = [tag for tag, count in counts.items() if count is None]
+    for tag in fallback:
+        counts[tag] = 0
+    if not fallback and not sum(counts.values()):
         raise ValidationError('Нет строк для публикации отчётных итогов.')
-    return {'period_facts_version':VERSION,'period_facts_counts':counts,'verified_read_counts':expected}
+    return {'period_facts_version':VERSION,'period_facts_counts':counts,'verified_read_counts':expected,
+            'period_product_fallback':fallback}
 
 
 def read(run, tag, query):
@@ -206,6 +275,10 @@ def read(run, tag, query):
                 'КварталМотивации':record.period_label,'ТипКоэф':TAGS[tag]}
         if not permits(item,'period_'+tag,run=run):
             continue
+        for name, value in record.explanation.get('exact_inputs', {}).items():
+            field = record._meta.get_field(name)
+            if field.null and getattr(field, 'decimal_places', None) == 18:
+                setattr(record, name, Decimal(value))
         item.update({label:getattr(record,field) for field,label in {**MONEY,**QUARTER}.items()})
         item['_shareholder_original_rules'] = True
         item['_period_info'] = record.explanation
