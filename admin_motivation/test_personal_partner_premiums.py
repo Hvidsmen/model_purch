@@ -84,6 +84,4 @@ class PartnerRoleAccessTests(TestCase):
         self.assertEqual(response.context['partner_premiums']['count'],1)
         self.assertEqual(self.client.get(self.url('today'),{**query,'author':self.access_fixtures.OTHER}).status_code,403)
         response=self.client.get(self.url('today'),{**query,'export':'xlsx'})
-        book=load_workbook(BytesIO(b''.join(response.streaming_content)));self.addCleanup(book.close)
-        text=' '.join(str(v) for row in book['Отчёт'].values for v in row)
-        self.assertNotIn('Закрытый партнёр',text)
+        self.assertEqual(response.status_code,403)

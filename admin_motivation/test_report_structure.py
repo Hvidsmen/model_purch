@@ -78,10 +78,8 @@ class MainStructureTests(TestCase):
         self.assertEqual(page.status_code,200);self.assertContains(page,'Иванов');self.assertNotContains(page,'Чужой Сотрудник')
         self.assertEqual(page.context['total'],Decimal(15))
         response=self.client.get(reverse('motivation_main_plan_report',args=[run.pk]),{'excel':'1'})
-        from io import BytesIO
-        from openpyxl import load_workbook
-        book=load_workbook(BytesIO(b''.join(response.streaming_content)))
-        self.assertNotIn('Чужой Сотрудник',str(list(book.active.values)));book.close()
+        self.assertNotContains(page,'?excel=1')
+        self.assertEqual(response.status_code,403)
 
 
 class DistributionSourceTests(TestCase):

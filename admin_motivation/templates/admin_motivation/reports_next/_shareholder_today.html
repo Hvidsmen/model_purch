@@ -1,6 +1,6 @@
 {% load report_format %}
 <div class="today-shell" data-today-report data-today-loaded="{{ today_forecast_ready|yesno:'yes,no' }}" data-today-section="{{ today_section }}" data-today-forecast-url="{{ today_forecast_url }}">
-<header class="today-heading"><div><span class="today-eyebrow">Личный кабинет мотивации</span><h2>{{ today_author }}</h2><p>Данные по {{ run.as_of|date:'d.m.Y' }} включительно · {{ ledger.currency }} · сохранённый расчёт</p></div><a class="today-export" href="{{ export_url }}">Скачать Excel ↗</a></header>
+<header class="today-heading"><div><span class="today-eyebrow">Личный кабинет мотивации</span><h2>{{ today_author }}</h2><p>Данные по {{ run.as_of|date:'d.m.Y' }} включительно · {{ ledger.currency }} · сохранённый расчёт</p></div>{% if not request.excel_export_blocked %}<a class="today-export" href="{{ export_url }}">Скачать Excel ↗</a>{% endif %}</header>
 <nav class="today-periods" aria-label="Периоды премии">{% for tab in today_periods.tabs %}<a href="{{ tab.url }}" data-premium-period="{{ tab.code }}" aria-label="{{ tab.label }}: {% if tab.active %}выбран{% else %}добавить к выбору{% endif %}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}</a>{% endfor %}</nav>
 <p class="today-note">Можно выбрать несколько периодов. Нажмите на период, чтобы добавить или убрать его. Хотя бы один период должен оставаться выбранным.</p>
 
