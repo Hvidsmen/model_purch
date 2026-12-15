@@ -195,6 +195,14 @@ class BranchPrivacyMiddleware:
         finally:
             observed.reset(token)
         try:
+            # Only the curator overview displays real names. Keep related
+            # directories, rate editors, exports and access errors masked.
+            match = getattr(request, 'resolver_match', None)
+            if (match and match.url_name == 'motivation_curator_coefficients'
+                    and request.method == 'GET' and response.status_code == 200
+                    and response.get('Content-Type', '').split(';')[0] == 'text/html'):
+                add_never_cache_headers(response)
+                return response
             refresh = request.method == 'POST' and response.status_code == 200
             if refresh:
                 names.update(collect())

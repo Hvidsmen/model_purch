@@ -24,6 +24,20 @@ class CuratorWorkspaceTests(TestCase):
         self.assertContains(response,reverse('motivation_curators'))
         self.assertEqual(self.client.get(reverse('motivation_curators')).status_code,200)
 
+    def test_real_names_only_on_coefficient_overview(self):
+        branch = Subdivision.objects.create(subdivision_key='Д-Ростов', subdivision_name='Д-Ростов',
+                                            subdivision_global='Д-Ростов', chanel=self.a.chanel)
+        self.employee.assigned_subdivisions().add(branch)
+        for params in ({}, {'version': self.version.pk}):
+            page = self.client.get(reverse('motivation_curator_coefficients'), params)
+            self.assertContains(page, self.employee.full_name)
+            self.assertContains(page, branch.subdivision_name)
+            self.assertIn('no-store', page['Cache-Control'])
+        directory = self.client.get(reverse('motivation_curators'))
+        self.assertNotContains(directory, self.employee.full_name)
+        self.assertNotContains(directory, branch.subdivision_name)
+        self.assertContains(directory, 'Филиал А')
+
     def test_personal_user_cannot_open_workspace(self):
         user=User.objects.create_user('sales-workspace')
         self.client.force_login(user)
