@@ -98,6 +98,43 @@ class BranchPrivacyTests(TestCase):
             self.assertContains(page,'Акимов Андрей')
             self.assertContains(page,BRANCH)
 
+    def test_fund_authors_do_not_mask_kpi_labels_or_fields(self):
+        from admin_motivation.services import distribution_sources
+        from .branch_aliases import observe
+        from .branch_privacy import BranchPrivacyMiddleware
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+
+        batch = distribution_sources.create(self.user, self.run, self.region, 1, 'USD')
+        batch.source['director_kpi_base']['rows'].append(dict(
+            batch.rows[0], kind='Продажи', author='Продажи', payment='quarter'))
+        batch.save(update_fields=['source'])
+        linked = User.objects.create_user('sales-test', first_name='Павел', last_name='Симонов')
+        MotivationReportAccess.objects.create(user=linked, subdivision=self.region, deal_author='Продажи')
+        aliases = collect()
+        self.assertNotIn('Продажи', aliases)
+        self.assertIn('Симонов Павел', aliases)
+        session = self.client.session
+        session['display_authors'] = {'Сотрудник ABCDEF1': 'Продажи'}
+        session.save()
+        page = self.client.get(reverse('motivation_distribution_detail', args=[batch.pk]))
+        self.assertContains(page, '<summary>Продажи</summary>')
+        self.assertContains(page, 'KPI вида Продажи')
+        self.assertContains(page, 'name="kpi_kind_Продажи"')
+        self.assertNotContains(page, BRANCH)
+
+        def report(request):
+            for name in (' ПРОДАЖИ ', 'Политики', 'Директора', 'Кураторы', 'Тестов Пётр'):
+                observe({'Подразделение': BRANCH, 'АвторСделки': name})
+            return HttpResponse('Продажи Политики Директора Кураторы Тестов Пётр')
+
+        request = RequestFactory().get('/admin_motivation/')
+        request.user, request.session = self.user, {}
+        response = BranchPrivacyMiddleware(report)(request)
+        self.assertContains(response, 'Продажи Политики Директора Кураторы Сотрудник ')
+        self.assertNotContains(response, 'Тестов Пётр')
+        self.assertEqual(list(request.session['display_authors'].values()), ['Тестов Пётр'])
+
     def test_saved_distribution_and_xlsx(self):
         from admin_motivation.services import distribution_sources
         batch = distribution_sources.create(self.user,self.run,self.region,1,'USD')

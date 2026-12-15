@@ -22,6 +22,14 @@ def observe(row):
 BRANCH = 'Д-Ростов'
 LABEL = 'Филиал А'
 
+# Report authors can be fund labels rather than individual employees.
+NON_PERSON_AUTHORS = frozenset({'продажи', 'политики', 'директора', 'кураторы', '—', '-', 'без автора'})
+
+
+def is_person_author(value):
+    return bool(value and value.strip() and value.strip().casefold() not in NON_PERSON_AUTHORS)
+
+
 
 def code(text):
     return salted_hmac('portal.branch-demo', text.casefold(), algorithm='sha256').hexdigest()[:7].upper()
@@ -128,7 +136,7 @@ def collect():
         if BRANCH.casefold() not in title.casefold() and 'ростов' in title.casefold():
             aliases[title] = 'Группа ' + code(title)
     for full, number, user_id, author in directory_rows(ids):
-        names = set(filter(None, (full, author)))
+        names = set(filter(is_person_author, (full, author)))
         people.update(names)
         if user_id:
             links[user_id].update(names)
@@ -170,7 +178,7 @@ def collect():
             short_names.setdefault(user.first_name, 'Имя '+tag)
     for name in sorted(filter(None, people), key=lambda x: (-len(x), x)):
         name = name.strip()
-        if name and name not in ('—', '-', 'Без автора'):
+        if is_person_author(name):
             aliases.setdefault(name, 'Сотрудник ' + code(name))
             parts = name.split()
             if len(parts) >= 3:
