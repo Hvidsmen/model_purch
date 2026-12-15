@@ -125,7 +125,7 @@ def filtered_performance(source,stored):
     return result
 
 
-def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False,minimum_summary=False,include_products=True,include_lifetime_total=False):
+def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False,minimum_summary=False,include_products=True,include_lifetime_total=False,include_family_pay=False):
     if run.state!='completed':raise ValidationError('Результаты доступны только после успешного завершения всего задания.')
     periods,kinds=selection(run,query);currency=query.get('currency','USD')
     from .closing_coefficient import ReportMultipliers
@@ -139,6 +139,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     matching=matcher(query);personal_matching=matcher(query,products=False)
     sections=[];rows=[];performance=[];department=[];coefficient_performance=[]
     lifetime_total=ZERO
+    family_pay=defaultdict(lambda: ZERO) if include_lifetime_total and include_family_pay else None
     missing_plan_requires_recalculation=False
     for kind in kinds:
         tag=KINDS[kind]
@@ -217,6 +218,22 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             lifetime_summary=period_motivation_summary(amounts if amounts is not None else normalize(all_filtered),currency)
             if amounts is not None:
                 amounts = [row for row in amounts if row['code'] in periods]
+            if family_pay is not None:
+                from .today_average_rates import add_premiums
+                products_for_pay = all_filtered
+                if use_periods:
+                    # Published person totals lack the product dimension. Sum in SQL
+                    # when available, falling back only to scoped frozen products.
+                    products_for_pay = report_metrics.payments(
+                        run, 'report_'+tag, query, all_codes, kind, currency,
+                        all_filtered, multipliers, by_planning=True) if sql_metrics else None
+                    if products_for_pay is None:
+                        source_products = records(run, 'report_'+tag, query=query, periods=all_codes)
+                        products_for_pay = multipliers.apply([
+                            dict(r, ТипКоэф=kind) for r in source_products
+                            if period_code(r['КварталМотивации']) in all_codes and matching(r)
+                            and (not search or search in str(r.get('АвторСделки') or '').casefold())])
+                add_premiums(family_pay, products_for_pay, currency, original_rules)
             year_indexes=[i for i,c in enumerate(lifetime_summary['columns']) if period_code(c['label'])=='5']
             for item in lifetime_summary['rows']:
                 lifetime_total+=sum((value for value in item['values'] if value is not None),ZERO)
@@ -317,7 +334,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     minimum_rows=load_minimum(run,query,periods,kinds,cache_result=True,compact=minimum_summary) if include_minimum else []
     from .department_slices import read as read_slices,VERSION as SLICE_VERSION
     slices=read_slices(run,query,periods,kinds,rows) if include_slices else []
-    return {'missing_plan_requires_recalculation':missing_plan_requires_recalculation,'lifetime_total':lifetime_total if include_lifetime_total else None,'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('forecast_materialized_version')=='sql-plan-forecast-v1',
+    return {'missing_plan_requires_recalculation':missing_plan_requires_recalculation,'family_pay':family_pay,'lifetime_total':lifetime_total if include_lifetime_total else None,'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('forecast_materialized_version')=='sql-plan-forecast-v1',
         'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
         'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
         'currency':currency,'payout_threshold_year':2026,'payout_threshold_as_of':str(run.as_of),'payout_threshold_timeline':run.configuration.get('payout_threshold_timeline',[]),'payout_threshold':for_date(run.configuration.get('payout_threshold_timeline',[]),run.as_of,run.configuration['payout_threshold'])}

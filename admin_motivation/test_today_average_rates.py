@@ -17,6 +17,16 @@ def ledger(rows,kind='Политики'):
 
 
 class WeightedRateTests(SimpleTestCase):
+    def test_family_amounts_use_payments_not_weighted_rates(self):
+        from collections import defaultdict
+        from .services.today_average_rates import add_premiums
+        amounts = defaultdict(lambda: D(0))
+        rows = [{'ГруппаПлановПродаж': name, 'СуммаМотивацииRURУчетПроцента': value,
+                 'КварталМотивации': '1 Квартал', 'ОстатокRUR': 500}
+                for name, value in [('1. RAC', 40), ('RAC ACC', -5), ('VRF', 50), ('PROF', 25), ('VENT', 10)]]
+        add_premiums(amounts, rows, 'RUB', False)
+        self.assertEqual(amounts, {'RAC': 35, 'VRF': 50, 'PROF': 25, 'Остальное': 10})
+
     def test_average_uses_all_segment_weights_not_mean_of_rates(self):
         data=ledger([row('1. RAC',[100,300,0,100,100],[.01,.02,0,0,.03]),
                      row('1. RAC ACC',[300,100,0,100,0],[.03,.04,0,0,.99]),
@@ -70,3 +80,29 @@ class TodayRateReportTests(TestCase):
         self.assertContains(response,'data-today-average-rates')
         self.assertContains(response,'Остальное')
         self.assertContains(response,'С весом по обороту ОЗС')
+
+
+class PoliticianCardsTests(TestCase):
+    from .test_shareholder_role_access import ShareholderRoleAccessTests as roles
+    setUp = roles.setUp
+    login_role = roles.login_role
+    url = roles.url
+
+    def test_scoped_premiums_department_and_personal_threshold(self):
+        from base.access import POLITICIAN
+        self.login_role(POLITICIAN)
+        page = self.client.get(self.url('today'), {'period':'5'})
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'class="today-rate-premium"', count=5)
+        cards = page.context['today_average_rates'][0]['rows']
+        self.assertEqual([c['premium'] for c in cards], [18000,18000,0,0,0])
+        self.assertContains(page, '18\u00a0000,00 RUB')
+        goal = page.context['today_goals'][0]
+        self.assertEqual(goal['threshold_amount'], goal['plan'] * goal['threshold'])
+        from .templatetags.report_format import report_cash
+        self.assertContains(page, report_cash(goal['threshold_amount'])+' USD')
+        self.assertTrue(page.context['today_department'])
+        self.assertContains(page,'class="today-plan-values"',count=1)
+        first = self.client.get(self.url('today'), {'period':'1'})
+        self.assertIsNone(first.context['today_goals'][0]['threshold_amount'])
+        self.assertEqual(first.context['today_average_rates'][0]['rows'], cards)

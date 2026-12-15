@@ -20,6 +20,21 @@ def group(value):
     return match[1] if match else 'Остальное'
 
 
+def add_premiums(totals, rows, currency, original_rules):
+    """Use the same paid amounts and annual eligibility as the lifetime card."""
+    from .reports import total
+    paid, bonus = (('СуммаМотивацииRURУчетПроцента', 'ОстатокRUR') if currency == 'RUB'
+                   else ('СуммаМотивацииUSDУчетПроцента', 'Остаток'))
+    def identity(row):
+        return row.get('Подразделение'), row.get('АвторСделки')
+    annual = {identity(r) for r in rows if period_code(r.get('КварталМотивации')) == '5'} if original_rules else set()
+    for row in rows:
+        key = group(row.get('ГруппаПлановПродаж'))
+        totals[key] += total([row], paid)
+        if identity(row) in annual:
+            totals[key] += total([row], bonus)
+
+
 def tables(ledger):
     groups={key:[{'sum':ZERO,'weight':ZERO,'missing':False} for _ in range(5)] for key in GROUPS}
     found=False
@@ -51,6 +66,12 @@ def tables(ledger):
         weight=sum((cell['weight'] for cell in cells),ZERO)
         return sum((cell['sum'] for cell in cells),ZERO)/weight if weight!=0 and not any(cell['missing'] for cell in cells) else None
     if not found:return []
-    return [{'period':'За все периоды','rows':[
+    cards = [
         {'label':'Общая ставка','rate':average([cell for cells in groups.values() for cell in cells]),'overall':True},
-        *[{'label':key,'rate':average(groups[key])} for key in GROUPS]]}]
+        *[{'label':key,'rate':average(groups[key])} for key in GROUPS]]
+    amounts = ledger.get('family_pay')
+    if amounts is not None:
+        cards[0]['premium'] = ledger['lifetime_total']
+        for card in cards[1:]:
+            card['premium'] = amounts.get(card['label'], ZERO)
+    return [{'period':'За все периоды','rows':cards}]

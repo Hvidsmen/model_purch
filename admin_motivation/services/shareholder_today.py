@@ -19,7 +19,10 @@ def enrich(context,ledger,display,query,run):
     goals=[]
     for goal in latest.values():
         threshold=goal.get('threshold')
-        goals.append({**goal,'heading':'Личный план' if goal.get('personal_plan') else 'План подразделения' if goal.get('global_scope') else 'База мотивации',
+        plan = goal.get('plan')
+        threshold_amount = (plan * threshold if not goal.get('first_quarter') and
+                            plan is not None and plan > 0 and threshold is not None else None)
+        goals.append({**goal,'threshold_amount':threshold_amount,'heading':'Личный план' if goal.get('personal_plan') else 'План подразделения' if goal.get('global_scope') else 'База мотивации',
             'bar':progress(goal.get('ratio')),'threshold_bar':progress(threshold) if threshold is not None else None})
     # Use the complete branch/type basis, not the general department base
     # or the selected employee's personal share.
