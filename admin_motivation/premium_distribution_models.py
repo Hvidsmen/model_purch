@@ -1,8 +1,20 @@
 """Period-close allocations are independent of replaceable DWH result tables."""
-from django.db import models
+from django.db import models, transaction
 
 
 class PremiumDistribution(models.Model):
+    prepared_revision = models.PositiveIntegerField(null=True)
+
+    def save(self, *args, **kwargs):
+        changed = kwargs.get('update_fields')
+        if not self.shareholder_calculation_id or (changed is not None and
+                not set(changed).intersection({'rows','state','revision','period'})):
+            return super().save(*args, **kwargs)
+        from .services.published_payments import prepare_batch
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            prepare_batch(self)
+
     subdivision = models.ForeignKey('admin_motivation.Subdivision', on_delete=models.PROTECT)
     execution = models.ForeignKey('admin_motivation.MotivationExecution', on_delete=models.PROTECT, null=True, blank=True)
     shareholder_calculation = models.ForeignKey('admin_motivation.ShareholderCalculation', on_delete=models.PROTECT, null=True, blank=True)
@@ -67,6 +79,14 @@ class SalesEmployee(models.Model):
 
 
 class PeriodMotivationCoefficient(models.Model):
+    def save(self, *args, **kwargs):
+        from .services.published_payments import refresh_branch
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            changed = kwargs.get('update_fields')
+            if changed is None or set(changed).intersection({'coefficient','kind_coefficients','personal_coefficients'}):
+                refresh_branch(self)
+
     subdivision = models.ForeignKey('admin_motivation.Subdivision', on_delete=models.PROTECT)
     year = models.PositiveIntegerField()
     period = models.PositiveSmallIntegerField(choices=PremiumDistribution._meta.get_field('period').choices)

@@ -1154,6 +1154,10 @@ class ShareholderReadRow(models.Model):
         abstract = True
 
 class ShareholderPremiumRead(ShareholderReadRow):
+    potential_usd = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    potential_rub = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    bonus_usd = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    bonus_rub = models.DecimalField(max_digits=38, decimal_places=18, null=True)
     metrics_ready = models.BooleanField(null=True)
     formula = models.CharField(max_length=255, null=True)
     year_key = models.IntegerField(null=True)
@@ -1309,3 +1313,60 @@ class CoefficientReportState(models.Model):
     version = models.CharField(max_length=64)
     configuration = models.JSONField(default=dict)
     prepared_at = models.DateTimeField(auto_now=True)
+
+class ShareholderPeriodRead(models.Model):
+    """Uncorrected employee/period facts shared by the three summary reports."""
+    calculation = models.ForeignKey(ShareholderCalculation, on_delete=models.CASCADE)
+    dataset = models.CharField(max_length=32)
+    mode = models.CharField(max_length=12)
+    subdivision = models.CharField(max_length=255, null=True)
+    author = models.CharField(max_length=255, null=True)
+    period = models.CharField(max_length=8)
+    year_key = models.IntegerField()
+    period_label = models.CharField(max_length=64)
+    personal_plan = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    personal_fact = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    rac_numerator = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    rac_weight = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    vrf_numerator = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    vrf_weight = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    prof_numerator = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    prof_weight = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    other_numerator = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    other_weight = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    quarter_plan = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    quarter_fact = models.DecimalField(max_digits=38, decimal_places=18, null=True)
+    paid_usd = models.DecimalField(max_digits=38, decimal_places=18)
+    paid_rub = models.DecimalField(max_digits=38, decimal_places=18)
+    possible_usd = models.DecimalField(max_digits=38, decimal_places=18)
+    possible_rub = models.DecimalField(max_digits=38, decimal_places=18)
+    potential_usd = models.DecimalField(max_digits=38, decimal_places=18)
+    potential_rub = models.DecimalField(max_digits=38, decimal_places=18)
+    bonus_usd = models.DecimalField(max_digits=38, decimal_places=18)
+    bonus_rub = models.DecimalField(max_digits=38, decimal_places=18)
+    adjusted_paid_usd = models.DecimalField(max_digits=38, decimal_places=22, null=True)
+    adjusted_paid_rub = models.DecimalField(max_digits=38, decimal_places=22, null=True)
+    adjusted_possible_usd = models.DecimalField(max_digits=38, decimal_places=22, null=True)
+    adjusted_possible_rub = models.DecimalField(max_digits=38, decimal_places=22, null=True)
+    adjusted_bonus_usd = models.DecimalField(max_digits=38, decimal_places=22, null=True)
+    adjusted_bonus_rub = models.DecimalField(max_digits=38, decimal_places=22, null=True)
+    adjusted_potential_usd = models.DecimalField(max_digits=38, decimal_places=22, null=True)
+    adjusted_potential_rub = models.DecimalField(max_digits=38, decimal_places=22, null=True)
+    closing_factor = models.DecimalField(max_digits=12, decimal_places=4, null=True)
+    explanation = models.JSONField(default=dict)
+
+    class Meta:
+        indexes = [models.Index(fields=['calculation','dataset','subdivision','author'],name='period_read_employee'),
+                   models.Index(fields=['calculation','dataset','period'],name='period_read_scope')]
+
+
+class DistributionPaymentRead(models.Model):
+    batch = models.ForeignKey(PremiumDistribution,on_delete=models.CASCADE,related_name='prepared_payments')
+    revision = models.PositiveIntegerField()
+    kind = models.CharField(max_length=32)
+    author = models.CharField(max_length=255)
+    payment = models.DecimalField(max_digits=28,decimal_places=2)
+    bonus = models.DecimalField(max_digits=28,decimal_places=2)
+
+    class Meta:
+        indexes = [models.Index(fields=['batch','revision','kind'],name='allocation_read_revision')]

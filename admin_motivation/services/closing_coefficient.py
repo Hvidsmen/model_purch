@@ -97,8 +97,7 @@ class ReportMultipliers:
             raise ValidationError('Этот запуск уже содержит прежнюю поправку руководителя. Сохраните задание расчёта и запустите его заново для применения единого коэффициента без повторного умножения.')
         return confirmed if confirmed is not None else Decimal(1)
 
-    def apply(self, rows):
-        if not rows or without_correction.get():return rows
+    def load(self):
         if self.values is None:
             records=list(PeriodMotivationCoefficient.objects.values_list('subdivision__subdivision_key','year','period','coefficient','kind_coefficients','personal_coefficients'))
             self.values={(branch.casefold(),str(year),str(period)):value for branch,year,period,value,_,_ in records}
@@ -118,6 +117,10 @@ class ReportMultipliers:
                 match=re.match(r'^([1-4])\s*кв',name)
                 code=int(match[1]) if match else 5 if name in ('год','year') else None
                 if code:self.templates.append((effective,sub.casefold(),code,Decimal(str(value))))
+
+    def apply(self, rows):
+        if not rows or without_correction.get():return rows
+        self.load()
         if not self.values and (self.mode!='period-unified-v1' or not self.templates):return rows
         from .reports_next import period_code
         from .manager_detail import MONEY_FIELDS
@@ -130,6 +133,12 @@ class ReportMultipliers:
             code=period_code(row.get('КварталМотивации'))
             kind=self.kind or row.get('ТипКоэф');author=row.get('АвторСделки')
             value=self.multiplier(branch,year,code,kind,author)
+            prepared = row.pop('_adjusted_amounts',None)
+            if prepared and prepared[0] == value:
+                row.update(prepared[1])
+                row['_closing_multiplier_applied']=True
+                result.append(row)
+                continue
             for field in (*MONEY_FIELDS,'PotentialCatchupUSD','PotentialCatchupRUB'):
                 if row.get(field) is not None:row[field]=Decimal(str(row[field]))*value
             annual=self.multiplier(branch,year,'5',kind,author)

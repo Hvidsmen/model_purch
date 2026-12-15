@@ -84,8 +84,13 @@ def save_query(run,cursor,mode,dataset,sql,args=(),kind=None):
                         if value.get(field):choices[key].add(str(value[field]))
         chunk=ShareholderSnapshot.objects.create(calculation=run,mode=mode,dataset=dataset,sequence=sequence,payload=payload)
         from .report_read_models import write
-        write(chunk)
+        if not (getattr(run,'_defer_premium',False) and dataset.startswith('report_')):
+            write(chunk)
         sequence+=1;count+=len(payload)
+    if count and getattr(run,'_defer_premium',False):
+        from .report_read_models import model_for
+        if model_for(dataset):
+            run._read_counts[dataset] = run._read_counts.get(dataset,0)+count
     return count
 
 
@@ -117,6 +122,9 @@ def execute(run,connector=None):
     from ..conns import connect_database
     from .manager_detail import grouped_sql
     from .motivation_performance import grouped_sql as performance_sql,department_sql
+    from . import published_periods
+    run._defer_premium = published_periods.supported(run)
+    run._read_counts = {}
     connection=None
     locked=False
     try:
@@ -261,6 +269,9 @@ def execute(run,connector=None):
             from .shareholder_reports import OPTIONS_KEY
             metadata[OPTIONS_KEY]={key:sorted(values) for key,values in run._report_options.items()}
             metadata[OPTIONS_KEY]['author_subdivisions']={author:sorted(getattr(run,'_author_subdivisions',{}).get(author,())) for author in metadata[OPTIONS_KEY]['author']}
+        if run._defer_premium:
+            progress(run,'Подготовка итогов сотрудников и сверка USD/RUB')
+            metadata.update(published_periods.publish(run,metadata))
         progress(run,'Подготовка компактной таблицы коэффициентов')
         from .coefficient_report_store import build as build_coefficients,VERSION as COEFFICIENT_VERSION
         build_coefficients(run,metadata=metadata)
@@ -296,5 +307,7 @@ def run_calculation(pk,connector=None):
             elif re.search(r'\(50040\)',str(error)):reason='Нет совместимого подготовленного факта. Обновите подготовку в Центре расчётов.'
         ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(state='failed',stage='Расчёт остановлен',error=reason+' Код: '+reference,completed_at=timezone.now())
         # Incomplete financial rows are never useful report data.
+        from ..models import ShareholderPeriodRead
+        ShareholderPeriodRead.objects.filter(calculation=run).delete()
         ShareholderSnapshot.objects.filter(calculation=run).delete()
     finally:close_old_connections()

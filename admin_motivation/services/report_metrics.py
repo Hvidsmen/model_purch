@@ -45,6 +45,9 @@ def project(dataset, row):
             if year is not None and (not str(year).isdigit() or len(str(year)) != 4):
                 return {}
             values['year_key'] = int(year) if year is not None else None
+        if fields is PREMIUM and row.get('_shareholder_original_rules'):
+            from .published_periods import EXTRA
+            fields = {**fields, **EXTRA}
         for key, name in fields.items():
             value = row.get(name)
             if value is None:
@@ -182,12 +185,16 @@ def payments(run, dataset, query, periods, kind, currency, filtered, multipliers
     """Sum frozen pay before applying the live person/period correction once."""
     fields = {k: v for k, v in PREMIUM.items() if k in
               ('paid_'+currency.lower(), 'possible_'+currency.lower())}
+    from .published_periods import ready as periods_ready
+    prepared = periods_ready(run)
+    remainder = 'ОстатокRUR' if currency == 'RUB' else 'Остаток'
+    if prepared:
+        fields['bonus_'+currency.lower()] = remainder
     groups = grouped(run, dataset, query, fields, ('year_key', 'period_label'), periods)
     if groups is None:
         return None
     # Annual top-ups depend on the exact frozen eligibility gate. Keep their
     # breakdown at product level for personal and team drill-downs.
-    remainder = 'ОстатокRUR' if currency == 'RUB' else 'Остаток'
     bonuses = {}
     def identity(row):
         return (row.get('Подразделение'), row.get('АвторСделки'), str(row.get('Год')),
@@ -195,7 +202,7 @@ def payments(run, dataset, query, periods, kind, currency, filtered, multipliers
     for row in filtered:
         key = identity(row)
         bonuses.setdefault(key, Decimal(0))
-        if row.get('_shareholder_original_rules'):
+        if not prepared and row.get('_shareholder_original_rules'):
             bonuses[key] += Decimal(str(row.get(remainder) or 0))
     for row in groups:
         row['Год'] = row.pop('year_key')
@@ -207,7 +214,8 @@ def payments(run, dataset, query, periods, kind, currency, filtered, multipliers
         consumed(models.ShareholderPremiumRead, aggregate=True)
     result = multipliers.apply(groups)
     for row in result:
-        row[remainder] = bonuses.pop(identity(row), Decimal(0))
+        if not prepared:
+            row[remainder] = bonuses.pop(identity(row), Decimal(0))
         row['_shareholder_original_rules'] = True
     return result
 

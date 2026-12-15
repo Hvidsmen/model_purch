@@ -132,7 +132,10 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     multipliers=ReportMultipliers(physical=True,mode=run.metadata.get('manager_correction_mode','legacy'))
     from .shareholder_original_rules import enabled,attach
     original_rules=enabled(run)
-    from . import report_metrics
+    from . import report_metrics, published_periods
+    prepared = published_periods.ready(run)
+    use_periods = (prepared
+                   and not any(query.getlist(k) for k in ('planning','goods','brand','channel','partner')))
     sql_metrics = run.scenario == 'combined' and report_metrics.active(run)
     compact = sql_metrics and not detailed and not defer_detail
     matching=matcher(query);personal_matching=matcher(query,products=False)
@@ -150,9 +153,13 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         from .report_read_models import ready as indexed_ready
         indexed_run=indexed_ready(run)
         if indexed_run:
-            raw = report_metrics.compact_inputs(run, 'report_'+tag, query) if compact else None
+            raw = None
+            if use_periods:
+                raw = published_periods.read(run,tag,query)
+            elif compact and not prepared:
+                raw = report_metrics.compact_inputs(run, 'report_'+tag, query)
             if raw is None:
-                raw=list(records(run,'report_'+tag,query=query,products=False))
+                raw=list(records(run,'report_'+tag,query=query,products=prepared))
             basis=None
             with execution_basis():
                 basis_inputs=list(records(run,'basis_'+tag,query=query,author=False,products=False))
@@ -165,6 +172,13 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             raw=[row for row in records(run,'report_'+tag,query=query,author=False,products=False)
                  if not branches or row.get('Подразделение') in branches]
             basis=raw
+        # A product selection narrows pay, never the employee's target base.
+        personal_base = raw
+        if prepared and not use_periods and raw:
+            base_query = query.copy()
+            for field in ('planning','goods','brand','channel','partner'):
+                base_query.pop(field,None)
+            personal_base = published_periods.read(run,tag,base_query)
         # Summary screens never consume detailed execution rows.
         selected=[row for row in raw if matching(row) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
         from .plan_execution import VERSION as EXECUTION_VERSION
@@ -184,7 +198,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         selected_performance=coefficient_totals(selected,kind,periods,original_rules=original_rules)
         coefficient_performance.extend(selected_performance)
         same_basis=not indexed_run and len(selected)==len(basis)  # selected is a subset of the permitted branch basis.
-        if original_rules:
+        if original_rules and not prepared:
             identities={(r.get('Подразделение'),r.get('АвторСделки'),r.get('Год')) for r in selected}
             eligibility=(r for r in records(run,'eligibility_'+tag,query=query,products=False)
                          if (r.get('Подразделение'),r.get('АвторСделки'),r.get('Год')) in identities)
@@ -197,7 +211,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             all_filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in all_codes])
             from .first_quarter_inputs import normalize
             from .manager_detail import period_motivation_summary
-            if sql_metrics and all_filtered:
+            if sql_metrics and not use_periods and all_filtered:
                 amounts = report_metrics.payments(run, 'report_'+tag, query, all_codes, kind, currency, all_filtered, multipliers)
             lifetime_summary=period_motivation_summary(amounts if amounts is not None else normalize(all_filtered),currency)
             if amounts is not None:
@@ -210,7 +224,15 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         else:
             filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in periods])
 
-        if sql_metrics and filtered and not include_lifetime_total:
+        period_rows = filtered
+        if use_periods and (detailed or defer_detail):
+            # Product details need only the selected periods. The lifetime,
+            # weights, threshold history and annual catch-up are already frozen.
+            amounts = period_rows
+            products = records(run,'report_'+tag,query=query,periods=periods)
+            filtered = multipliers.apply([dict(r,ТипКоэф=kind) for r in products if matching(r)
+                                          and (not search or search in str(r.get('АвторСделки') or '').casefold())])
+        if sql_metrics and not use_periods and filtered and not include_lifetime_total:
             amounts = report_metrics.payments(run, 'report_'+tag, query, periods, kind, currency, filtered, multipliers)
         if detailed and not defer_detail:
             data=manager_detail_report(filtered,currency,performance_rows=source,include_products=include_products,summary_rows=amounts)
@@ -222,13 +244,16 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
                 data.update(_source_rows=filtered,_performance_rows=source,_deferred_detail=True)
         from .shareholder_regions import enabled as regional_enabled,REGIONS
         if detailed and not defer_detail and kind=='Политики' and regional_enabled(run):
-            personal_source=[row for row in raw if personal_matching(row) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
+            personal_source=[row for row in personal_base if personal_matching(row) and (not search or search in str(row.get('АвторСделки') or '').casefold())]
             if personal_source and all(row.get('Подразделение') in REGIONS for row in personal_source):
                 from .shareholder_personal_targets import targets
+                if prepared:
+                    personal_source=[{**r,**r['_personal_inputs']} for r in personal_source]
                 data['personal_plan_targets']=targets(personal_source,periods)
         # Execution figures are already computed for each period. Keep the
         # full premium, basis and annual history for catch-up calculations.
-        perf=filtered_performance(filtered,records(run,'perf_'+tag,query=query,author=False,products=False,periods=periods))
+        performance_reader = published_periods.windows if use_periods else filtered_performance
+        perf=performance_reader(period_rows,records(run,'perf_'+tag,query=query,author=False,products=False,periods=periods))
         if not filtered:
             dept=[]
         else:
@@ -253,12 +278,16 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         for row in annual_source:
             annual[(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',str(row['Квартал']))]+=Decimal(str(row.get('AnnualRUB' if currency=='RUB' else 'AnnualUSD') or 0))
         potential=defaultdict(lambda:ZERO)
-        for row in filtered:
+        for row in period_rows:
             potential[(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',period_code(row['КварталМотивации']))]+=Decimal(str(row.get('PotentialCatchup'+currency) or 0))
         from .detail_summary_breakdown import catchup_by_author
-        bonus_quarters=catchup_by_author(filtered,currency)
+        bonus_quarters=catchup_by_author(period_rows,currency)
         from .zero_premium_reasons import Reasons
-        zero_reasons=Reasons(run,kind,([r for r in raw if personal_matching(r)] if personal else raw),selected,presentation_rows(dept,DEPARTMENT),data['coefficient_performance'],currency)
+        if use_periods:
+            zero_reasons=published_periods.PreparedReasons(selected,currency)
+        else:
+            reason_source = [r for r in personal_base if personal_matching(r)] if personal else personal_base
+            zero_reasons=Reasons(run,kind,reason_source,selected,presentation_rows(dept,DEPARTMENT),data['coefficient_performance'],currency)
         summary=data['period_summary']
         for item in summary['rows']:
             for index,column in enumerate(summary['columns']):

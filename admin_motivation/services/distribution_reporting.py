@@ -16,11 +16,19 @@ def apply(rows,execution,kind,values,periods,*,product_filtered=False,shareholde
     if isinstance(authors,str):authors=[authors]
     if isinstance(branches,str):branches=[branches]
     if branches:batches=batches.filter(subdivision__subdivision_key__in=branches)
+    if shareholder_run is not None:
+        batches = batches.defer('rows').prefetch_related('prepared_payments')
     for batch in batches:
         code=str(batch.period);branch=batch.subdivision.subdivision_key
         if not any(f['kind']==kind for f in batch.funds):continue
         names={r['author'] for r in selected if r['subdivision']==branch and r['code']==code}
-        names.update(r['author'] for r in batch.rows if r['kind']==kind and r['author'])
+        prepared = shareholder_run is not None and batch.prepared_revision == batch.revision
+        if prepared:
+            payouts = {r.author:(r.payment,r.bonus) for r in batch.prepared_payments.all()
+                       if r.kind==kind and r.revision==batch.revision}
+            names.update(payouts)
+        else:
+            names.update(r['author'] for r in batch.rows if r['kind']==kind and r['author'])
         for name in names:
             if authors and name not in authors:continue
             existing=[r for r in selected if r['subdivision']==branch and r['author']==name and r['code']==code]
@@ -30,10 +38,13 @@ def apply(rows,execution,kind,values,periods,*,product_filtered=False,shareholde
                 row={'subdivision':branch,'author':name,'kind':kind,'code':code,'period':'Год' if code=='5' else code+' кв.',
                      'amount':Decimal(0),'bonus':Decimal(0),'total':Decimal(0),'possible':Decimal(0),'currency':values['Currency'],'unallocated':False}
                 rows.append(row);selected.append(row)
-            payments=[r for r in batch.rows if r['kind']==kind and r['author']==name]
-            payment='annual' if code=='5' else 'quarter'
-            row['distributed']=sum((cash(r['amount']) for r in payments if r['payment']==payment),Decimal(0))
-            row['distributed_bonus']=sum((cash(r['amount']) for r in payments if r['payment']=='catchup'),Decimal(0))
+            if prepared:
+                row['distributed'],row['distributed_bonus'] = payouts.get(name,(Decimal(0),Decimal(0)))
+            else:
+                payments=[r for r in batch.rows if r['kind']==kind and r['author']==name]
+                payment='annual' if code=='5' else 'quarter'
+                row['distributed']=sum((cash(r['amount']) for r in payments if r['payment']==payment),Decimal(0))
+                row['distributed_bonus']=sum((cash(r['amount']) for r in payments if r['payment']=='catchup'),Decimal(0))
             row['distributed_total']=row['distributed']+row['distributed_bonus']
             row['distribution_revision']=batch.revision
             row['distribution_source']=batch.source.get('run_id','')

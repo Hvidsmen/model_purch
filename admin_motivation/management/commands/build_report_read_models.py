@@ -11,10 +11,14 @@ class Command(BaseCommand):
         parser.add_argument('--status', action='store_true', help='Проверить заполнение без изменения данных.')
         choice=parser.add_mutually_exclusive_group(required=True)
         choice.add_argument('--run',dest='run_id')
+        choice.add_argument('--catalog-2026', action='store_true', help='Расчёт, отображаемый в каталоге отчётов 2026.')
         choice.add_argument('--latest',action='store_true')
 
     def handle(self,*args,**options):
-        if options['latest']:
+        if options['catalog_2026']:
+            from admin_motivation.report_check import catalog_runs
+            run = catalog_runs().first()
+        elif options['latest']:
             job=MainCalculationJob.objects.select_related('last_run').filter(pk=1,last_run__state='completed').first()
             run=job.last_run if job else ShareholderCalculation.objects.filter(state='completed').order_by('-completed_at','-pk').first()
         else:
@@ -30,7 +34,8 @@ class Command(BaseCommand):
             self.stdout.write(f'Индексированные таблицы: {report_read_models.ready(run)}')
             self.stdout.write(f'Версия числовых полей: {run.metadata.get("report_metrics_version", "—")}')
             self.stdout.write(f'Коэффициенты: {coefficient_report_store.ready(run)}')
-            for name in ('Premium', 'Forecast', 'Annual', 'Deal', 'Execution', 'Partner'):
+            self.stdout.write(f'Итоги периодов: {run.metadata.get("period_facts_version","—")}')
+            for name in ('Period', 'Premium', 'Forecast', 'Annual', 'Deal', 'Execution', 'Partner'):
                 model = getattr(models, 'Shareholder'+name+'Read')
                 rows = model.objects.filter(calculation=run)
                 if name == 'Annual':
