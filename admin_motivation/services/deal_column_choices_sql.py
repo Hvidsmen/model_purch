@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import connection
 from django.db.models import F,Func,TextField
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Collate
+from .sqlserver_collation import BinaryText
 from .deal_presentation import COLUMNS
 from .deal_column_filters import selections,choices
 from .report_read_models import FIELDS
@@ -48,7 +48,7 @@ def column_choices(run,query,values):
         elif field in typed:expression=F(typed[field])
         else:expression=JSONScalar(field)
         if connection.vendor=='microsoft' and COLUMNS[i][2]!='date':
-            expression=Collate(expression,'Latin1_General_100_BIN2')
+            expression=BinaryText(expression)
         expressions['column_'+str(i)]=expression
     source=scoped_rows(run,kind,query,start=values['StartDate'],end=values['EndDate'])
     source=source.annotate(**expressions).order_by().values(*expressions).distinct()

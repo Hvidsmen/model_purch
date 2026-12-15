@@ -5,7 +5,7 @@ from .deal_partners import AMOUNTS
 from .report_evidence import consumed
 from .. import models
 from django.db.models import Count, Sum, F, Func, IntegerField
-from django.db.models.functions import Collate
+from .sqlserver_collation import BinaryText
 
 VERSION = 'sql-metrics-v1'
 PREMIUM = {
@@ -226,7 +226,7 @@ def strict_groups(rows, keys):
         strict = {}
         for key in keys:
             if key != 'year_key':
-                strict['exact_'+key] = Collate(F(key), 'Latin1_General_100_BIN2')
+                strict['exact_'+key] = BinaryText(F(key))
                 strict['bytes_'+key] = Func(F(key), function='DATALENGTH', output_field=IntegerField())
         rows = rows.annotate(**strict)
         keys.extend(strict)
@@ -277,7 +277,7 @@ def deal_page(run, kind, query, rows):
     order = []
     for field in ('deal_number', 'deal_model', 'author'):
         expr = Coalesce(field, Value(''), output_field=CharField())
-        order.append(Collate(expr, 'Latin1_General_100_BIN2') if connection.vendor == 'microsoft' else expr)
+        order.append(BinaryText(expr) if connection.vendor == 'microsoft' else expr)
     source = rows.order_by('-closed_date', *order, 'mode', 'sequence', 'position')
     items = list(source.values_list('payload', flat=True)[offset:offset+50])
     if not all(allowed(row) for row in items):
