@@ -13,7 +13,7 @@ def load(execution, period):
         for row in records(run,'dept_sales'):
             if period_code(row['КварталМотивации'])!=str(period) or str(row['Год'])!=str(run.as_of.year):continue
             branch=row['Подразделение'].casefold()
-            if branch in ('д-москва','термотрейд'):continue
+            if run.as_of.year == 2026 and branch in ('д-москва','термотрейд'):continue
             values={name:Decimal(str(row[field])) if row.get(field) is not None else None for name,field in [('plan','Plan_'),('fact','Fact_')]}
             if branch in result and result[branch]!=values:raise ValidationError('Неоднозначный план-факт сохранённого среза.')
             result[branch]=values
