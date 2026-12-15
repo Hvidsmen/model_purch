@@ -208,6 +208,16 @@ class PeriodTests(TestCase):
         self.assertEqual(data['lifetime_total'],1250)
         self.assertEqual({r['КварталМотивации'] for r in data['sections'][0]['data']['_source_rows']},{'3 Квартал'})
 
+    def test_family_pay_includes_annual_catchup_once_for_all_periods(self):
+        from .services.today_average_rates import tables
+        self.prepare()
+        for active in (False, True):
+            with self.subTest(sql=active), patch.object(report_metrics, 'active', return_value=active):
+                data = reports.data_for(self.run, QueryDict('type=Политики&period=3'),
+                                        personal=True, include_lifetime_total=True, include_family_pay=True)
+                cards = tables(data)[0]['rows']
+                self.assertEqual([c['premium'] for c in cards], [1250, 1250, 0, 0, 0])
+
     def test_diagnostics_and_export(self):
         from django.urls import reverse
         self.prepare()

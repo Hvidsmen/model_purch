@@ -183,7 +183,7 @@ def annual_rows(run, dataset, query):
     return rows
 
 
-def payments(run, dataset, query, periods, kind, currency, filtered, multipliers):
+def payments(run, dataset, query, periods, kind, currency, filtered, multipliers, *, by_planning=False):
     """Sum frozen pay before applying the live person/period correction once."""
     fields = {k: v for k, v in PREMIUM.items() if k in
               ('paid_'+currency.lower(), 'possible_'+currency.lower())}
@@ -192,7 +192,14 @@ def payments(run, dataset, query, periods, kind, currency, filtered, multipliers
     remainder = 'ОстатокRUR' if currency == 'RUB' else 'Остаток'
     if prepared:
         fields['bonus_'+currency.lower()] = remainder
-    groups = grouped(run, dataset, query, fields, ('year_key', 'period_label'), periods)
+    extra = ('year_key', 'period_label')
+    if by_planning:
+        # Only published rows carry the original annual top-up per product.
+        if not prepared:
+            return None
+        if not query.getlist('planning'):
+            extra += ('planning',)
+    groups = grouped(run, dataset, query, fields, extra, periods)
     if groups is None:
         return None
     # Annual top-ups depend on the exact frozen eligibility gate. Keep their
