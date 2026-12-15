@@ -23,8 +23,10 @@ class DirectoryPending(RuntimeError):
     pass
 
 
-def _load_catalog(domain, server, exact, key):
+def _load_catalog(domain, server, exact, key, dns_domain=""):
     command = [sys.executable, '-m', 'base.windows_domains', server, exact] if domain == '__forest__' else [sys.executable, '-m', 'base.directory_search', domain, server, exact]
+    if dns_domain:
+        command.append(dns_domain)
     try:
         process = subprocess.run(command, capture_output=True, timeout=15 if domain == '__forest__' else 120, check=False)
     except subprocess.TimeoutExpired:
@@ -44,7 +46,7 @@ def _load_catalog(domain, server, exact, key):
     return catalog
 
 
-def _background_catalog(domain, server, exact, key):
+def _background_catalog(domain, server, exact, key, dns_domain=""):
     with _jobs_lock:
         job = _jobs.get(key)
         if job is not None and job.done():
@@ -58,7 +60,7 @@ def _background_catalog(domain, server, exact, key):
                     del _jobs[old_key]
             if len(_jobs) >= 2:
                 raise DirectoryPending('Ожидаем завершения текущей загрузки AD…')
-            _jobs[key] = _workers.submit(_load_catalog, domain, server, exact, key)
+            _jobs[key] = _workers.submit(_load_catalog, domain, server, exact, key, dns_domain)
     raise DirectoryPending('Загружаем каталог AD. Первая загрузка может занять до двух минут…')
 
 
@@ -88,10 +90,12 @@ def search_accounts(query, *, background=False, domain=None):
         exact, suffix = exact.rsplit('@', 1)
         domains = domain_map(background=background)
         requested = next((name for name, dns in domains.items() if dns == suffix.casefold()), '')
+    dns_domain = ""
     if requested.casefold() != settings.AD_NETBIOS_DOMAIN.casefold():
         domains = domain_map(background=background)
         if requested.casefold() not in domains:
             raise RuntimeError('Домен не найден среди доменов AD и доверенных доменов Windows. Выберите домен из списка.')
+        dns_domain = domains[requested.casefold()] or ""
     domain = requested
     server = directory_server(domain)
     if not domain:
@@ -102,15 +106,17 @@ def search_accounts(query, *, background=False, domain=None):
     if exact:
         key += ':login:' + exact.casefold()
         catalog = cache.get(key)
+    if exact or server:
+        dns_domain = ""
     if catalog is None and background:
-        catalog = _background_catalog(domain, server, exact, key)
+        catalog = _background_catalog(domain, server, exact, key, dns_domain)
     if catalog is None:
         if not _catalog_lock.acquire(timeout=0.2):
             raise DirectoryPending('Список AD уже загружается. Повторите поиск через несколько секунд.')
         try:
             catalog = cache.get(key)
             if catalog is None:
-                catalog = _load_catalog(domain, server, exact, key)
+                catalog = _load_catalog(domain, server, exact, key, dns_domain)
         finally:
             _catalog_lock.release()
     normalize = lambda text: text.casefold().replace('ё', 'е')
@@ -118,26 +124,58 @@ def search_accounts(query, *, background=False, domain=None):
     return [row for row in catalog if needle in normalize(row['username'] + ' ' + row['full_name'])][:50]
 
 
-def _read_windows_accounts(domain, configured_server='', exact=''):
+def _rediscover_controller(api, domain, dns_domain):
+    # The first member of DOMAIN_CONTROLLER_INFOW is the UNC controller name.
+    class ControllerInfo(ctypes.Structure):
+        _fields_ = [('name', wintypes.LPWSTR)]
+
+    info = ctypes.POINTER(ControllerInfo)()
+    api.DsGetDcNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p,
+                                wintypes.LPCWSTR, wintypes.ULONG, ctypes.POINTER(type(info))]
+    api.DsGetDcNameW.restype = wintypes.DWORD
+    # DS_FORCE_REDISCOVERY | DS_DIRECTORY_SERVICE_REQUIRED | DS_RETURN_DNS_NAME
+    flags = 0x00000001 | 0x00000010 | 0x40000000
+    flags |= 0x00020000 if dns_domain else 0x00010000  # DNS or flat domain name
+    status = api.DsGetDcNameW(None, dns_domain or domain, None, None, flags, ctypes.byref(info))
+    if status:
+        return None
+    try:
+        return info.contents.name if info else None
+    finally:
+        if info:
+            api.NetApiBufferFree(info)
+
+
+def _read_windows_accounts(domain, configured_server='', exact='', dns_domain=''):
     if exact:
         return lookup_account(domain, exact)
     api = ctypes.WinDLL('Netapi32.dll')
-    buffer = ctypes.c_void_p()
-    server = ctypes.c_wchar_p()
-    api.NetGetDCName.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
-    api.NetGetDCName.restype = wintypes.DWORD
     api.NetApiBufferFree.argtypes = [ctypes.c_void_p]
     if configured_server:
-        server.value = '\\\\' + configured_server.lstrip('\\')
-    else:
+        return _enumerate_users(api, domain, '\\\\' + configured_server.lstrip('\\'))
+    buffer = ctypes.c_void_p()
+    api.NetGetDCName.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+    api.NetGetDCName.restype = wintypes.DWORD
+    server = None
+    try:
         status = api.NetGetDCName(None, domain, ctypes.byref(buffer))
         if status:
             raise WindowsDirectoryError('NetGetDCName', status)
-    if not configured_server:
         try:
-            server.value = ctypes.wstring_at(buffer)
+            server = ctypes.wstring_at(buffer)
         finally:
             api.NetApiBufferFree(buffer)
+        return _enumerate_users(api, domain, server)
+    except WindowsDirectoryError as error:
+        if error.code not in (53, 1311, 1355, 1722):
+            raise
+        alternate = _rediscover_controller(api, domain, dns_domain)
+        if not alternate or alternate.casefold() == (server or '').casefold():
+            raise
+        return _enumerate_users(api, domain, alternate)
+
+
+def _enumerate_users(api, domain, server):
     class UserInfo(ctypes.Structure):
         _fields_ = [('name', wintypes.LPWSTR), ('full_name', wintypes.LPWSTR), ('comment', wintypes.LPWSTR), ('flags', wintypes.DWORD), ('user_id', wintypes.DWORD)]
     api.NetUserEnum.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(ctypes.c_size_t)]
@@ -171,7 +209,7 @@ def _read_windows_accounts(domain, configured_server='', exact=''):
 
 if __name__ == '__main__':
     try:
-        accounts = _read_windows_accounts(sys.argv[1], sys.argv[2], sys.argv[3])
+        accounts = _read_windows_accounts(*sys.argv[1:])
         sys.stdout.buffer.write(json.dumps(accounts, ensure_ascii=False).encode('utf-8'))
     except WindowsDirectoryError as error:
         sys.stdout.buffer.write(json.dumps({'error': {'stage': error.stage, 'code': error.code}}).encode('utf-8'))
