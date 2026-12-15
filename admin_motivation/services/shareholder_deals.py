@@ -32,7 +32,10 @@ def records(run, kind, *, query=None, start=None, end=None):
             chunks=run.chunks.filter(dataset='deals_'+KINDS[kind])
             if run.scenario=='combined' or kind=='Кураторы':chunks=chunks.filter(mode='combined')
             for chunk in chunks.only('mode','payload').order_by('mode','sequence').iterator(chunk_size=16):
-                for row in chunk.payload:yield chunk.mode,row
+                from base.branch_aliases import observe
+                for row in chunk.payload:
+                    observe(row)
+                    yield chunk.mode,row
     for source_mode,stored in source():
         row = dict(stored)
         closed = date.fromisoformat(str(row['ДатаЗакрытияСделки'])[:10])

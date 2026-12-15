@@ -104,6 +104,10 @@ def fetch(cursor, sql, args=(), limit=50000, *, canonical_rows=True):
     if len(rows) > limit: raise ValidationError('Слишком много строк. Уточните фильтры отчёта.')
     from .subdivision_aliases import report_rows
     rows = [dict(zip(columns, row)) for row in rows]
+    from base.branch_aliases import observed, observe
+    if observed.get() is not None:
+        for row in rows:
+            observe(row)
     return report_rows(rows) if canonical_rows else rows
 
 
