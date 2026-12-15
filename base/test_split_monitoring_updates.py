@@ -57,7 +57,11 @@ class MonitoringUpdateAccessTests(TestCase):
     def test_toolbar_only_admin_and_real_body_tag(self):
         request=RequestFactory().get('/split-monitoring/');request.user=self.user
         body=b'<html><head><script>let text="<body>";</script></head><body class="native">Original</body></html>'
-        self.grant(ANALYST);self.assertEqual(admin_toolbar(request,body),body)
+        self.grant(ANALYST)
+        analyst = admin_toolbar(request, body)
+        self.assertIn("Карточка линейки RAC".encode(), analyst)
+        self.assertNotIn(b"<form", analyst)
+        self.assertNotIn("Обновить".encode(), analyst)
         self.grant(ADMIN);request.user=User.objects.get(pk=self.user.pk)
         actual=admin_toolbar(request,body)
         self.assertIn(b'<body class="native"><nav',actual)
