@@ -17,11 +17,12 @@ def model_for(dataset):
 def ready(run):return run.state=='completed' and run.metadata.get('report_read_models_version')==VERSION
 
 
-def write(chunk):
+def write(chunk, *, enriched=False, run=None):
     model=model_for(chunk.dataset)
     if model is None:return
     from .reports_next import period_code
-    objects=[]
+    from . import snapshot_insert
+    projected=[]
     from .report_metrics import project
     for position,row in enumerate(chunk.payload):
         values={key:row.get(field) for key,field in FIELDS.items()}
@@ -32,8 +33,16 @@ def write(chunk):
         closed=row.get('ДатаЗакрытияСделки')
         try:closed=date.fromisoformat(str(closed)[:10]) if closed else None
         except ValueError:closed=None
-        objects.append(model(calculation_id=chunk.calculation_id,chunk=chunk,position=position,
-            mode=chunk.mode,sequence=chunk.sequence,dataset=chunk.dataset,period=code,closed_date=closed,payload=row,**values,**project(chunk.dataset, row)))
+        projected.append(dict(position=position,period=code,closed_date=closed,
+                              **values,**project(chunk.dataset, row)))
+    if not projected:
+        return
+    if snapshot_insert.supported(run or chunk):
+        snapshot_insert.insert(model, chunk, projected, enriched)
+        return
+    objects = [model(calculation_id=chunk.calculation_id,chunk=chunk,mode=chunk.mode,
+                     sequence=chunk.sequence,dataset=chunk.dataset,payload=row,**values)
+               for row,values in zip(chunk.payload,projected)]
     model.objects.bulk_create(objects,batch_size=500)
 
 
@@ -127,7 +136,7 @@ def rebuild(run):
         run._read_counts = {}
         for chunk in archive():
             if not (prepare and chunk.dataset.startswith('report_')):
-                write(chunk)
+                write(chunk, run=run)
             if model_for(chunk.dataset) and chunk.payload:
                 run._read_counts[chunk.dataset] = run._read_counts.get(chunk.dataset,0)+len(chunk.payload)
                 count+=len(chunk.payload)
@@ -137,7 +146,7 @@ def rebuild(run):
             inputs,execution=archive_inputs(rows)
             for dataset,values in [('basis_'+tag,inputs),('execution_'+tag,execution)]:
                 chunk=models.ShareholderSnapshot.objects.create(calculation=run,mode=mode,dataset=dataset,sequence=0,payload=serial(values))
-                write(chunk)
+                write(chunk, run=run)
                 if values:
                     run._read_counts[dataset] = run._read_counts.get(dataset,0)+len(values)
         groups.clear()

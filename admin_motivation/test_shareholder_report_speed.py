@@ -122,11 +122,12 @@ class ShareholderReportSpeedTests(TestCase):
 
     def test_only_executive_builds_macro_presentation(self):
         for kind in ('team','mine','registry','detail','executive'):
-            with self.subTest(kind=kind),patch.object(reports,'macro_rows',wraps=reports.macro_rows) as macro:
-                response=self.client.get(self.url(kind),{'type':'Политики','author':'Иванов'})
-            self.assertEqual(response.status_code,200)
-            self.assertEqual(macro.call_count,1 if kind=='executive' else 0)
-            self.assertEqual(response.context['ledger']['total'],1250)
+            for currency, total in [('USD',1250),('RUB',112500)]:
+                with self.subTest(kind=kind,currency=currency),patch.object(reports,'macro_rows',wraps=reports.macro_rows) as macro:
+                    response=self.client.get(self.url(kind),{'type':'Политики','author':'Иванов','subdivision':'Д-Москва','currency':currency})
+                    self.assertEqual(response.status_code,200)
+                    self.assertEqual(macro.call_count,1 if kind=='executive' else 0)
+                    self.assertEqual(response.context['ledger']['total'],total)
 
     def test_removed_forecasts_do_not_walk_registry_matrix(self):
         from .services.detail_summary_breakdown import enrich

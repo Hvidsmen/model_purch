@@ -157,7 +157,7 @@ def publish_kind(run, tag):
     for chunk in source(run,dataset):
         size = len(chunk.payload)
         chunk.payload = serial(attached[offset:offset+size])
-        report_read_models.write(chunk)
+        report_read_models.write(chunk, enriched=True, run=run)
         offset += size
     check(offset,len(attached))
     check(ShareholderPremiumRead.objects.filter(calculation=run,dataset=dataset).count(),offset)
