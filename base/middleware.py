@@ -37,15 +37,20 @@ class PortalAccessMiddleware:
             'motivation_calculation_guide_2026',
         ):
             _report_access.set({'user': request.user})
-        if project == 'motivation' and role_for(request.user, 'motivation') in REPORT_ROLES:
+        motivation_role = role_for(request.user, 'motivation') if project == 'motivation' else None
+        if motivation_role == POLITICIAN:
+            request.excel_export_blocked = True
+            if request.GET.get('excel') or request.GET.get('export') in ('xlsx', 'xls'):
+                return JsonResponse({'error': 'Роль «Политик» не позволяет скачивать отчёты в Excel.'}, status=403)
+        if motivation_role in REPORT_ROLES:
             from django.conf import settings
             from .report_access import politician_scope, report_kinds
             name = match.url_name if match else None
             account_pages = {'index_base', 'portal_login', 'portal_logout', 'portal_windows_login'}
-            personal = name in ('index_admin_motivation', 'motivation_reports', 'motivation_reports_next', 'motivation_moscow_reports', 'motivation_main_plan_report', 'motivation_report_all_2026') or (name == 'motivation_report_next' and (view_kwargs.get('kind') in ('mine', 'team', 'detail', 'deals') or view_kwargs.get('kind') == 'registry' and role_for(request.user, 'motivation') in (BRANCH_DIRECTOR, DEPUTY_DIRECTOR, POLITICIAN))) or (name == 'motivation_report' and view_kwargs.get('kind') in report_kinds(request.user))
-            shareholder = role_for(request.user,'motivation') in REPORT_ROLES and name in {'motivation_shareholders','motivation_shareholder_report','motivation_shareholder_status','motivation_how_calculated','motivation_coefficient_details', 'motivation_calculation_guide_2026'}
+            personal = name in ('index_admin_motivation', 'motivation_reports', 'motivation_reports_next', 'motivation_moscow_reports', 'motivation_main_plan_report', 'motivation_report_all_2026') or (name == 'motivation_report_next' and (view_kwargs.get('kind') in ('mine', 'team', 'detail', 'deals') or view_kwargs.get('kind') == 'registry' and motivation_role in (BRANCH_DIRECTOR, DEPUTY_DIRECTOR, POLITICIAN))) or (name == 'motivation_report' and view_kwargs.get('kind') in report_kinds(request.user))
+            shareholder = name in {'motivation_shareholders','motivation_shareholder_report','motivation_shareholder_status','motivation_how_calculated','motivation_coefficient_details', 'motivation_calculation_guide_2026'}
             personal = personal or shareholder
-            branch_tasks = role_for(request.user,'motivation') == BRANCH_DIRECTOR and name in {'motivation_distributions','motivation_distribution_detail','motivation_sales_employees'}
+            branch_tasks = motivation_role == BRANCH_DIRECTOR and name in {'motivation_distributions','motivation_distribution_detail','motivation_sales_employees'}
             information = name=='motivation_calculation_guide' and request.method in ('GET','HEAD','OPTIONS')
             static = module == 'django.views.static' and request.path.startswith(settings.STATIC_URL)
             if personal:

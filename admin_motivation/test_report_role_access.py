@@ -79,19 +79,19 @@ class ReportRoleAccessTests(TestCase):
             denied = self.client.get(self.url('mine'), {'export': 'xlsx', 'type': 'Директора', 'subdivision': 'Allowed-A', 'author': 'Other director'})
             self.assertEqual(denied.status_code, 403)
 
-    def test_politician_registry_and_excel_force_own_identity(self):
+    def test_politician_registry_scopes_page_and_denies_excel(self):
         self.client.force_login(self.policy)
-        self.assertContains(self.client.get(reverse('index_admin_motivation')), 'Реестр премий к выплате')
-        with patch('admin_motivation.services.reports_next.current_run', return_value=nullcontext()), patch('admin_motivation.services.reports_next.load_report', return_value=self.source(author='Own policy')) as load:
-            for export in ('', 'xlsx'):
-                response = self.client.get(self.url('registry'), {'run': '1', 'export': export, 'author': 'Other', 'subdivision': 'Denied-C', 'type': 'Политики'})
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(load.call_args.args[1]['DealAuthor'], ['Own policy'])
-                self.assertEqual(load.call_args.args[1]['Subdivision'], ['Allowed-A'])
-                if export:
-                    book = load_workbook(BytesIO(b''.join(response.streaming_content)))
-                    self.assertEqual(book['Политики']['B6'].value, 'Own policy')
-                    book.close(); response.close()
+        # The legacy registry only serves the Moscow calculation.
+        branch = self.fixture.branches[0]
+        branch.subdivision_key = 'Д-Москва'
+        branch.save(update_fields=['subdivision_key'])
+        with patch('admin_motivation.services.execution_tracking.latest_for_report', return_value=self.run), patch('admin_motivation.services.reports_next.current_run', return_value=nullcontext()), patch('admin_motivation.services.reports_next.load_report', return_value=self.source(branch='Д-Москва', author='Own policy')) as load:
+            query = {'run': '1', 'author': 'Other', 'subdivision': 'Denied-C', 'type': 'Политики'}
+            response = self.client.get(self.url('registry'), query)
+            self.assertNotContains(response, 'export=xlsx')
+            self.assertEqual(load.call_args.args[1]['DealAuthor'], ['Own policy'])
+            self.assertEqual(load.call_args.args[1]['Subdivision'], ['Д-Москва'])
+            self.assertEqual(self.client.get(self.url('registry'), {**query, 'export': 'xlsx'}).status_code, 403)
             self.assertEqual(self.client.get(self.url('registry'), {'run': '1', 'type': 'Директора'}).status_code, 403)
         self.policy.motivation_report_access.delete()
         self.assertEqual(self.client.get(self.url('registry')).status_code, 403)

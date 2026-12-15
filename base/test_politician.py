@@ -1,5 +1,4 @@
 from datetime import date
-from io import BytesIO
 from unittest.mock import Mock, patch
 import re
 from django.contrib.auth.models import Group, User
@@ -82,14 +81,23 @@ class PoliticianAccessTests(TestCase):
         self.user.save()
         self.assertEqual(self.client.get(reverse('motivation_reports')).status_code, 302)
 
-    def test_excel_cannot_use_another_author(self):
-        data = {'currency': 'USD'}
-        with patch('admin_motivation.report_views.load_report', return_value=data) as read, patch('admin_motivation.services.report_excel.report_excel', return_value=BytesIO(b'file')) as export:
-            response = self.client.get(reverse('motivation_report', args=['manager-detail']), {'export': 'xlsx', 'author': 'Other', 'subdivision': 'Other'})
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(read.call_args.args[1]['DealAuthor'], [self.scope['author']])
-            self.assertEqual(export.call_args.args[1]['Subdivision'], ['Own'])
-            response.close()
+    def test_excel_blocked_before_loading_reports(self):
+        for name, args in (
+            ('motivation_report', ['manager-detail']),
+            ('motivation_report_next', ['mine']),
+            ('motivation_report_all_2026', []),
+            ('motivation_main_plan_report', [1]),
+            *[('motivation_shareholder_report', ['00000000-0000-0000-0000-000000000001', kind])
+              for kind in ('mine', 'today', 'detail', 'deals', 'registry', 'team')],
+        ):
+            with self.subTest(name=name, args=args):
+                query = {'excel': '1'} if name == 'motivation_main_plan_report' else {
+                    'export': 'xlsx', 'author': 'Other', 'table': 'detail',
+                }
+                for method in (self.client.get, self.client.head):
+                    response = method(reverse(name, args=args), query)
+                    self.assertEqual(response.status_code, 403)
+                    self.assertNotIn('Content-Disposition', response)
 
     def test_data_queries_are_scoped_even_if_service_values_are_tampered(self):
         connection, cursor = Mock(), Mock()

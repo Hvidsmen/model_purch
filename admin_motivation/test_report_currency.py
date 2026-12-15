@@ -29,5 +29,12 @@ class ReportCurrencyTests(TestCase):
                 self.assertNotContains(response,'<option value="USD"')
                 self.assertContains(response,'<option value="RUB" selected>RUB</option>')
                 export=self.client.get(self.url('today'),{'currency':'USD','author':fixtures.OWN,'export':'xlsx'})
-                self.assertEqual(export.status_code,200);export.close()
+                if role == POLITICIAN:
+                    self.assertNotContains(response,'Скачать Excel')
+                    self.assertNotContains(response,'export=xlsx')
+                    self.assertEqual(export.status_code,403)
+                else:
+                    self.assertContains(response,'Скачать Excel')
+                    self.assertEqual(export.status_code,200)
+                export.close()
                 self.assertTrue(all(call.args[1]['currency']=='RUB' for call in read.call_args_list))

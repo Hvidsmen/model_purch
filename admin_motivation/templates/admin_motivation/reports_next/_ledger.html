@@ -10,6 +10,6 @@
 {% else %}{% for row in ledger_page %}{% include 'admin_motivation/reports_next/_employee_pivot_row.html' %}{% empty %}<tr><td colspan="{{ presentation.period_columns|length|add:5|add:presentation.show_catchup }}">Нет начислений по выбранным условиям.</td></tr>{% endfor %}{% endif %}
 </tbody><tfoot><tr><th scope="row">Итого по всему отчёту<small>Все страницы, включая нераспределённое</small></th><td></td><td class="num">{{ presentation.base|report_cash }}</td>{% if presentation.show_catchup %}<td class="num">{{ presentation.bonus|report_cash }}</td>{% endif %}<td class="num nr-total-cell">{{ presentation.total|report_cash }}</td>{% for amount in presentation.period_totals %}<td class="num">{{ amount|report_cash }}</td>{% endfor %}<td></td></tr></tfoot></table></div>
 {% if kind == 'team' %}{% include 'admin_motivation/reports_next/_pagination.html' with page=employee_page %}{% else %}{% include 'admin_motivation/reports_next/_pagination.html' with page=ledger_page %}{% endif %}
-{% if ledger.has_unallocated %}<p class="nr-muted">Нераспределённая сумма: {{ presentation.unallocated|report_cash }} {{ ledger.currency }}. Включена в общий итог и Excel.</p>{% endif %}
+{% if ledger.has_unallocated %}<p class="nr-muted">Нераспределённая сумма: {{ presentation.unallocated|report_cash }} {{ ledger.currency }}. Включена в общий итог{% if not request.excel_export_blocked %} и Excel{% endif %}.</p>{% endif %}
 
 {% endif %}

@@ -1,11 +1,9 @@
 from datetime import date
 from decimal import Decimal
-from io import BytesIO
 from copy import deepcopy
 from django.contrib.auth.models import User,Group
 from django.test import TestCase
 from django.urls import reverse
-from openpyxl import load_workbook
 from base.access import ensure_roles,BRANCH_DIRECTOR,DEPUTY_DIRECTOR,POLITICIAN,SALES
 from base.models import PortalReportGroup,MotivationReportAccess
 from .models import Chanel,Subdivision,TypeCoeff,ShareholderSnapshot
@@ -123,14 +121,12 @@ class ShareholderRoleAccessTests(TestCase):
         self.assertEqual({r['kind'] for r in rows},{'Политики','Директора'})
         self.assertEqual(self.client.get(self.url('detail'),{'type':'Директора','author':OTHER}).status_code,403)
 
-    def test_excel_download_contains_only_accessible_identity_and_branch(self):
+    def test_politician_registry_has_no_excel_link_or_download(self):
         self.login_role(POLITICIAN)
+        page=self.client.get(self.url('registry'),{'period':'1'})
+        self.assertNotContains(page,'export=xlsx')
         response=self.client.get(self.url('registry'),{'period':'1','export':'xlsx'})
-        self.assertEqual(response.status_code,200)
-        book=load_workbook(BytesIO(b''.join(response.streaming_content)));self.addCleanup(book.close);response.close()
-        values=[str(v) for ws in book for row in ws.values for v in row if v is not None]
-        self.assertIn(OWN,values);self.assertNotIn(OTHER,values)
-        self.assertNotIn('B',values)
+        self.assertEqual(response.status_code,403)
 
     def test_read_only_users_cannot_create_archive_or_restore_runs(self):
         self.login_role(BRANCH_DIRECTOR)
@@ -160,10 +156,12 @@ class ShareholderRoleAccessTests(TestCase):
         self.login_role(POLITICIAN)
         for query in ({'_choices':'1'},{'run':'1'},{'run':'1','_partner_rows':'1','_partner':'Партнер '+OWN},{'run':'1','export':'csv'},{'run':'1','export':'xlsx'}):
             response=self.client.get(self.url('deals'),query)
-            self.assertEqual(response.status_code,200,query)
             if query.get('export')=='xlsx':
-                book=load_workbook(BytesIO(b''.join(response.streaming_content)));text=str([list(ws.values) for ws in book]);book.close();response.close()
-            else:text=(b''.join(response.streaming_content) if response.streaming else response.content).decode('utf-8-sig');response.close()
+                self.assertEqual(response.status_code,403)
+                continue
+            self.assertEqual(response.status_code,200,query)
+            text=(b''.join(response.streaming_content) if response.streaming else response.content).decode('utf-8-sig')
+            response.close()
             self.assertNotIn(OTHER,text,query)
         self.assertEqual(self.client.get(self.url('deals'),{'_choices':'1','subdivision':'B'}).status_code,403)
 
