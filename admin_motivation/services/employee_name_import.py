@@ -7,11 +7,12 @@ from django.db import transaction
 from django.utils import timezone
 from openpyxl import load_workbook, Workbook
 from openpyxl.utils.exceptions import InvalidFileException
-from ..models import DirectorEmployee, SalesEmployee, PoliticianEmployee, Subdivision, EmployeeDirectoryImportLock
+from ..models import BackOfficeEmployee, DirectorEmployee, SalesEmployee, PoliticianEmployee, Subdivision, EmployeeDirectoryImportLock
 
 KINDS = {
     'directors': ('Директора', DirectorEmployee, 'motivation_director_directory'),
     'politicians': ('Политики', PoliticianEmployee, 'motivation_politicians'),
+    'backoffice': ('Бэк-офис', BackOfficeEmployee, 'motivation_backoffice_employees'),
     'sales': ('Продажи', SalesEmployee, 'motivation_sales_employees'),
 }
 HEADERS = {'фио', 'ф.и.о.', 'фамилия', 'фамилии', 'сотрудник', 'фамилия имя отчество'}
@@ -88,17 +89,18 @@ def read_rows(upload):
 
 def _build(kind, records, *, write=False):
     model=KINDS[kind][1]
+    single_branch = kind in ('sales', 'backoffice')
     people={}
     archived={}
     queryset=model.objects.all().order_by('pk')
-    if kind!='sales':queryset=queryset.prefetch_related('subdivisions')
+    if not single_branch:queryset=queryset.prefetch_related('subdivisions')
     assigned={}
     for person in queryset:
         if person.is_archived:
             archived.setdefault(name_key(person.full_name),[]).append(person)
             continue
         people.setdefault(name_key(person.full_name),[]).append(person)
-        if kind!='sales':assigned[id(person)]={b.pk for b in person.subdivisions.all()}
+        if not single_branch:assigned[id(person)]={b.pk for b in person.subdivisions.all()}
     branches={}
     branch_keys={}
     for branch in Subdivision.objects.all():
@@ -116,7 +118,7 @@ def _build(kind, records, *, write=False):
         branch=candidates[0] if candidates else None
         row['branch']=str(branch) if branch else ''
         matches=people.get(key,[])
-        if kind=='sales':
+        if single_branch:
             exact=[p for p in matches if p.subdivision_id==branch.pk] if branch else matches
             unassigned=[p for p in matches if p.subdivision_id is None and not p.is_archived]
             if branch and not exact and len(unassigned)>1:
@@ -128,26 +130,26 @@ def _build(kind, records, *, write=False):
                 row['error']='Найдено несколько действующих сотрудников с этим ФИО. Уточните справочник перед привязкой филиала.'
                 result.append(row);continue
             person=matches[0] if matches else None
-        if kind=='sales' and branch and person is not None and person.subdivision_id!=branch.pk and any(p.subdivision_id==branch.pk for p in archived.get(key,[])):
-            row['error']='В этом филиале уже есть архивная запись продаж с этим ФИО. Уточните её перед переносом действующего сотрудника.'
+        if single_branch and branch and person is not None and person.subdivision_id!=branch.pk and any(p.subdivision_id==branch.pk for p in archived.get(key,[])):
+            row['error']='В этом филиале уже есть архивная запись сотрудника с этим ФИО. Уточните её перед переносом действующего сотрудника.'
             result.append(row);continue
         if person is None:
             # Archive is not a matching candidate. Preserve an archive-only
             # record rather than reactivate it or collide with a sales key.
             archived_matches=archived.get(key,[])
-            if kind=='sales' and branch:
+            if single_branch and branch:
                 archived_matches=[p for p in archived_matches if p.subdivision_id==branch.pk]
             if archived_matches:
                 row['archived']=True;result.append(row);continue
         if person is None:
             values=dict(full_name=record['name'])
-            if kind=='sales':values['subdivision']=branch
+            if single_branch:values['subdivision']=branch
             person=model.objects.create(**values) if write else model(**values)
             people.setdefault(key,[]).append(person)
-            if kind!='sales':assigned[id(person)]=set()
+            if not single_branch:assigned[id(person)]=set()
             row['action']='create'
         if branch:
-            if kind=='sales':
+            if single_branch:
                 if person.subdivision_id!=branch.pk:
                     person.subdivision=branch
                     if write:person.save(update_fields=['subdivision'])

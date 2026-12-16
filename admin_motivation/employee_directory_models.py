@@ -39,3 +39,21 @@ class EmployeeDirectoryImport(models.Model):
 
 class EmployeeDirectoryImportLock(models.Model):
     kind = models.CharField(max_length=16, primary_key=True)
+
+
+class BackOfficeEmployee(models.Model):
+    full_name = models.CharField(max_length=255)
+    personnel_number = models.CharField(max_length=64, blank=True)
+    subdivision = models.ForeignKey('admin_motivation.Subdivision', on_delete=models.PROTECT, null=True, blank=True)
+    started_on = models.DateField(null=True, blank=True)
+    ended_on = models.DateField(null=True, blank=True)
+    is_archived = models.BooleanField(default=False)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                on_delete=models.SET_NULL, related_name='motivation_backoffice_employee')
+
+    class Meta:
+        ordering = ['full_name', 'pk']
+        constraints = [models.UniqueConstraint(fields=['subdivision', 'full_name'], name='unique_backoffice_employee_name')]
+
+    def __str__(self):
+        return self.full_name

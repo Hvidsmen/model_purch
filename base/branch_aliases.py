@@ -102,6 +102,8 @@ def directory_rows(ids):
     return directors.union(
         rows(m.PoliticianEmployee.objects.filter(subdivisions__in=ids),
              'full_name', 'employee_code', 'user_id', 'deal_author'),
+        rows(m.BackOfficeEmployee.objects.filter(subdivision_id__in=ids),
+             'full_name', 'personnel_number', 'user_id'),
         rows(m.SalesEmployee.objects.filter(subdivision_id__in=ids),
              'full_name', 'personnel_number', 'user_id'),
         rows(m.CuratorEmployee.objects.filter(subdivisions__in=ids),
