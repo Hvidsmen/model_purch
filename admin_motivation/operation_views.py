@@ -247,7 +247,7 @@ def calculation_monitor(request, job_id):
     else:
         state = workflow_context()
         data['workflow'] = {key:state[key] for key in ('export_current','calculated_current','export_label','calculation_label')}
-    if not light and data.get('status') in {'Выполняется','Ожидает запуска','Ошибка'}:
+    if not light and not state.get('main_job_status') and data.get('status') in {'Выполняется','Ожидает запуска','Ошибка'}:
         data['workflow'].update(calculated_current=False,calculation_label=data['status'])
     if execution and execution.state == 'completed' and data.get('status') == 'Завершено':
         params = execution.parameters
