@@ -14,6 +14,9 @@ class PortalAccessMiddleware:
         try:
             return self.get_response(request)
         finally:
+            if hasattr(request, '_before_planning_user'):
+                request.user = request._before_planning_user
+                del request._before_planning_user
             _report_access.reset(token)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
@@ -68,6 +71,12 @@ class PortalAccessMiddleware:
             if json_request:
                 return JsonResponse({'error': 'Ваша роль не разрешает доступ к этому разделу.'}, status=403)
             return render(request, 'base/forbidden.html', status=403)
+        if project == 'split_monitoring' and getattr(match, 'app_name', '') in (
+            'rac_plan', 'vrf_plan', 'prof_plan', 'planfact_portal'
+        ):
+            from .planning_sb import planning_user
+            request._before_planning_user = request.user
+            request.user = planning_user(request.user)
         if project=='purchases' and role_for(request.user,'purchases')==ANALYST:
             from .purchases_access import read_request
             if not read_request(request):

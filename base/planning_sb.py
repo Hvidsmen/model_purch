@@ -4,7 +4,9 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.backends import BaseBackend
+from django.contrib.auth.models import Group
 from django.shortcuts import render
+from django.utils.functional import SimpleLazyObject
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
@@ -28,10 +30,26 @@ GROUPS = ('planfact_viewers', *(code + suffix for code, *_ in PLANS
                                 for suffix in ('_editors', '_owners')))
 
 
+ADMIN_GROUPS = ('planfact_viewers', *(code + '_owners' for code, *_ in PLANS))
+
+
+class PlanningAdmin(SimpleLazyObject):
+    """Expose Planning grants for this request only, preserving the real user ID."""
+    @property
+    def groups(self):
+        return Group.objects.filter(name__in=ADMIN_GROUPS)
+
+
+def planning_user(user):
+    if can_access(user, 'admin'):
+        return PlanningAdmin(lambda: user)
+    return user
+
+
 @never_cache
 @require_safe
 def index(request):
-    user = request.user
+    user = planning_user(request.user)
     groups = set(user.groups.values_list('name', flat=True))
     cards = []
 

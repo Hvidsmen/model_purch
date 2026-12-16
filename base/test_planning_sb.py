@@ -47,3 +47,31 @@ class PlanningPortalTests(TestCase):
         self.assertContains(self.client.get('/split-monitoring/stock-age/'), 'startDashboard')
         self.assertEqual(self.client.get('/split-monitoring/stock-age/?data=1').status_code, 503)
         payload.assert_called_once()
+
+    @override_settings(PLANFACT_BUNDLE_DIR='', VRF_PLAN_FILE='', PROF_PLAN_FILE='')
+    def test_admin_has_owner_access_without_persistent_membership(self):
+        admin = Group.objects.get(name=ADMIN)
+        self.user.groups.add(admin)
+        self.assertNotContains(self.client.get(self.index), 'Нет доступа')
+        self.assertEqual(self.client.get('/planning/rac/history/').status_code, 200)
+        for code in ('vrf', 'prof'):
+            self.assertEqual(self.client.get(f'/planning/{code}/models.js').status_code, 200)
+            # Owner check passed, but there is no data file.
+            self.assertEqual(self.client.get(f'/planning/{code}/plan.csv').status_code, 503)
+        self.assertEqual(self.client.get('/reports/plan-fact/').status_code, 503)
+        self.assertEqual(list(self.user.groups.all()), [admin])
+        self.grant()
+        self.user.groups.remove(admin)
+        self.assertEqual(self.client.get('/planning/rac/history/').status_code, 403)
+
+    def test_preview_uses_employee_permissions(self):
+        from .preview import SESSION_KEY
+        self.grant()
+        actor = User.objects.create_user('sb-admin')
+        actor.groups.add(Group.objects.get(name=ADMIN))
+        self.client.force_login(actor)
+        session = self.client.session
+        session[SESSION_KEY] = {'actor': str(actor.pk), 'target': self.user.pk}
+        session.save()
+        self.assertContains(self.client.get(self.index), 'Нет доступа')
+        self.assertEqual(self.client.get('/planning/rac/history/').status_code, 403)
