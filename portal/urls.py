@@ -15,23 +15,35 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from base import identity_views, group_views, user_views, update_views, admin_views, sales_planning_preview, sales_planning, sales_planning_groups
-from base import split_views, split_monitoring_views
+from base import split_views
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView
 
 from django.urls import include, path
 from django.conf import settings
-from base import split_monitoring_update_views, smtp_views
+from base import smtp_views
 from django.conf.urls.static import static
 
 from base import split_planner_guide
 
-urlpatterns = ([
-                   path('split-monitoring/', split_monitoring_views.application, name='split_monitoring_index'),
-                   path('split-monitoring/updates/', split_monitoring_update_views.updates, name='split_monitoring_updates'),
-                   path('split-monitoring/stock-age/', include('stock_age.urls')),
-                   path('split-monitoring/<path:path>', split_monitoring_views.application, name='split_monitoring_asset'),
-                   path('card-api/<path:path>', split_monitoring_views.api, name='split_monitoring_api'),
+if settings.PLANNING_SB_APPS:
+    from base import planning_sb
+    sb_patterns = [
+        path('split-monitoring/', planning_sb.index, name='split_monitoring_index'),
+        path('split-monitoring/updates/', planning_sb.index, name='split_monitoring_updates'),
+        path('', include('planning_portal.urls')),
+    ]
+else:
+    from base import split_monitoring_update_views, split_monitoring_views
+    sb_patterns = [
+        path('split-monitoring/', split_monitoring_views.application, name='split_monitoring_index'),
+        path('split-monitoring/updates/', split_monitoring_update_views.updates, name='split_monitoring_updates'),
+        path('split-monitoring/stock-age/', include('stock_age.urls')),
+        path('split-monitoring/<path:path>', split_monitoring_views.application, name='split_monitoring_asset'),
+        path('card-api/<path:path>', split_monitoring_views.api, name='split_monitoring_api'),
+    ]
+
+urlpatterns = (sb_patterns + [
                    path('sales-planning/', sales_planning.index, name='sales_planning_index'),
                    path('sales-planning/guide/', split_planner_guide.guide, name='split_planner_guide'),
                    path('sales-planning/split/', sales_planning.split, name='sales_planning_split'),

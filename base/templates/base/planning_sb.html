@@ -1,0 +1,31 @@
+{% extends 'base/base.html' %}
+{% block title %}Портал SB · DA портал{% endblock %}
+{% block content %}
+<section class="portal-welcome">
+<h1>Портал SB</h1>
+<p>Выберите отчёт или направление планирования.</p>
+<div class="portal-cards">
+{% for card in cards %}
+{% if card.url %}
+<a class="portal-project-card" href="{{ card.url }}" rel="noreferrer">
+  <h2>{{ card.title }} ↗</h2><span>{{ card.description }}</span>
+</a>
+{% else %}
+<div class="portal-project-card" aria-disabled="true">
+  <h2>{{ card.title }}</h2><span>{{ card.description }}</span>
+  <p>{{ card.status }}</p>
+</div>
+{% endif %}
+{% endfor %}
+</div>
+{% if portal_is_admin %}
+<details class="portal-other-links">
+<summary>Настройка разделов · Planning {{ revision }}</summary>
+<p>В карточке пользователя назначьте доступ к порталу SB и выберите группы нужных разделов.</p>
+<p>Для план-факта нужна группа planfact_viewers. Для планов группа editors позволяет редактировать, а owners — утверждать. Доступ к себестоимости открывает отчёт о возрасте остатков.</p>
+<p>{{ sb_groups|join:", " }}</p>
+<p>Проверьте файлы в закрытом каталоге planning-data и адрес службы распродажи PLANNING_STOCK_URL.</p>
+</details>
+{% endif %}
+</section>
+{% endblock %}

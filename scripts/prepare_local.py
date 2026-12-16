@@ -50,6 +50,9 @@ def main():
     print(f'Подготовка портала. База: {selected}', flush=True)
     from portal.application_database import load as load_profile
     profile = load_profile(ROOT)
+    if os.name == 'nt':
+        from portal.planning_sb import prepare
+        prepare(ROOT)
     if profile:
         prepare_sqlserver(selected, profile)
         return

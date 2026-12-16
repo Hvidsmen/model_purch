@@ -251,3 +251,15 @@ EMAIL_HOST_PASSWORD = os.environ.get('PORTAL_SMTP_PASSWORD', '')
 DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
 SERVER_EMAIL = EMAIL_HOST_USER
 EMAIL_BACKEND = 'portal.smtp.PortalBackend'
+
+from .planning_sb import applications as sb_applications
+PLANNING_SB_APPS = sb_applications(BASE_DIR)
+if PLANNING_SB_APPS:
+    INSTALLED_APPS.extend(PLANNING_SB_APPS)
+    AUTHENTICATION_BACKENDS.append('base.planning_sb.StockPermission')
+    _sb_data = BASE_DIR / '.local' / 'planning-data'
+    PLANFACT_BUNDLE_DIR = site_value('PLANFACT_BUNDLE_DIR', str(_sb_data / 'planfact'))
+    RAC_PLAN_FILE = site_value('RAC_PLAN_FILE', str(_sb_data / 'rac-2027.json.gz'))
+    PROF_PLAN_FILE = site_value('PROF_PLAN_FILE', str(_sb_data / 'prof.json.gz'))
+    VRF_PLAN_FILE = site_value('VRF_PLAN_FILE', str(_sb_data / 'vrf.json.gz'))
+    PLANNING_STOCK_URL = site_value('PLANNING_STOCK_URL')

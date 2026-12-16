@@ -1,4 +1,7 @@
 """Optional end-to-end check against a supplied private deployment package."""
+from unittest import skipIf
+from django.conf import settings
+
 import importlib.util
 import os
 from pathlib import Path
@@ -18,6 +21,7 @@ from scripts.split_monitoring_runtime import install,stop
 
 
 @skipUnless(os.environ.get('RUN_BROWSER_TESTS')=='1' and os.environ.get('SPLIT_MONITORING_TEST_PACKAGE') and importlib.util.find_spec('playwright'),'Requires local private package and Chromium')
+@skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
 class SplitMonitoringBrowserTests(StaticLiveServerTestCase):
     def test_real_package_opens_from_fifth_link_and_api_stays_private(self):
         from playwright.sync_api import sync_playwright,expect
