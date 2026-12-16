@@ -1,0 +1,41 @@
+{% extends 'base/base.html' %}
+{% block title %}Почта SMTP · DA портал{% endblock %}
+{% block content %}
+<style>
+.smtp-panel{max-width:680px;margin:20px auto;background:white;border:1px solid #dfe4f2;border-radius:12px;padding:clamp(16px,3vw,32px);color:#18294a}
+.smtp-panel h1{font-size:24px;margin:0 0 18px}.smtp-panel p{line-height:1.55;color:#506485}
+.smtp-panel dl{display:grid;grid-template-columns:auto 1fr;gap:12px 24px;padding:18px;background:#f6f7fc;border-radius:8px}
+.smtp-panel dd{margin:0;overflow-wrap:anywhere;font-weight:600}.smtp-panel dt{color:#506485}
+.smtp-panel form{margin-top:20px}.smtp-panel label{display:block;font-weight:600}
+.smtp-panel input{padding:10px;border:1px solid #afbcd5;border-radius:6px;max-width:100%;width:100%;box-sizing:border-box;margin:8px 0 14px}
+.smtp-panel button{background:#654bc7;color:white;padding:10px 16px;border:1px solid #654bc7;border-radius:6px;cursor:pointer;font:inherit;font-weight:600}
+.smtp-panel .secondary{background:white;color:#5940ae}.smtp-panel .notice{padding:12px;background:#e6f7f1;color:#075d4a;border-radius:6px}
+.smtp-panel .error{background:#fff1ec;color:#912e1c}.smtp-panel hr{border:0;border-top:1px solid #dfe4f2;margin:22px 0}
+</style>
+<section class="smtp-panel">
+<h1>Почта SMTP</h1>
+{% for message in messages %}<p role="status" class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
+<dl>
+<dt>Отправитель</dt><dd>{{ sender }}</dd>
+<dt>Сервер</dt><dd>{{ host }} · порт {{ port }} · STARTTLS</dd>
+<dt>Пароль</dt><dd>{% if saved %}Сохранён на сервере{% elif environment_password %}Задан в окружении службы{% else %}Не задан{% endif %}</dd>
+</dl>
+{% if secure %}
+<form method="post">{% csrf_token %}
+<label for="smtp-secret">{% if saved or environment_password %}Новый пароль SMTP{% else %}Пароль SMTP{% endif %}</label>
+<input id="smtp-secret" type="password" name="password" autocomplete="new-password" maxlength="1024" required aria-describedby="smtp-info">
+<button name="action" value="save">Сохранить пароль</button>
+<p id="smtp-info">Windows зашифрует пароль для учётной записи портала. После сохранения он будет использоваться при следующем подключении.</p>
+</form>
+{% if saved or environment_password %}
+<hr>
+<form method="post">{% csrf_token %}
+<button class="secondary" name="action" value="check">Проверить подключение</button>
+<p>Проверка использует сохранённый пароль. Письма не отправляются.</p>
+</form>
+{% endif %}
+{% else %}
+<p class="notice error">Чтобы настроить почту, откройте портал через HTTPS.</p>
+{% endif %}
+</section>
+{% endblock %}
