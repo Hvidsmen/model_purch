@@ -141,13 +141,13 @@ class NativeBackupTests(SimpleTestCase):
         connection.cursor.return_value.__enter__=Mock(return_value=cursor)
         connection.cursor.return_value.__exit__=Mock(return_value=False)
         with patch('portal.sqlserver_backups.assert_identity') as identity, \
-             patch('portal.sqlserver_backups._lock',return_value=nullcontext()), \
+             patch('portal.sqlserver_backups._backup_options',return_value=''), patch('portal.sqlserver_backups._lock',return_value=nullcontext()), \
              patch('portal.sqlserver_backups._query',return_value=[('D:\\SQLBackups',)]), \
              patch('portal.sqlserver_backups._state',return_value={'format':1,'current':None,'pending':[]}), \
              patch('portal.sqlserver_backups._ensure_directory'), patch('portal.sqlserver_backups._preflight_cleanup'), patch('portal.sqlserver_backups._save'):
             path=backup(connection,profile())
         identity.assert_called_once()
-        self.assertTrue(path.startswith('D:\\SQLBackups\\PortalMigrationBackups-Portal_Test_Final20261208'))
+        self.assertTrue(path.startswith(r'T:\SQLBackups\Portal\PortalMigrationBackups-Portal_Test_Final20261208'))
         self.assertTrue(path.endswith('\\backup.bak'))
         commands=[c.args for c in cursor.execute.call_args_list]
         self.assertEqual(commands[0],('BACKUP DATABASE [Portal_Test_Final20261208] TO DISK = %s WITH COPY_ONLY, CHECKSUM',[path]))

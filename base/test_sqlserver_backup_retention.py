@@ -13,7 +13,7 @@ from portal import sqlserver_backups as service
 OLD='a'*32
 NEW='b'*32
 FAILED='c'*32
-ROOT='G:\\SQLBackups\\Portal\\PortalMigrationBackups-Portal_Test_Final'
+ROOT='T:\\SQLBackups\\Portal\\PortalMigrationBackups-Portal_Test_Final'
 PROFILE={'database':'Portal_Test_Final','run_id':'d'*32}
 
 
@@ -27,6 +27,7 @@ class RotationTests(SimpleTestCase):
         self.connection.cursor.return_value.__exit__=Mock(return_value=False)
         def mock(name, **kwargs):
             return self.stack.enter_context(patch.object(service,name,**kwargs))
+        self.options=mock('_backup_options',return_value=', COMPRESSION')
         self.identity=mock('assert_identity')
         self.lock=mock('_lock',side_effect=lambda *a:nullcontext())
         self.query=mock('_query',return_value=[('D:\\SQLBackups',)])
@@ -47,7 +48,7 @@ class RotationTests(SimpleTestCase):
         self.query.return_value = [(r'C:\Backup',)]
         self.registry.return_value = {'format':1,'root':ROOT,'current':None,'pending':[],'legacy':old}
         path = service.backup(self.connection, PROFILE)
-        self.assertTrue(path.startswith('G:\\'))
+        self.assertTrue(path.startswith('T:\\'))
         self.registry.assert_called_once_with(self.cursor, ROOT, old_root)
         self.assertEqual(self.saved[0]['legacy']['current'], OLD)
         self.assertNotIn('legacy', self.saved[-1])
@@ -258,3 +259,30 @@ class BackupCommandTests(SimpleTestCase):
             call_command('backup_portal_database',stdout=out)
         self.assertEqual(backup.call_args.args[1],PROFILE)
         self.assertIn('Копия MSSQL проверена',out.getvalue())
+
+
+class BackupVolumeTests(SimpleTestCase):
+    def test_capacity_checked_on_server_and_compression_by_edition(self):
+        for edition, options in [('Standard Edition (64-bit)', ', COMPRESSION'),
+                                 ('Enterprise Edition', ', COMPRESSION'), ('Express Edition', '')]:
+            with patch.object(service, '_query', side_effect=[
+                [('G', 75000), ('T', 350000)], [(64*1024*128, edition)]
+            ]):
+                self.assertEqual(service._backup_options(Mock()), options)
+
+    def test_no_backup_when_t_is_missing_or_too_small(self):
+        for drives in [[('G', 350000)], [('T', 64000), ('E', 350000)]]:
+            with patch.object(service, '_query', side_effect=[drives, [(64*1024*128, 'Standard')]]):
+                with self.assertRaisesRegex(RuntimeError, 'T:'):
+                    service._backup_options(Mock())
+
+    def test_transition_from_g_preserves_pending_and_nested_default(self):
+        old_root = r'C:\Backup\PortalMigrationBackups-Portal_Test_Final'
+        default = dict(format=1, root=old_root, current='e'*32, pending=[])
+        old = dict(format=1, root='G'+ROOT[1:], current=OLD, pending=[FAILED], legacy=default)
+        expected = dict(format=1, root=ROOT, current=None, pending=[], legacy=old)
+        for value in (old, expected):
+            with patch.object(service, '_query', return_value=[(json.dumps(value),)]):
+                self.assertEqual(service._state(Mock(), ROOT, old_root), expected)
+                with self.assertRaises(RuntimeError):
+                    service._state(Mock(), ROOT, r'C:\Wrong')

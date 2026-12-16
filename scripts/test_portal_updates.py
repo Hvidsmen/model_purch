@@ -178,6 +178,15 @@ class UpdateProtocolTests(unittest.TestCase):
         worker.output('Backup integrity check running; elapsed 20s')
         self.assertIn('Проверка целостности', state.state(self.root, self.record['id'])['detail'])
 
+    def test_backup_capacity_message_hides_raw_output(self):
+        import sys
+        worker = self.updater()
+        with self.assertRaisesRegex(UpdateFailure, 'Недостаточно места на диске T:') as failure:
+            worker.command([sys.executable, '-c',
+                "print('RuntimeError: Недостаточно места для резервной копии MSSQL на T: private'); raise SystemExit(1)",
+                'scripts/prepare_local.py'])
+        self.assertNotIn('private', str(failure.exception))
+
     def test_command_streams_progress_and_hides_failure_details(self):
         import sys
         worker = self.updater()

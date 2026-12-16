@@ -81,7 +81,14 @@ class Updater:
             reader.start()
             deadline, heartbeat = time.monotonic() + timeout, 0
             captured = []
+            backup_error = None
             def consume(line):
+                nonlocal backup_error
+                if line and 'scripts/prepare_local.py' in arguments:
+                    if line.startswith('RuntimeError: Недостаточно места для резервной копии MSSQL на T:'):
+                        backup_error = 'Недостаточно места на диске T: сервера SQL Server для резервной копии. Миграции не начаты.'
+                    elif line.startswith('RuntimeError: Диск T: недоступен службе SQL Server'):
+                        backup_error = 'Служба SQL Server не видит диск T: для резервной копии. Миграции не начаты.'
                 if line:
                     logfile.write(line)
                     logfile.flush()
@@ -100,7 +107,7 @@ class Updater:
                             try:consume(lines.get_nowait())
                             except queue.Empty:break
                         if result:
-                            raise UpdateFailure('Этап завершился с ошибкой. Подробности сохранены в журнале обновления.')
+                            raise UpdateFailure(backup_error or 'Этап завершился с ошибкой. Подробности сохранены в журнале обновления.')
                         return ''.join(captured).strip()
                     if time.monotonic() > deadline:
                         raise UpdateFailure('Превышено время выполнения этапа. Подробности в журнале обновления.')
