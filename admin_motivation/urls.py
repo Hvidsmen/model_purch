@@ -43,6 +43,7 @@ urlpatterns = [
     path('curator-coefficients/global/',curator_views.global_rates,name='motivation_curator_global_rates'),
     path('curator-coefficients/import/',curator_matrix_views.page,name='motivation_curator_matrix_import'),
     path('curator-coefficients/',curator_views.coefficient_workspace,name='motivation_curator_coefficients'),
+    path('backoffice-employees/', sales_employee_views.directory, {'backoffice': True}, name='motivation_backoffice_employees'),
     path('sales-employees/',sales_employee_views.directory,name='motivation_sales_employees'),
     path('distributions/comparisons/',closing_details_views.comparisons,name='motivation_closing_comparisons'),
     path('distributions/coefficients/<int:subdivision_id>/',closing_details_views.dialog,name='motivation_closing_details'),

@@ -80,6 +80,14 @@ class BranchPrivacyTests(TestCase):
         self.assertNotContains(page,BRANCH)
         self.assertNotContains(page,author)
 
+    def test_backoffice_directory_masking(self):
+        m.BackOfficeEmployee.objects.create(subdivision=self.region, full_name='Семенов Пётр',
+                                             personnel_number='78888')
+        page = self.client.get(reverse('motivation_backoffice_employees'))
+        self.assertContains(page, LABEL)
+        self.assertNotContains(page, 'Семенов')
+        self.assertNotContains(page, '78888')
+
     def test_editing_masked_directory_keeps_identity_and_personnel_number(self):
         person = m.SalesEmployee.objects.create(subdivision=self.region,full_name='Акимов Андрей',
                                                  personnel_number='78888')

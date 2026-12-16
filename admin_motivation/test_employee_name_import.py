@@ -8,7 +8,7 @@ from django.core.exceptions import ValidationError
 from openpyxl import Workbook
 from base.testing import authorize_admin
 from base.access import MODELER,POLITICIAN,SALES,ensure_roles
-from .models import Chanel,Subdivision,DirectorEmployee,SalesEmployee,PoliticianEmployee,EmployeeDirectoryImport
+from .models import BackOfficeEmployee,Chanel,Subdivision,DirectorEmployee,SalesEmployee,PoliticianEmployee,EmployeeDirectoryImport
 from .services import employee_name_import as service
 
 
@@ -29,6 +29,38 @@ class EmployeeNameImportTests(TestCase):
 
     def batch(self,kind,records):
         return EmployeeDirectoryImport.objects.create(kind=kind,owner=self.user,file_name='names.xlsx',rows=records)
+
+    def test_backoffice_directory(self):
+        url = reverse('motivation_backoffice_employees')
+        self.assertContains(self.client.get(reverse('motivation_sales_employees')), url)
+        self.assertContains(self.client.get(url), self.url('backoffice'))
+        data = dict(full_name=' Иванов  Иван ', subdivision=self.a.pk, personnel_number='001')
+        self.assertRedirects(self.client.post(url, data), url)
+        person = BackOfficeEmployee.objects.get()
+        self.assertEqual(person.full_name, 'Иванов Иван')
+        self.assertFalse(SalesEmployee.objects.exists())
+        self.assertContains(self.client.post(url, data), 'Такой сотрудник уже есть')
+        edit = url + '?employee=' + str(person.pk)
+        self.assertContains(self.client.post(edit, dict(data, started_on='2026-01-02',
+                            ended_on='2026-01-01')), 'Окончание работы раньше начала')
+        self.assertRedirects(self.client.post(edit, dict(data, is_archived='on')), url)
+        person.refresh_from_db()
+        self.assertTrue(person.is_archived)
+        ensure_roles()
+        for role, expected in [(MODELER, 200), (POLITICIAN, 403)]:
+            user = User.objects.create_user('office-' + role)
+            user.groups.add(Group.objects.get(name=role))
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(url).status_code, expected)
+
+    def test_backoffice_requires_own_branch_for_scoped_user(self):
+        from .sales_employee_views import BackOfficeForm
+        with patch('admin_motivation.sales_employee_views.branches', return_value=['A']), \
+             patch('admin_motivation.sales_employee_views.role_for', return_value='Директор'):
+            for branch in ('', self.b.pk, self.a.pk):
+                form = BackOfficeForm(dict(full_name='Сидоров', subdivision=branch), user=self.user)
+                self.assertEqual(form.is_valid(), branch == self.a.pk)
+                self.assertNotIn('user', form.fields)
 
     def test_reads_fio_and_branch_ignoring_categories_and_comments(self):
         rows,duplicates=service.read_rows(self.upload([[None]*5,['ФИЛИАЛ','должность','ФИО','категория','Комментарий'],
@@ -178,9 +210,9 @@ class EmployeeNameImportTests(TestCase):
     def test_active_employee_is_matched_even_if_archived_namesakes_exist(self):
         for kind,(_,model,_) in service.KINDS.items():
             values={'full_name':'Иванов','is_archived':True}
-            if kind=='sales':values['subdivision']=self.b
+            if kind in ('sales', 'backoffice'):values['subdivision']=self.b
             archived=model.objects.create(**values)
-            if kind=='sales':active=model.objects.create(full_name='Иванов',subdivision=self.a)
+            if kind in ('sales', 'backoffice'):active=model.objects.create(full_name='Иванов',subdivision=self.a)
             else:active=model.objects.create(full_name='Иванов')
             records=[dict(name='Иванов',branch='A')]
             row=service.preview(kind,records)[0]
@@ -189,7 +221,11 @@ class EmployeeNameImportTests(TestCase):
             result=service.apply(self.batch(kind,records))
             self.assertEqual(result['added'],0)
             archived.refresh_from_db();self.assertTrue(archived.is_archived)
-            if kind!='sales':
+            if kind in ('sales', 'backoffice'):
+                active.refresh_from_db()
+                self.assertEqual(active.subdivision, self.a)
+                self.assertEqual(archived.subdivision, self.b)
+            else:
                 self.assertEqual(active.subdivisions.get(),self.a)
                 self.assertFalse(archived.subdivisions.exists())
 

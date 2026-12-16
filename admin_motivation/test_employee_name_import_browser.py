@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.conf import settings
 from openpyxl import Workbook
 from base.testing import authorize_admin
-from .models import Chanel,Subdivision,DirectorEmployee,PoliticianEmployee,SalesEmployee
+from .models import Chanel,Subdivision,DirectorEmployee,PoliticianEmployee,SalesEmployee,BackOfficeEmployee
 
 
 @skipUnless(os.environ.get('RUN_BROWSER_TESTS')=='1' and importlib.util.find_spec('playwright'),'Enable browser tests to run Chromium.')
@@ -27,7 +27,7 @@ class EmployeeNameImportBrowserTests(StaticLiveServerTestCase):
                 page=browser.new_page(viewport={'width':1200,'height':900})
                 errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
                 page.context.add_cookies([{'name':settings.SESSION_COOKIE_NAME,'value':self.client.cookies[settings.SESSION_COOKIE_NAME].value,'url':self.live_server_url}])
-                for kind,back in [('directors','motivation_director_directory'),('politicians','motivation_politicians'),('sales','motivation_sales_employees')]:
+                for kind,back in [('directors','motivation_director_directory'),('politicians','motivation_politicians'),('sales','motivation_sales_employees'),('backoffice','motivation_backoffice_employees')]:
                     page.goto(self.live_server_url+reverse('motivation_employee_import',args=[kind]))
                     page.locator('[name=file]').set_input_files({'name':'names.xlsx','mimeType':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','buffer':output.getvalue()})
                     page.get_by_role('button',name='Предварительный просмотр',exact=True).click()
@@ -39,6 +39,6 @@ class EmployeeNameImportBrowserTests(StaticLiveServerTestCase):
                     page.goto(self.live_server_url+reverse(back))
                     expect(page.locator('tbody')).to_contain_text('Иванов Иван')
                     expect(page.locator('tbody')).to_contain_text('A')
-                counts=pool.submit(lambda:(DirectorEmployee.objects.count(),PoliticianEmployee.objects.count(),SalesEmployee.objects.count())).result()
-                self.assertEqual(counts,(1,1,1));self.assertEqual(errors,[])
+                counts=pool.submit(lambda:(DirectorEmployee.objects.count(),PoliticianEmployee.objects.count(),SalesEmployee.objects.count(),BackOfficeEmployee.objects.count())).result()
+                self.assertEqual(counts,(1,1,1,1));self.assertEqual(errors,[])
             finally:browser.close()
