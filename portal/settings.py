@@ -240,3 +240,15 @@ SPLIT_MONITORING_CONFIG = Path(os.environ.get('SPLIT_MONITORING_CONFIG', str(BAS
 
 # Temporary presentation masking remains active until explicitly removed.
 MASK_MOTIVATION_BRANCH = True
+
+# Enable authenticated SMTP only when a secret is provided by the service environment.
+EMAIL_HOST = os.environ.get('PORTAL_SMTP_HOST', '10.10.5.186')
+EMAIL_PORT = 25
+EMAIL_USE_TLS = True
+EMAIL_TIMEOUT = 15
+EMAIL_HOST_USER = 'motivation@daichi-info.ru'
+EMAIL_HOST_PASSWORD = os.environ.get('PORTAL_SMTP_PASSWORD', '')
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+SERVER_EMAIL = EMAIL_HOST_USER
+EMAIL_BACKEND = ('django.core.mail.backends.smtp.EmailBackend' if EMAIL_HOST_PASSWORD
+                 else 'django.core.mail.backends.dummy.EmailBackend')
