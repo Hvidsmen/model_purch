@@ -1,0 +1,15 @@
+{% for item in items %}
+<div class="org-person">
+  <div><a href="{{ item.url }}">{{ item.name }}</a>
+    {% if item.user %}<small>{{ item.user.username }}{% if not item.user.is_active %} · Отключён{% elif not item.user.catalog_assignments.motivation %} · Нет доступа к мотивации{% elif item.user.catalog_assignments.motivation != block.name and not by_role %} · {{ item.user.catalog_assignments.motivation }}{% endif %}</small>
+    {% else %}<small>Нет привязки к учётной записи</small>{% endif %}
+    {% if by_role %}<small>{{ item.branch }}</small>{% endif %}
+  </div>
+  <div class="org-actions">
+    <a href="{{ item.url }}">{% if item.user %}Настроить →{% elif item.role == 'Бэк-офис' %}Создать учётную запись{% else %}Предоставить доступ{% endif %}</a>
+    {% if item.user.is_active and item.user.pk != request.user.pk %}
+    <form method="post" action="{% url 'portal_user_preview' %}">{% csrf_token %}<input type="hidden" name="user" value="{{ item.user.pk }}"><button type="submit" class="user-text-button">Посмотреть как сотрудник</button></form>
+    {% endif %}
+  </div>
+</div>
+{% empty %}<p class="user-hint">В этой роли пока нет сотрудников.</p>{% endfor %}

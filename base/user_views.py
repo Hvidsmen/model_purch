@@ -1,3 +1,4 @@
+from . import motivation_tree
 from .project_catalog import selector, assigned_roles, group_roles
 from . import project_access_forms as project_forms
 from django import forms
@@ -79,6 +80,11 @@ class UserForm(PortalRoleFormMixin, forms.ModelForm):
             MotivationReportAccess.objects.update_or_create(user=user, defaults={'subdivision': branch, 'deal_author': author})
         else:
             MotivationReportAccess.objects.filter(user=user).delete()
+        if hasattr(self, 'directory_entry'):
+            person = self.directory_entry.person
+            updated = type(person).objects.filter(pk=person.pk, user__isnull=True, is_archived=False).update(user=user)
+            if not updated:
+                raise Http404('Запись справочника изменилась. Обновите страницу.')
         return user
 
 
@@ -91,6 +97,8 @@ class UserFilters(forms.Form):
         if project:
             from .access import PROJECT_ROLES
             self.fields['role'].choices = [(role, role) for role in PROJECT_ROLES[project]]
+        if project == 'motivation':
+            self.fields['role'].choices.append((motivation_tree.OFFICE, motivation_tree.OFFICE))
         self.catalog_groups = [group for group in Group.objects.exclude(name__in=ROLES).select_related('portal_scope').prefetch_related('project_access').order_by('name') if not project or project in group_roles(group)]
         self.fields['group'].choices = [(str(group.pk), group.name) for group in self.catalog_groups] + [('none', 'Без группы')]
 
@@ -106,6 +114,15 @@ def users(request):
         raise Http404
     editing = get_object_or_404(User, pk=identifier) if identifier and identifier.isdigit() else None
     form = UserForm(request.POST if request.method == 'POST' else None, actor=request.user, instance=editing, initial={'is_active': True} if not editing else None)
+    tree_mode = project == 'motivation'
+    if tree_mode:
+        from admin_motivation.models import Subdivision
+        branches = dict(Subdivision.objects.values_list('pk', 'subdivision_key'))
+        entries = motivation_tree.directory()
+        if not editing or request.GET.get('person'):
+            project_context.update(motivation_tree.prepare_editor(request, form, entries, branches))
+        if request.GET.get('view') == 'roles':
+            project_context['project_query'] += '&view=roles'
     if request.method == 'POST' and form.is_valid():
         saved = form.save()
         messages.success(request, f'Пользователь «{saved.username}» сохранён. Права применятся при следующем открытии страницы сотрудником.')
@@ -113,12 +130,12 @@ def users(request):
         return redirect(reverse('portal_users') + (project_context['project_query'] + '&' if project_context['project_query'] else '?') + f'edit={saved.pk}#user-editor')
     query = request.GET.get('q', '').strip()[:150]
     catalog = User.objects.select_related('motivation_report_access__subdivision__merged_into').prefetch_related('groups__project_access', 'groups__portal_scope__subdivisions__merged_into', 'project_access').order_by('username')
-    if query:
+    if query and not tree_mode:
         catalog = catalog.filter(Q(username__icontains=query) | Q(first_name__icontains=query) | Q(last_name__icontains=query) | Q(email__icontains=query))
     filters = UserFilters(request.GET, project=project)
     if filters.is_valid():
         roles, groups = filters.cleaned_data['role'], filters.cleaned_data['group']
-        if groups:
+        if groups and not tree_mode:
             condition = Q(groups__pk__in=[int(value) for value in groups if value != 'none'])
             if 'none' in groups:
                 catalog = catalog.annotate(access_groups=Count('groups', filter=Q(groups__pk__in=[group.pk for group in filters.catalog_groups]), distinct=True))
@@ -129,8 +146,11 @@ def users(request):
     role_filters = set(filters.cleaned_data.get('role', [])) if filters.is_valid() else set()
     rows = []
     for row in catalog.distinct():
-        assignments = assigned_roles(row)
+        assignments = assigned_roles(row, full_groups=tree_mode)
         row.catalog_assignments = assignments
+        if tree_mode:
+            rows.append(row)
+            continue
         if project and project not in assignments:
             continue
         effective = {assignments[project]} if project else set(assignments.values())
@@ -142,6 +162,7 @@ def users(request):
         if len(rows) == 200:
             break
     catalog = rows
+    branch_ids = {name: pk for pk, name in branches.items()} if tree_mode else {}
     for row in catalog:
         row.portal_role_label = ' · '.join(PROJECT_LABELS[key] + ': ' + role for key, role in row.catalog_assignments.items() if not project or key == project) or 'Без доступа'
         row.catalog_groups = [group for group in row.groups.all() if group.name not in ROLES and (not project or project in group_roles(group))]
@@ -160,9 +181,15 @@ def users(request):
             if not scoped and personal and motivation in ('Политик','Продажи'):
                 scoped=[(personal.subdivision.merged_into or personal.subdivision).subdivision_key]
             row.catalog_branches=sorted(set(scoped))
+        if tree_mode:
+            row.tree_branches = [branch_ids[key] for key in row.catalog_branches if key in branch_ids]
     sections = {}
     selected = set(filters.cleaned_data.get('group', [])) if filters.is_valid() else set()
-    for row in catalog:
+    if tree_mode:
+        project_context.update(motivation_tree.tree(request, catalog, entries if filters.is_valid() else {},
+                                                     branches, role_filters, selected))
+        catalog = [u for u in catalog if project in u.catalog_assignments]
+    for row in ([] if tree_mode else catalog):
         memberships = row.catalog_groups
         if selected:
             memberships = [group for group in memberships if str(group.pk) in selected]

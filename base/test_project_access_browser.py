@@ -92,3 +92,32 @@ class ProjectPermissionsBrowserTests(StaticLiveServerTestCase):
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
             self.assertEqual(errors,[])
             browser.close()
+
+    def test_motivation_tree_navigation(self):
+        from playwright.sync_api import sync_playwright, expect
+        from admin_motivation import models as m
+        authorize_test_case(self)
+        branch = m.Subdivision.objects.create(subdivision_key='Д-Тест', subdivision_name='Д-Тест',
+            chanel=m.Chanel.objects.create(chanel_name='Канал тест'))
+        m.SalesEmployee.objects.create(full_name='Петров Иван', subdivision=branch)
+        with sync_playwright() as driver:
+            browser = driver.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE'))
+            page = browser.new_page(viewport={'width':1440, 'height':950})
+            page.context.add_cookies([{'name':settings.SESSION_COOKIE_NAME,
+                'value':self.client.cookies[settings.SESSION_COOKIE_NAME].value, 'url':self.live_server_url}])
+            page.goto(self.live_server_url+reverse('portal_users')+'?project=motivation')
+            page.get_by_text('Д-Тест', exact=True).first.click()
+            page.locator('.org-role summary').filter(has_text='Продажи').click()
+            page.get_by_text('Предоставить доступ', exact=True).click()
+            expect(page.locator('#id_motivation_role')).to_have_value('Продажи')
+            expect(page.locator('#id_report_subdivision')).to_have_value(str(branch.pk))
+            expect(page.locator('#id_report_author')).to_have_value('Петров Иван')
+            page.locator('input[name=q]').fill('петров')
+            page.locator('input[name=q]').press('Enter')
+            expect(page.locator('.org-person')).to_be_visible()
+            page.screenshot(path='/tmp/motivation-tree.png')
+            page.get_by_text('По ролям', exact=True).click()
+            expect(page.locator('.org-person')).to_contain_text('Д-Тест')
+            page.set_viewport_size({'width':390,'height':844})
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
+            browser.close()

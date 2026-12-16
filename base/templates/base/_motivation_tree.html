@@ -1,0 +1,24 @@
+<div class="user-catalog-toolbar">
+  <span>Сотрудников и учётных записей · {{ tree_count }}</span>
+  <div><button class="user-text-button" type="button" data-user-groups-expand>Развернуть все</button><button class="user-text-button" type="button" data-user-groups-collapse>Свернуть все</button></div>
+</div>
+<div class="user-catalog-sections org-tree">
+{% for node in tree_nodes %}
+  <details class="user-catalog-group" {% if tree_open or node.active %}open{% endif %}>
+    <summary><span>{{ node.name }}</span><span class="access-count">{% if by_role %}{{ node.items|length }}{% else %}{{ node.count }}{% endif %}</span></summary>
+    {% if by_role %}
+      {% include 'base/_motivation_people.html' with items=node.items %}
+    {% else %}
+      {% for block in node.blocks %}
+      <div class="org-row">
+        <details class="user-catalog-group org-role" {% if tree_open or block.active %}open{% endif %}>
+          <summary><span>{{ block.name }}</span><span class="access-count">{{ block.items|length }}</span></summary>
+          {% include 'base/_motivation_people.html' with items=block.items %}
+        </details>
+        {% if block.url %}<a class="org-add" href="{{ block.url }}" aria-label="Добавить · {{ block.name }} · {{ node.name }}">+ Добавить</a>{% endif %}
+      </div>
+      {% endfor %}
+    {% endif %}
+  </details>
+{% empty %}<p class="access-empty">Сотрудники не найдены.</p>{% endfor %}
+</div>

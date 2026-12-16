@@ -15,11 +15,13 @@ def group_roles(group):
             if (role := assignments.get(project, legacy_project_role(legacy,project))) in allowed}
 
 
-def assigned_roles(user):
+def assigned_roles(user, *, full_groups=False):
     # Disabled accounts still belong in the administration catalog. Do not change
     # role_for's authentication behavior or mutate the user instance itself.
     account = copy(user)
     account.is_active = True
+    if full_groups:
+        account._catalog_groups_for_display = user.groups.all()
     if hasattr(account, '_portal_role'):
         del account._portal_role
     return {project: role for project in PROJECT_ROLES if (role := role_for(account, project))}
