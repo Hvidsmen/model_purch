@@ -1,6 +1,7 @@
 """Presentation of an immutable shareholder ledger; no independent pay formula."""
 from decimal import Decimal
 from .reports_next import period_code
+from .minimum_plan_premium import lookup
 from .version_thresholds import period_value
 
 ZERO=Decimal(0)
@@ -17,12 +18,21 @@ def enrich(context,ledger,display,query,run):
         key=(goal['kind'],goal.get('branch',''))
         if key not in latest or period_code(goal['period'])>period_code(latest[key]['period']):latest[key]=goal
     goals=[]
+    minimum = lookup(ledger)
+    config = getattr(run, 'configuration', {}) or {}
     for goal in latest.values():
+        code = period_code(goal['period'])
+        # The progress card represents one period, even with multiple tabs selected.
+        amount = minimum(row for row in ledger['rows']
+                         if row['code'] == code and row['kind'] == goal['kind']
+                         and (not goal.get('branch') or row['subdivision'] == goal['branch']))
+        share = config.get('year_share' if code == '5' else 'quarter_share')
         threshold=goal.get('threshold')
         plan = goal.get('plan')
         threshold_amount = (plan * threshold if not goal.get('first_quarter') and
                             plan is not None and plan > 0 and threshold is not None else None)
-        goals.append({**goal,'threshold_amount':threshold_amount,'heading':'Личный план' if goal.get('personal_plan') else 'План подразделения' if goal.get('global_scope') else 'База мотивации',
+        goals.append({**goal, 'period_minimum': amount, 'minimum_share': share, 'annual_minimum': code == '5',
+            'threshold_amount':threshold_amount,'heading':'Личный план' if goal.get('personal_plan') else 'План подразделения' if goal.get('global_scope') else 'База мотивации',
             'bar':progress(goal.get('ratio')),'threshold_bar':progress(threshold) if threshold is not None else None})
     # Use the complete branch/type basis, not the general department base
     # or the selected employee's personal share.

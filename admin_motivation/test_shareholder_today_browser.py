@@ -13,7 +13,7 @@ class TodayBrowserTests(TestCase):
     setUp=fixtures.SnapshotTests.setUp
     url=fixtures.SnapshotTests.url
 
-    def test_matrix_is_immediate_and_forecast_navigation_preserves_filters(self):
+    def test_matrix_is_immediate_and_period_navigation_preserves_filters(self):
         from urllib.parse import urlsplit, parse_qs
         from playwright.sync_api import sync_playwright,expect
         static=Path(settings.BASE_DIR)/'admin_motivation/static/admin_motivation'
@@ -37,11 +37,10 @@ class TodayBrowserTests(TestCase):
                 page.route('http://portal.test/**',route)
                 page.goto('http://portal.test/today/')
                 expect(page.locator('[data-today-report]')).to_have_attribute('data-today-loaded','no')
-                with page.expect_navigation():page.get_by_role('tab',name='Прогноз премии').click()
-                expect(page.locator('#today-forecast')).to_be_visible()
-                self.assertEqual(requests[-1]['period'],['1'])
+                with page.expect_navigation():
+                    page.locator('[data-premium-period="2"]').click()
+                self.assertEqual(set(requests[-1]['period']),{'1','2'})
                 self.assertEqual(requests[-1]['author'],['Иванов'])
-                page.goto('http://portal.test/today/')
                 self.assertIsNone(page.locator('.today-products').get_attribute('open'))
                 expect(page.get_by_role('link',name='Открыть товарную матрицу')).to_have_count(0)
                 count=len(requests)
@@ -52,11 +51,17 @@ class TodayBrowserTests(TestCase):
                 self.assertIsNone(page.locator('.today-products').get_attribute('open'))
             finally:browser.close()
 
-    def test_tabs_keyboard_product_details_and_mobile_layout(self):
+    def test_period_minimum_product_details_and_mobile_layout(self):
         from playwright.sync_api import sync_playwright,expect
         static=Path(settings.BASE_DIR)/'admin_motivation/static/admin_motivation'
         css='\n'.join((static/name).read_text() for name in ('reports.css','reports_next.css','reports_performance.css','shareholders.css','shareholder_today.css'))
-        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':['1','5'],'today_section':'forecast'})
+        from .models import ShareholderSnapshot
+        from .test_plan_premium_forecast import plan, VERSION
+        self.run.metadata['plan_forecast_version'] = VERSION
+        self.run.save()
+        ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='forecast_plan_pol',
+            sequence=0,payload=[plan(Подразделение='Д-Москва',АвторСделки='Иванов',СуммаПланUSD='100000000')])
+        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','currency':'USD','period':['1','5'],'today_section':'forecast'})
         self.assertEqual(response.status_code,200)
         html=re.sub(r'<(?:link|script)\b[^>]*(?:href|src)=[^>]*>(?:</script>)?','',response.content.decode())
         with sync_playwright() as pw:
@@ -68,26 +73,24 @@ class TodayBrowserTests(TestCase):
                 feature=page.locator('.sh-page').evaluate('el=>el.outerHTML')
                 page.set_content('<style>body{margin:20px;background:#f5f6fa;font:14px system-ui,sans-serif;color:#243650}*{box-sizing:border-box}a{color:#7560be}'+css+'</style>'+'<div class="content-wrapper">'+feature+'</div>')
                 page.add_script_tag(content=(static/'shareholder_today.js').read_text())
-                page.get_by_role('tab',name='Мои результаты').click()
+                expect(page.locator('.today-minimum').first).to_be_visible()
+                expect(page.locator('.today-minimum').first).to_contain_text('Годовая часть · 20%')
+                expect(page.locator('.today-minimum').first).to_contain_text('200 000,00 USD')
+                expect(page.locator('.today-minimum').first).to_contain_text('Мин. премия при 100% плана')
                 if page.locator('.today-products').get_attribute('open') is not None:
                     page.locator('.today-products>summary').click()
                 expect(page.locator('[data-today-period-details] .nr-card-grid')).to_be_hidden()
                 page.locator('[data-today-period-details]>summary').click()
                 expect(page.locator('[data-today-period-details] .nr-card-grid')).to_be_visible()
-                expect(page.locator('[data-today-average-rates] .today-rate-card')).to_have_count(10)
+                expect(page.locator('[data-today-average-rates] .today-rate-card')).to_have_count(sum(len(g['rows']) for g in response.context['today_average_rates']))
                 expect(page.locator('[data-today-average-rates]')).to_contain_text('RAC')
-                expect(page.locator('.today-money-grid>article')).to_have_count(3)
+                expect(page.locator('.today-money-grid>article')).to_have_count(4)
                 expect(page.locator('.today-money-grid')).to_contain_text('За всё время')
-                expect(page.locator('[aria-label="Период премии"] a')).to_have_count(5)
+                expect(page.locator('[aria-label="Периоды премии"] a')).to_have_count(5)
                 expect(page.locator('[data-premium-period="4"]')).to_contain_text('4 квартал (1–4)')
-                expect(page.get_by_role('tab',name='Мои результаты')).to_have_attribute('aria-selected','true')
                 expect(page.locator('#today-fact')).to_be_visible()
                 expect(page.locator('#today-fact')).not_to_contain_text('Прогноз при 100% плана')
-                page.get_by_role('tab',name='Прогноз премии').click()
-                expect(page.locator('#today-forecast')).to_be_visible()
-                expect(page.locator('#today-fact')).to_be_hidden()
-                page.get_by_role('tab',name='Прогноз премии').press('ArrowLeft')
-                expect(page.locator('#today-fact')).to_be_visible()
+                expect(page.locator('#today-forecast')).to_have_count(0)
                 page.locator('.today-products>summary').click()
                 expect(page.locator('.today-products')).to_have_attribute('open','')
                 page.locator('.today-products>summary').click()

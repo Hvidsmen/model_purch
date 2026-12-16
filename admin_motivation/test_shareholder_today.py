@@ -57,7 +57,7 @@ class TodayReportTests(TestCase):
                 self.assertNotContains(today,'data-today-tab=')
                 self.assertNotContains(today,'id="today-forecast"')
                 self.assertNotContains(today,'nr-personal-horizontal')
-                self.assertContains(today,'shareholder_today.css?v=annual-cards-v9')
+                self.assertContains(today,'shareholder_today.css?v=period-minimum-v10')
                 self.assertNotContains(today,'Сделки учитываются по исходным авторам')
                 self.assertNotContains(today,'Фильтры применяются к показу и Excel')
                 self.assertContains(today,'20.11.2026')
@@ -171,3 +171,28 @@ class TodayProgressTests(SimpleTestCase):
         self.assertEqual(progress(D(-1)),0)
         self.assertEqual(progress(D(2)),100)
         self.assertEqual(progress(D('.9')),75)
+
+
+class TodayMinimumTests(TestCase):
+    setUp = fixtures.SnapshotTests.setUp
+    url = fixtures.SnapshotTests.url
+
+    def test_goal_matches_period_detail_and_uses_configured_share(self):
+        from .models import ShareholderSnapshot
+        from .test_plan_premium_forecast import plan, VERSION
+        self.run.metadata['plan_forecast_version'] = VERSION
+        self.run.configuration.update(quarter_share='75', year_share='25', forecast_usd_rub='90')
+        self.run.save()
+        ShareholderSnapshot.objects.update_or_create(calculation=self.run, mode='combined',
+            dataset='forecast_plan_pol', sequence=0, defaults={'payload':[
+                plan(Подразделение='Д-Москва', АвторСделки='Иванов'),
+                plan(Подразделение='Д-Москва', АвторСделки='Иванов', Квартал=2, СуммаПланUSD='3000')]})
+        for periods, label, amount in [(['1'], 'Квартальная часть · 75%', '7,50'),
+                                       (['1','5'], 'Годовая часть · 25%', '10,00')]:
+            page = self.client.get(self.url('today'), {'author':'Иванов', 'type':'Политики',
+                'subdivision':'Д-Москва', 'period':periods, 'currency':'USD'})
+            goal = page.context['today_goals'][0]
+            card = next(c for c in page.context['presentation']['period_cards'] if c['code'] == periods[-1])
+            self.assertEqual(goal['period_minimum'], card['minimum_plan'])
+            self.assertContains(page, label, count=1)
+            self.assertContains(page, '<b>'+amount+' USD</b>')

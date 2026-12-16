@@ -58,8 +58,8 @@ class TodayPersonalPerformanceTests(TestCase):
         ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='report_sales',sequence=0,
             payload=[{**r,'АвторСделки':'Другой'} for r in chunk.payload])
         read=reports.records;datasets=[]
-        def tracked(run,dataset):
-            datasets.append(dataset);return read(run,dataset)
+        def tracked(run,dataset,**filters):
+            datasets.append(dataset);return read(run,dataset,**filters)
         with patch.object(reports,'records',side_effect=tracked):
             actual=reports.data_for(self.run,QueryDict('author=Иванов'),personal=True,include_forecast=False)
         self.assertEqual({row['author'] for row in actual['rows']},{'Иванов'})

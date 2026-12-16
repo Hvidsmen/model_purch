@@ -33,14 +33,15 @@ class TodayLoadingTests(TestCase):
         self.assertTrue(any(section['data']['nodes'] for section in initial.context['ledger']['sections']))
         self.assertEqual(initial.context['query']['period'],'1')
 
-    def test_requested_forecast_loads_only_on_demand_and_preserves_filters(self):
+    def test_old_forecast_link_opens_results_without_weighted_forecast_and_preserves_filters(self):
         query={'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD','period':'5'}
         with patch('admin_motivation.services.plan_premium_forecast.load',return_value=[]) as forecast:
             response=self.client.get(self.url('today'),{**query,'today_section':'forecast'})
         self.assertEqual(response.status_code,200)
-        forecast.assert_called_once()
+        forecast.assert_not_called()
         self.assertTrue(response.context['today_full'])
-        self.assertEqual(response.context['today_section'],'forecast')
+        self.assertEqual(response.context['today_section'],'')
+        self.assertContains(response, 'today-minimum')
         self.assertEqual(response.context['query']['period'],'5')
         self.assertEqual(response.context['query']['author'],'Иванов')
         self.assertEqual(self.client.get(self.url('today'),{**query,'today_section':'bad'}).status_code,400)
