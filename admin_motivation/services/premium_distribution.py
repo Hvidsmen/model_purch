@@ -190,13 +190,14 @@ def update(user,pk,revision,changes,*,action='save',addition=None,comment=''):
     return batch
 
 
-def eligible_employees(batch):
+def eligible_employees(batch, *, backoffice=False):
     from django.db.models import Q
-    from ..models import SalesEmployee
+    from ..models import BackOfficeEmployee, SalesEmployee
+    model = BackOfficeEmployee if backoffice else SalesEmployee
     first=1 if batch.period==5 else (batch.period-1)*3+1
     last=12 if batch.period==5 else batch.period*3
     start=date(batch.year,first,1);end=date(batch.year,last,monthrange(batch.year,last)[1])
-    return SalesEmployee.objects.filter(subdivision=batch.subdivision).filter(Q(started_on__isnull=True)|Q(started_on__lte=end)).filter(Q(ended_on__isnull=True)|Q(ended_on__gte=start)).filter(Q(is_archived=False)|Q(ended_on__isnull=False))
+    return model.objects.filter(subdivision=batch.subdivision).filter(Q(started_on__isnull=True)|Q(started_on__lte=end)).filter(Q(ended_on__isnull=True)|Q(ended_on__gte=start)).filter(Q(is_archived=False)|Q(ended_on__isnull=False))
 
 
 @transaction.atomic

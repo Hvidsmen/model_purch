@@ -236,7 +236,7 @@ class DirectorKpiWorkflowTests(TestCase):
         self.assertEqual(self.client.post(detail, dict(payload, action='save')).status_code, 403)
         sales = [r for r in batch.rows if r['kind'] == 'Продажи']
         amounts = {'amount_'+r['id']: v for r, v in zip(sales, ['33.34', '33.33', '33.33'])}
-        for action in ('save', 'go_policies', 'go_directors', 'complete'):
+        for action in ('save', 'go_policies', 'go_directors', 'go_backoffice', 'complete'):
             response = self.client.post(url, dict(payload, action=action, revision=batch.revision, **amounts))
             self.assertEqual(response.status_code, 302)
             batch.refresh_from_db()

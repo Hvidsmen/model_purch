@@ -103,7 +103,69 @@ class SharedDistributionTests(TestCase):
         report=[];apply(report,self.run,'Директора',{'Currency':'USD','Subdivision':['Closing']},['4'])
         self.assertEqual(sum(r['distributed_total'] for r in report),110)
 
-    def test_ui_shows_three_tabs_pool_and_minimum_without_discarding_changes(self):
+    def test_office_uses_only_free_balance_and_is_in_final_excel(self):
+        from .models import BackOfficeEmployee
+        from io import BytesIO
+        from openpyxl import load_workbook
+        person = BackOfficeEmployee.objects.create(subdivision=self.branch, full_name='Office One')
+        batch = self.edit(self.batch(), 'Продажи', 80, action='go_backoffice')
+        url = reverse('motivation_distribution_detail', args=[batch.pk])
+        page = self.client.get(url)
+        self.assertContains(page, 'Office One')
+        self.assertContains(page, 'go_backoffice')
+        payload = dict(action='add_person', revision=batch.revision, new_employee=person.pk,
+                       new_payment='quarter', new_kind='Бэк-офис')
+        self.assertRedirects(self.client.post(url, payload), url)
+        batch.refresh_from_db()
+        self.assertEqual(self.balance(batch), 20)
+        self.assertEqual(batch.rows[-1]['backoffice_id'], person.pk)
+        self.assertEqual(len(batch.funds), 3)
+        with self.assertRaises(ValidationError):
+            self.edit(batch, 'Бэк-офис', '20.01')
+        batch = self.edit(batch, 'Бэк-офис', 20, action='complete')
+        self.assertEqual(self.balance(batch), 0)
+        self.assertContains(self.client.get(url), 'data-office-allocated')
+        response = self.client.get(url, {'export':'xlsx'})
+        book = load_workbook(BytesIO(b''.join(response.streaming_content)))
+        lines = list(book.active.values)
+        self.assertIn(('Office One', 0, 20), [row[5:8] for row in lines if row[3]=='Бэк-офис'])
+        self.assertEqual(lines[-1][7], 300)
+        self.assertEqual(sum(r[3] for r in list(book['Фонды'].values)[1:]), 300)
+        self.assertEqual(list(book['Общий остаток'].values)[1][3], 0)
+        book.close()
+        with self.assertRaises(ValidationError):
+            self.edit(batch, 'Бэк-офис', 0)
+
+    def test_office_annual_balance_cannot_pay_catchup(self):
+        from .models import BackOfficeEmployee
+        self.funds = [dict(kind=k, payment=p, amount='100') for k in service.KINDS for p in ('annual','catchup')]
+        self.rows = [dict(**f, id=f['kind']+f['payment'], author=f['kind'], original='100', comment='') for f in self.funds]
+        person = BackOfficeEmployee.objects.create(subdivision=self.branch, full_name='Office Two')
+        batch = self.edit(self.batch(period=5), 'Продажи', 100, payment='catchup')
+        batch = self.edit(batch, 'Продажи', 90, action='go_backoffice', payment='annual')
+        for payment in ('annual', 'catchup'):
+            batch = service.update(self.admin, batch.pk, batch.revision, self.changes(batch),
+                                   addition=dict(employee=person.pk, kind='Бэк-офис', payment=payment))
+        with self.assertRaises(ValidationError):
+            self.edit(batch, 'Бэк-офис', 10, payment='catchup')
+        batch = self.edit(batch, 'Бэк-офис', 10, payment='annual', action='complete')
+        self.assertEqual(batch.state, 'completed')
+
+    def test_office_recipient_scope_and_duplicates(self):
+        from .models import BackOfficeEmployee
+        batch = self.edit(self.batch(), 'Продажи', 50, action='go_backoffice')
+        def add(person):
+            return service.update(self.admin, batch.pk, batch.revision, self.changes(batch),
+                                  addition=dict(employee=person.pk, kind='Бэк-офис', payment='quarter'))
+        for data in [dict(subdivision=None), dict(subdivision=self.branch, started_on='2026-01-01')]:
+            with self.assertRaises(ValidationError):
+                add(BackOfficeEmployee.objects.create(full_name='Unavailable', **data))
+        person = BackOfficeEmployee.objects.create(subdivision=self.branch, full_name='Available')
+        batch = add(person)
+        with self.assertRaises(ValidationError):
+            add(person)
+
+    def test_ui_shows_four_tabs_pool_and_minimum_without_discarding_changes(self):
         batch=self.fill_sales(self.batch())
         response=self.client.get(reverse('motivation_distribution_detail',args=[batch.pk]))
         self.assertContains(response,'go_directors');self.assertContains(response,'data-pool-payment="quarter"')

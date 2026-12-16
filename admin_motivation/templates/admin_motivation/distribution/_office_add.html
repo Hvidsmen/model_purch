@@ -1,0 +1,20 @@
+<section class="pd-fund">
+  <h2>Премии бэк-офиса</h2>
+  <p>Выберите сотрудника подразделения и укажите сумму в таблице после добавления. Премия списывается из общего остатка выбранной выплаты.</p>
+  <input type="hidden" name="new_kind" value="Бэк-офис">
+  <label>Тип выплаты
+    <select name="new_payment">
+      {% for pool in funds %}<option value="{{ pool.payment }}"{% if pool.payment == person_input.payment %} selected{% endif %}>{{ pool.label }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if employees %}
+    <label>Сотрудник
+      <select name="new_employee">
+        <option value="">Выберите сотрудника</option>
+        {% for employee in employees %}<option value="{{ employee.pk }}">{{ employee.full_name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-primary" name="action" value="add_person">Добавить сотрудника</button>
+  {% else %}<p>В этом подразделении нет сотрудников бэк-офиса за выбранный период.</p>{% endif %}
+  <a href="{% url 'motivation_backoffice_employees' %}" target="_blank" rel="noopener">Справочник бэк-офиса ↗</a>
+</section>
