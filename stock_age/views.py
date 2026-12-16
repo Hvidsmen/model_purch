@@ -21,7 +21,7 @@ def report(request):
         raise PermissionDenied
     version = release.current()
     if not version:
-        return HttpResponse("Администратору нужно установить отчёт в разделе обновлений мониторинга.", status=503)
+        return HttpResponse("Администратору нужно установить отчёт в разделе обновлений портала SB.", status=503)
     if request.GET.get("data") == "1":
         try:
             data = store.payload()

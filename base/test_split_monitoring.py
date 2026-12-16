@@ -38,7 +38,7 @@ class SplitMonitoringAccessTests(TestCase):
         from .admin import PortalUserChangeForm,PortalUserCreationForm
         self.grant()
         page=self.client.get(reverse('index_base'))
-        self.assertContains(page,'Мониторинг сплитов')
+        self.assertContains(page,'Портал SB')
         self.assertContains(page,'href="/split-monitoring/" target="_blank" rel="noopener"')
         for form in (UserForm,ReportGroupForm,PortalUserChangeForm,PortalUserCreationForm):
             self.assertIn('split_monitoring_role',form.base_fields)

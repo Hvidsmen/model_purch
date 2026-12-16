@@ -31,11 +31,11 @@ class Unavailable(Exception):pass
 
 def read_config(path=DEFAULT_CONFIG):
     try:data=json.loads(Path(path).read_text(encoding='utf-8'))
-    except (OSError,ValueError) as exc:raise Unavailable('Пакет мониторинга ещё не установлен.') from exc
-    if not isinstance(data,dict):raise Unavailable('Некорректная конфигурация мониторинга.')
-    if not isinstance(data.get('port'),int) or not 1024<=data['port']<=65535:raise Unavailable('Некорректный порт мониторинга.')
+    except (OSError,ValueError) as exc:raise Unavailable('Пакет портала SB ещё не установлен.') from exc
+    if not isinstance(data,dict):raise Unavailable('Некорректная конфигурация портала SB.')
+    if not isinstance(data.get('port'),int) or not 1024<=data['port']<=65535:raise Unavailable('Некорректный порт портала SB.')
     for field in ('app_dir','data_dir','package_sha256','control_token','origins'):
-        if not data.get(field):raise Unavailable('Не заполнена конфигурация мониторинга.')
+        if not data.get(field):raise Unavailable('Не заполнена конфигурация портала SB.')
     return data
 
 
@@ -76,7 +76,7 @@ def ensure_running(config_path=DEFAULT_CONFIG):
         with lock(Path(config_path).resolve().parent/'activation.lock'):
             return _ensure_running(config_path)
     except OSError as exc:
-        raise Unavailable('Мониторинг обновляется. Повторите открытие через несколько секунд.') from exc
+        raise Unavailable('Портал SB обновляется. Повторите открытие через несколько секунд.') from exc
 
 
 def _ensure_running(config_path=DEFAULT_CONFIG):
@@ -103,9 +103,9 @@ def _ensure_running(config_path=DEFAULT_CONFIG):
                     child.terminate()
                     try:child.wait(timeout=5)
                     except subprocess.TimeoutExpired:child.kill();child.wait(timeout=5)
-                raise Unavailable('Мониторинг не запустился. Подробности в локальном журнале backend.log.')
+                raise Unavailable('Портал SB не запустился. Подробности в локальном журнале backend.log.')
         except OSError as exc:
-            if time.monotonic()>=deadline:raise Unavailable('Мониторинг запускается другим процессом. Повторите открытие.') from exc
+            if time.monotonic()>=deadline:raise Unavailable('Портал SB запускается другим процессом. Повторите открытие.') from exc
             time.sleep(.15)
 
 
@@ -224,8 +224,8 @@ def main():
         if not args.package:parser.error('--package обязателен для install')
         install(args.package,args.portal_origin,config_path=args.config,port=args.port);print('Пакет установлен. Backend запустится при открытии раздела.')
     elif args.action=='serve':serve(args.config)
-    elif args.action=='start':ensure_running(args.config);print('Мониторинг запущен на loopback.')
-    elif args.action=='stop':stop(args.config);print('Мониторинг остановлен.')
+    elif args.action=='start':ensure_running(args.config);print('Портал SB запущен на loopback.')
+    elif args.action=='stop':stop(args.config);print('Портал SB остановлен.')
     else:print('Готов' if health(read_config(args.config)) else 'Backend не запущен')
 
 

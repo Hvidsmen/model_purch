@@ -47,7 +47,7 @@ class SplitMonitoringBrowserTests(StaticLiveServerTestCase):
                     links=page.locator('.portal-projects a');expect(links).to_have_count(5)
                     context.add_cookies([{'name':'sessionid','value':project_session,'url':self.live_server_url}])
                     with page.expect_popup() as popup:
-                        page.locator('.portal-projects').get_by_role('link',name='Мониторинг сплитов').click()
+                        page.locator('.portal-projects').get_by_role('link',name='Портал SB').click()
                     app=popup.value;app.on('pageerror',lambda exc:errors.append(str(exc)))
                     app.wait_for_url('**/split-monitoring/')
                     app.goto(self.live_server_url+'/split-monitoring/?view=1&tab=dashboard')
@@ -70,13 +70,13 @@ class SplitMonitoringBrowserTests(StaticLiveServerTestCase):
                     Path('/workspace/output').mkdir(exist_ok=True)
                     app.screenshot(path='/workspace/output/split-monitoring-integrated.png',full_page=True)
                     self.assertEqual(errors,[])
-                    job={'id':'e'*32,'actor':user.pk,'state':'completed','stage':'Готово','message':'Мониторинг обновлён.',
+                    job={'id':'e'*32,'actor':user.pk,'state':'completed','stage':'Готово','message':'Портал SB обновлён.',
                          'started_at':'2026-11-17T10:00:00+00:00','finished_at':'2026-11-17T10:00:04+00:00','steps':[],'target_commit':'f'*40}
                     write(config.parent/'updates'/job['id']/'status.json',job)
                     with patch('base.split_monitoring_update_views.start',return_value=job) as update:
                         app.get_by_role('button',name='Обновить',exact=True).click()
-                        expect(app.get_by_role('heading',name='Обновление мониторинга сплитов')).to_be_visible()
-                        expect(app.locator('#monitor-update-message')).to_have_text('Мониторинг обновлён.')
+                        expect(app.get_by_role('heading',name='Обновление портала SB')).to_be_visible()
+                        expect(app.locator('#monitor-update-message')).to_have_text('Портал SB обновлён.')
                         expect(app.locator('#monitor-update-state')).to_have_text('Завершено')
                         update.assert_called_once_with(config,project_admin.pk)
                     # A portal administrator can deliver the private package
@@ -97,7 +97,7 @@ class SplitMonitoringBrowserTests(StaticLiveServerTestCase):
                     context.add_cookies([{'name':'sessionid','value':preview_cookie,'url':self.live_server_url}])
                     app.goto(self.live_server_url+'/split-monitoring/?view=1&tab=dashboard')
                     expect(app.get_by_role('navigation',name='Режим просмотра сотрудника')).to_be_visible()
-                    expect(app.get_by_role('navigation',name='Режим просмотра сотрудника')).to_contain_text('Обновление мониторинга в этом режиме запрещено')
+                    expect(app.get_by_role('navigation',name='Режим просмотра сотрудника')).to_contain_text('Обновление портала SB в этом режиме запрещено')
                     expect(app.get_by_role('button',name='Обновить',exact=True)).to_have_count(0)
                     self.assertEqual(app.request.post(self.live_server_url+reverse('split_monitoring_updates'),data={'source':'git'}).status,403)
                 finally:

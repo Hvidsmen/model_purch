@@ -29,7 +29,7 @@ class PackageUpdateForm(forms.Form):
 
 def updates(request):
     if role_for(request.user,'split_monitoring')!=ADMIN or getattr(request,'portal_preview_user',None):
-        return JsonResponse({'error':'Обновление кода доступно администратору мониторинга.'},status=403)
+        return JsonResponse({'error':'Обновление кода доступно администратору портала SB.'},status=403)
     if request.method not in ('GET','POST'):return HttpResponse(status=405,headers={'Allow':'GET, POST'})
     config_path=settings.SPLIT_MONITORING_CONFIG
     error='';response_status=200;package_form=PackageUpdateForm()
@@ -59,7 +59,7 @@ def updates(request):
         except (OSError,Unavailable):
             logger.exception('Cannot dispatch split-monitoring update')
             response_status=503
-            error='Не удалось начать обновление. Проверьте установку мониторинга и права записи в его локальный каталог.'
+            error='Не удалось начать обновление. Проверьте установку портала SB и права записи в его локальный каталог.'
     run_id=request.GET.get('run') or (read(directory(config_path)/'current.json',{}) or {}).get('id')
     job=status(config_path,run_id) if run_id else None
     # Status contains operational progress only. Configuration/control tokens,

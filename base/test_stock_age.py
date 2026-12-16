@@ -32,6 +32,7 @@ class StockAgeTests(TestCase):
         req.user = self.user
         nav = admin_toolbar(req, b"<body><main></main></body>").decode()
         self.assertIn("Статус обновления", nav)
+        self.assertIn(">Портал SB</strong>", nav)
         self.assertIn("Карточка линейки RAC", nav)
         self.assertIn("Возраст товарных остатков", nav)
         self.assertIn('aria-disabled="true"', nav)
