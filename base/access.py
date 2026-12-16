@@ -46,8 +46,14 @@ def legacy_role_for(user):
     if user.is_superuser:
         return ADMIN
     if not hasattr(user, '_portal_role'):
-        names = list(user.groups.filter(name__in=ROLES).values_list('name', flat=True))
-        inherited = set(user.groups.filter(portal_scope__isnull=False).exclude(portal_scope__portal_role='').values_list('portal_scope__portal_role', flat=True))
+        groups = getattr(user, '_catalog_groups_for_display', None)
+        if groups is not None and all('portal_scope' in g._state.fields_cache for g in groups):
+            names = [g.name for g in groups if g.name in ROLES]
+            inherited = {g.portal_scope.portal_role for g in groups
+                         if getattr(g, 'portal_scope', None) and g.portal_scope.portal_role}
+        else:
+            names = list(user.groups.filter(name__in=ROLES).values_list('name', flat=True))
+            inherited = set(user.groups.filter(portal_scope__isnull=False).exclude(portal_scope__portal_role='').values_list('portal_scope__portal_role', flat=True))
         user._portal_role = names[0] if len(names) == 1 else next(iter(inherited)) if not names and len(inherited) == 1 and inherited <= set(ROLES) else None
     return user._portal_role
 

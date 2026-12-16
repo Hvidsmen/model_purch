@@ -12,3 +12,17 @@
 .user-ad .access-field{margin-top:10px;margin-bottom:8px}
 .user-hint{margin:8px 0;font-size:11px}
 @media(max-width:600px){#portal-user-form{grid-template-columns:minmax(0,1fr)}}
+
+.org-modes{display:flex;gap:4px;margin:12px 0;padding:4px;background:#f4f5fa;border-radius:9px}
+.org-modes a{flex:1;text-align:center;color:#52617d;padding:7px 3px;font-size:12px;text-decoration:none;border-radius:6px}
+.org-modes [aria-current]{background:white;color:#5640bd;font-weight:600;box-shadow:0 1px 4px #14285020}
+.org-tree .org-row{position:relative;margin-left:15px;border-left:1px solid #e2e7f1}
+.org-tree .org-role{border:0;border-radius:0;border-top:1px solid #eff1f7}
+.org-tree .org-role summary{background:#fff;color:#334362;padding-right:94px}
+.org-add{position:absolute;right:12px;top:9px;font-size:11px}
+.org-person{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px 10px 22px;background:#fafbfe;border-top:1px solid #ebedf6;font-size:12px;overflow-wrap:anywhere}
+.org-person>div:first-child{flex:1;min-width:130px}
+.org-person small{display:block;color:#64728a;font-size:11px;margin-top:3px}
+.org-actions{font-size:11px;text-align:right}
+.org-tree .user-hint{padding-left:22px}
+.org-tree a:hover{text-decoration:underline}
