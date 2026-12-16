@@ -69,7 +69,7 @@ class MonitoringUpdateAccessTests(TestCase):
         request.portal_preview_user=self.user
         preview=admin_toolbar(request,body)
         self.assertIn('Просмотр как'.encode(),preview)
-        self.assertIn('Обновление мониторинга в этом режиме запрещено'.encode(),preview)
+        self.assertIn('Обновление портала SB в этом режиме запрещено'.encode(),preview)
         self.assertNotIn('Обновить'.encode(),preview)
         self.assertNotIn(b'<form',preview)
         from .split_monitoring_update_views import updates

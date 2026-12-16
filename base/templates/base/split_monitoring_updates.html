@@ -1,7 +1,7 @@
 {% extends 'base/base.html' %}
 {% load static %}
-{% block title %}Обновление мониторинга · DA портал{% endblock %}
-{% block project_name %}Мониторинг сплитов{% endblock %}
+{% block title %}Обновление портала SB · DA портал{% endblock %}
+{% block project_name %}Портал SB{% endblock %}
 {% block content %}
 <style>
 .monitor-page{max-width:1080px;margin:12px auto;color:#20354b;font:15px/1.5 system-ui,sans-serif}
@@ -19,7 +19,7 @@
 .monitor-page code{overflow-wrap:anywhere;color:inherit}
 </style>
 <section class="portal-welcome monitor-page">
-<header><div><h1>Обновление мониторинга сплитов</h1>
+<header><div><h1>Обновление портала SB</h1>
 <p>Отчёт и карточка обновляются независимо друг от друга.</p></div>
 <form method="post" action="{% url 'split_monitoring_updates' %}">{% csrf_token %}
 <button type="submit" class="btn btn-primary" id="monitor-update-start">Обновить</button>
@@ -48,7 +48,7 @@
 {{ update_job|json_script:'monitor-update-initial' }}
 {% endif %}
 <p><small>Установленная версия <code id="card-version" title="{{ installed_commit }}">{{ installed_commit|default:"—"|truncatechars:24 }}</code> · main</small></p>
-<a href="{% url 'split_monitoring_index' %}">Открыть мониторинг →</a>
+<a href="{% url 'split_monitoring_index' %}">Открыть Портал SB →</a>
 </section>
 <details class="monitor-zip" {% if package_form.errors %}open{% endif %}>
 <summary>Ручная установка ZIP для карточки RAC</summary>

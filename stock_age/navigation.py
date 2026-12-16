@@ -23,9 +23,10 @@ def tabs(active=False, *, can_view_age=True):
             ' <small>· Нужен доступ к себестоимости</small></span>', normal,
         )
     return format_html(
-        '<nav aria-label="Мониторинг сплитов" style="display:flex;flex-wrap:wrap;'
+        '<nav aria-label="Портал SB" style="display:flex;flex-wrap:wrap;'
         'gap:0 24px;padding:0 20px;background:white;border-bottom:1px solid #dae2ea;'
         'font:15px/1.5 Segoe UI,Arial,sans-serif">'
+        '<strong style="padding:12px 0;color:#172d49">Портал SB</strong>'
         '<a href="{}" aria-current="{}" style="padding:12px 0;text-decoration:none;{}">Карточка линейки RAC</a>'
         '{}</nav>',
         reverse('split_monitoring_index'), 'false' if active else 'page', normal if active else selected,

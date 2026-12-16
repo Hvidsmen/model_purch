@@ -40,4 +40,4 @@ $installArgs = @($runner, 'install', '--config', $config, '--package', $packageF
 foreach ($origin in $PortalOrigin) { $installArgs += @('--portal-origin', $origin) }
 & $portalPython @installArgs
 if ($LASTEXITCODE -ne 0) { throw 'Пакет не установлен. Смотрите сообщение проверки архива.' }
-Write-Host 'Готово. Откройте в портале «Мониторинг сплитов». Backend запустится автоматически.'
+Write-Host 'Готово. Откройте в портале «Портал SB». Backend запустится автоматически.'

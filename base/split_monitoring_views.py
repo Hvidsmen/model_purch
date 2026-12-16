@@ -28,7 +28,7 @@ def forward(request,path):
             with lock(Path(settings.SPLIT_MONITORING_CONFIG).resolve().parent/'refresh.lock'):
                 return _forward(request,path)
         except OSError:
-            return JsonResponse({'error':'Мониторинг обновляется. Повторите запрос позже.'},status=409)
+            return JsonResponse({'error':'Портал SB обновляется. Повторите запрос позже.'},status=409)
     return _forward(request,path)
 
 
@@ -56,11 +56,11 @@ def admin_toolbar(request,body):
     offset=sum(len(part)+1 for part in text.split('\n')[:line-1])+column+len(parser.tag)
     if preview:
         toolbar=format_html('<nav aria-label="Режим просмотра сотрудника" style="padding:12px 20px;border-bottom:1px solid #ddd;background:#fff7da;font:14px Arial;color:#222">'
-            '<strong>Просмотр как {}</strong>. Обновление мониторинга в этом режиме запрещено. '
+            '<strong>Просмотр как {}</strong>. Обновление портала SB в этом режиме запрещено. '
             'Для обновления сотрудник должен войти под своей учётной записью. '
             '<a href="{}">Вернуться в портал</a></nav>',request.user.get_username(),reverse('index_base'))
     elif admin:
-        toolbar=format_html('<nav aria-label="Администрирование мониторинга" style="display:flex;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid #ddd;background:#fff;font:14px Arial;color:#222">'
+        toolbar=format_html('<nav aria-label="Администрирование портала SB" style="display:flex;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid #ddd;background:#fff;font:14px Arial;color:#222">'
             '<a href="{}">DA портал</a><form action="{}" method="post" style="margin:0"><input type="hidden" name="csrfmiddlewaretoken" value="{}">'
             '<button type="submit">Обновить</button></form><a href="{}">Статус обновления</a></nav>',
             reverse('index_base'),reverse('split_monitoring_updates'),get_token(request),reverse('split_monitoring_updates'))
@@ -79,7 +79,7 @@ def _forward(request,path):
             target=quote(path,safe='/%')+('?' + request.META.get('QUERY_STRING','') if request.META.get('QUERY_STRING') else '')
             conn.request(request.method,target,body=request.body if request.method=='POST' else None,headers=headers)
             upstream=conn.getresponse();body=upstream.read(MAX_RESPONSE+1)
-            if len(body)>MAX_RESPONSE:raise Unavailable('Слишком большой ответ мониторинга.')
+            if len(body)>MAX_RESPONSE:raise Unavailable('Слишком большой ответ портала SB.')
             response=HttpResponse(body,status=upstream.status,content_type=upstream.getheader('Content-Type','application/octet-stream'))
             for header in ('Content-Length','Content-Disposition','ETag','Last-Modified'):
                 if upstream.getheader(header) is not None:response[header]=upstream.getheader(header)
@@ -95,7 +95,7 @@ def _forward(request,path):
         logger.exception('Split monitoring gateway unavailable')
         if path=='/' and request.method in ('GET','HEAD'):
             return render(request,'base/split_monitoring_unavailable.html',{'show_stock_age': allowed(request.user)},status=503)
-        return JsonResponse({'error':'Мониторинг временно недоступен. Обратитесь к администратору портала.'},status=503)
+        return JsonResponse({'error':'Портал SB временно недоступен. Обратитесь к администратору портала.'},status=503)
 
 
 def application(request,path=''):
@@ -118,7 +118,7 @@ def api(request,path):
         if request.headers.get('Origin')!=request.scheme+'://'+request.get_host() or request.headers.get('Sec-Fetch-Site')=='cross-site':
             return JsonResponse({'error':'Запрос с другого сайта запрещён.'},status=403)
         if path=='refresh' and (role_for(request.user,'split_monitoring')!=ADMIN or getattr(request,'portal_preview_user',None)):
-            return JsonResponse({'error':'Обновление из базы доступно администратору мониторинга.'},status=403)
+            return JsonResponse({'error':'Обновление из базы доступно администратору портала SB.'},status=403)
         if not request.content_type.lower().startswith('application/json'):
             return JsonResponse({'error':'Ожидается application/json.'},status=415)
         try:

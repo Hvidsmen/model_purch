@@ -54,7 +54,7 @@ PROJECT_ROLES = {
     'split_monitoring': (ADMIN, ANALYST),
     'sales_planning': (ADMIN,PLANNER),
 }
-PROJECT_LABELS = {'motivation': 'Мотивация', 'purchases': 'Модель закупок', 'dashboards': 'Дашборды', 'split_monitoring': 'Мониторинг сплитов', 'sales_planning':'Модель планирования продаж'}
+PROJECT_LABELS = {'motivation': 'Мотивация', 'purchases': 'Модель закупок', 'dashboards': 'Дашборды', 'split_monitoring': 'Портал SB', 'sales_planning':'Модель планирования продаж'}
 
 
 def legacy_project_role(legacy, project):

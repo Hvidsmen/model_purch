@@ -305,7 +305,7 @@ class Updater:
                     shutil.copytree(checkout,app,ignore=lambda directory,names: [name for name in names if name in ('.git','node_modules','.venv') or (Path(directory)==checkout and name=='data')])
                     if not (app/'portal_wsgi.py').is_file():raise UpdateError('В репозитории нет portal_wsgi.py.')
                     verify_build(app,Path(self.config['app_dir']),Path(self.config['data_dir']))
-                self.stage('Подготовка отдельного Python-окружения мониторинга')
+                self.stage('Подготовка отдельного Python-окружения портала SB')
                 python,requirements=self.interpreter(app)
                 self.stage('Проверка запуска на копии рабочих данных')
                 self.smoke(app,python)

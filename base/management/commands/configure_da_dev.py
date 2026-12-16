@@ -57,4 +57,4 @@ class Command(BaseCommand):
         else:
             self.stdout.write(self.style.SUCCESS('LDAPS: '+protocol+'. Сертификат и имя контроллера проверены; пароль не отправлялся.'))
             self.stdout.write('Сохранён профиль https://da-dev.daichi.ru; доверенный прокси 192.168.221.9; LDAPS TT и короткие логины. Права пользователей не изменены.')
-        self.stdout.write('Перезапустите портал. Мониторинг получит новый origin при следующем открытии.')
+        self.stdout.write('Перезапустите портал. Портал SB получит новый origin при следующем открытии.')
