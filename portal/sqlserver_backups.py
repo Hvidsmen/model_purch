@@ -9,7 +9,8 @@ from .application_database import assert_identity
 STATE = 'PortalMigrationBackupState'
 TOKEN = re.compile(r'[0-9a-f]{32}\Z')
 FILE = 'backup.bak'
-BACKUP_PARENT = r'G:\SQLBackups'
+PREVIOUS_DIRECTORY = r'G:\SQLBackups\Portal'
+BACKUP_PARENT = r'T:\SQLBackups'
 BACKUP_DIRECTORY = BACKUP_PARENT + r'\Portal'
 logger = logging.getLogger(__name__)
 
@@ -70,18 +71,23 @@ def _state(cursor, root, legacy_root=None):
         return empty
     try:
         value = json.loads(rows[0][0])
-        if not isinstance(value, dict):
-            raise ValueError()
-        if value.get('root') != root:
-            _validate_registry(value, legacy_root)
-            return {**empty, 'legacy':value}
-        if 'legacy' in value:
-            legacy = value.pop('legacy')
-            _validate_registry(legacy, legacy_root)
-            _validate_registry(value, root)
-            return {**value, 'legacy':legacy}
-        _validate_registry(value, root)
-        return value
+        # The only permitted chain is T: -> previous G: -> instance default.
+        # Either earlier transition can still have registered cleanup pending.
+        previous = _join(PREVIOUS_DIRECTORY, root.rsplit('\\', 1)[-1])
+        allowed = [root, previous]
+        if legacy_root and legacy_root.casefold() not in {r.casefold() for r in allowed}:
+            allowed.append(legacy_root)
+        entry = value
+        while True:
+            if not isinstance(entry, dict):
+                raise ValueError()
+            index = allowed.index(entry.get('root'))
+            _validate_registry({k:v for k,v in entry.items() if k != 'legacy'}, allowed[index])
+            allowed = allowed[index+1:]
+            if 'legacy' not in entry:
+                break
+            entry = entry['legacy']
+        return value if value['root'] == root else {**empty, 'legacy':value}
     except (ValueError,TypeError,AttributeError):
         raise RuntimeError('Состояние ротации бекапов повреждено или каталог SQL Server изменился. Автоматическое удаление запрещено.') from None
 
@@ -134,6 +140,30 @@ def _remove_owned(cursor, root, token, current):
         raise RuntimeError('SQL Server не удалил предыдущий бекап портала. Проверьте права на xp_delete_file и каталог.')
 
 
+def _backup_options(cursor):
+    # Both capacity and database size must come from the SQL Server host.
+    drive = BACKUP_PARENT[0]
+    drives = _query(cursor, 'EXEC master.sys.xp_fixeddrives')
+    free_mb = next((int(mb) for letter, mb in drives if str(letter).upper() == drive), None)
+    if free_mb is None:
+        raise RuntimeError(f'Диск {drive}: недоступен службе SQL Server для резервной копии.')
+    pages, edition = _query(cursor, """
+        SELECT SUM(CONVERT(bigint, COALESCE(FILEPROPERTY(name, 'SpaceUsed'), size))),
+               CONVERT(nvarchar(128), SERVERPROPERTY('Edition'))
+        FROM sys.database_files WHERE type = 0
+    """)[0]
+    if not pages or pages < 0:
+        raise RuntimeError('Не удалось оценить объём резервной копии SQL Server.')
+    # Budget uncompressed allocated pages plus room for log and concurrent growth.
+    required_mb = (int(pages) * 115 + 12799) // 12800 + 1024
+    if free_mb < required_mb:
+        raise RuntimeError(f'Недостаточно места для резервной копии MSSQL на {drive}: '
+                           f'свободно {free_mb} МБ, требуется примерно {required_mb} МБ.')
+    if str(edition).lower().startswith(('enterprise', 'standard', 'developer', 'evaluation')):
+        return ', COMPRESSION'
+    return ''
+
+
 def backup(connection, profile):
     if not connection.get_autocommit():
         raise RuntimeError('BACKUP DATABASE нельзя выполнять внутри транзакции.')
@@ -151,6 +181,7 @@ def backup(connection, profile):
             state = _state(cursor, root, legacy_root)
             if len(state['pending']) >= 32:
                 raise RuntimeError('Не удалены предыдущие бекапы портала. Требуется исправить права очистки.')
+            options = _backup_options(cursor)
             token = uuid4().hex
             folder = _join(root, token)
             path = _join(folder, FILE)
@@ -161,7 +192,7 @@ def backup(connection, profile):
             _preflight_cleanup(cursor, folder)
             try:
                 name = connection.ops.quote_name(profile['database'])
-                _execute(cursor, 'BACKUP DATABASE '+name+' TO DISK = %s WITH COPY_ONLY, CHECKSUM', [path])
+                _execute(cursor, 'BACKUP DATABASE '+name+' TO DISK = %s WITH COPY_ONLY, CHECKSUM'+options, [path])
                 _execute(cursor, 'RESTORE VERIFYONLY FROM DISK = %s WITH CHECKSUM', [path])
             except Exception:
                 # Preserve the last verified copy. Track only this owned failed
@@ -186,8 +217,8 @@ def backup(connection, profile):
                     # solely on cleanup. Keep it tracked and retry next time.
                     logger.warning('Новая копия MSSQL проверена, но прежняя копия портала не удалена. Очистка будет повторена при следующем бекапе.', exc_info=True)
                     break
-            # Keep the old drive's registry until a verified G: backup is durable.
-            if 'legacy' in state:
+            # Retire registered copies only after the new copy is durable.
+            while 'legacy' in state:
                 legacy = state['legacy']
                 try:
                     for previous in list(legacy['pending']):
@@ -196,8 +227,12 @@ def backup(connection, profile):
                         _save(cursor, state)
                     if legacy['current']:
                         _remove_owned(cursor, legacy['root'], legacy['current'], token)
-                    del state['legacy']
+                    if 'legacy' in legacy:
+                        state['legacy'] = legacy['legacy']
+                    else:
+                        del state['legacy']
                     _save(cursor, state)
                 except Exception:
-                    logger.warning('Копия на G: проверена. Очистка прежнего каталога будет повторена.', exc_info=True)
+                    logger.warning('Копия на T: проверена. Очистка прежнего каталога будет повторена.', exc_info=True)
+                    break
     return path
