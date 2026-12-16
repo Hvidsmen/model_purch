@@ -29,6 +29,11 @@ def grant_admin_permissions(group):
 
 
 def ensure_roles(**kwargs):
+    from django.conf import settings
+    if settings.PLANNING_SB_APPS and getattr(kwargs.get('sender'), 'name', '') == 'base':
+        from .planning_sb import GROUPS
+        for name in GROUPS:
+            Group.objects.get_or_create(name=name)
     for name in ROLES:
         group, _ = Group.objects.get_or_create(name=name)
         if name == ADMIN:
@@ -133,10 +138,11 @@ def portal_access(request):
     from django.conf import settings
     motivation_role = role_for(request.user, 'motivation')
     purchases_role = role_for(request.user,'purchases')
-    active_project = 'sales_planning' if request.path.startswith('/sales-planning/') else 'motivation' if request.path.startswith('/admin_motivation') else 'purchases' if request.path.startswith('/model_purch/') else 'dashboards' if request.path.startswith('/dashboards/') else 'split_monitoring' if request.path.startswith(('/split-monitoring/','/card-api/')) else None
+    active_project = 'sales_planning' if request.path.startswith('/sales-planning/') else 'motivation' if request.path.startswith('/admin_motivation') else 'purchases' if request.path.startswith('/model_purch/') else 'dashboards' if request.path.startswith('/dashboards/') else 'split_monitoring' if request.path.startswith(('/split-monitoring/','/card-api/','/planning/','/reports/plan-fact/')) else None
     return {'portal_purchases_readonly': purchases_role==ANALYST, 'portal_can_edit_purchases': purchases_role in (ADMIN,LOGISTICIAN), 'portal_can_administer_dashboards': can_access(request.user, 'dashboards_admin'), 'portal_can_administer_motivation': can_access(request.user, 'motivation_admin'), 'ad_auth_enabled': settings.AD_AUTH_ENABLED, 'ad_short_names': settings.AD_SHORT_NAMES and settings.AD_AUTH_METHOD=='ldaps', 'ad_forest_discovery': settings.AD_AUTH_METHOD == 'windows' and settings.AD_FOREST_DISCOVERY, 'ad_netbios_domain': settings.AD_NETBIOS_DOMAIN, 'ad_upn_suffix': settings.AD_UPN_SUFFIX, 'ad_https_ready': request.is_secure(), 'ad_password_login_ready': request.is_secure() or not settings.AD_REQUIRE_HTTPS, 'windows_auth_enabled': settings.WINDOWS_AUTH_ENABLED, 'portal_is_admin': can_access(request.user, 'admin'),
             'portal_can_manage_sales_planning':can_access(request.user,'sales_planning_admin'),
             'portal_can_sales_planning':can_access(request.user,'sales_planning'),
+            'planning_sb_installed': bool(settings.PLANNING_SB_APPS),
             'portal_can_split_monitoring': can_access(request.user, 'split_monitoring'),
             'portal_can_dashboards': can_access(request.user, 'dashboards'),
             'portal_can_purchases': purchases_role is not None,

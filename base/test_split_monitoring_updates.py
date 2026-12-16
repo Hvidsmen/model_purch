@@ -1,3 +1,6 @@
+from unittest import skipIf
+from django.conf import settings
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch,Mock
@@ -6,10 +9,12 @@ from django.test import TestCase,Client,RequestFactory
 from django.urls import reverse
 from .access import ADMIN,ANALYST
 from .models import UserProjectAccess
-from .split_monitoring_views import admin_toolbar,_forward
+if not settings.PLANNING_SB_APPS:
+    from .split_monitoring_views import admin_toolbar,_forward
 from scripts.split_monitoring_update import write
 
 
+@skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
 class MonitoringUpdateAccessTests(TestCase):
     def setUp(self):
         self.user=User.objects.create_user('monitor-updater');self.client.force_login(self.user)

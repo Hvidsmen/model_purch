@@ -20,7 +20,7 @@ class PortalAccessMiddleware:
         module = view_func.__module__
         match = request.resolver_match
         project = None
-        if module in ('base.split_monitoring_views','base.split_monitoring_update_views','stock_age.views'):
+        if (getattr(match, 'app_name', '') in ('rac_plan', 'vrf_plan', 'prof_plan', 'planfact_portal', 'stock_age')) or module in ('base.planning_sb','base.split_monitoring_views','base.split_monitoring_update_views','stock_age.views'):
             project='split_monitoring'
         elif module.startswith('model_purch.'):
             project = 'purchases'

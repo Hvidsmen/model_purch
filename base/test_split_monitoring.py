@@ -1,3 +1,5 @@
+from unittest import skipIf
+from django.conf import settings
 import json
 from unittest.mock import Mock,patch
 from django.contrib.auth.models import User,Group
@@ -15,6 +17,7 @@ class SplitMonitoringAccessTests(TestCase):
 
     def grant(self,role=ANALYST):UserProjectAccess.objects.update_or_create(user=self.user,project='split_monitoring',defaults={'role':role})
 
+    @skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
     def test_anonymous_and_ungranted_cannot_read_app_or_snapshots(self):
         with patch('base.split_monitoring_views.forward') as backend:
             self.assertEqual(self.client.get(self.url).status_code,403)
@@ -62,6 +65,7 @@ class SplitMonitoringAccessTests(TestCase):
         self.assertEqual(response.status_code,302)
         self.assertFalse(can_access(User.objects.get(pk=self.user.pk),'split_monitoring'))
 
+    @skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
     def test_json_card_uses_exact_origin_and_does_not_require_django_token(self):
         self.grant();client=Client(enforce_csrf_checks=True);client.force_login(self.user)
         with patch('base.split_monitoring_views.forward',return_value=JsonResponseForTest()) as backend:
@@ -71,6 +75,7 @@ class SplitMonitoringAccessTests(TestCase):
             self.assertEqual(response.status_code,200)
             backend.assert_called_once()
 
+    @skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
     def test_only_project_admin_refreshes_and_control_paths_are_not_proxied(self):
         self.grant()
         with patch('base.split_monitoring_views.forward',return_value=JsonResponseForTest()) as backend:
@@ -81,6 +86,7 @@ class SplitMonitoringAccessTests(TestCase):
             self.assertEqual(self.client.post('/card-api/refresh',{},content_type='application/json',HTTP_ORIGIN='http://testserver').status_code,200)
             self.assertEqual(self.client.post(self.url+'card-api/refresh',{},content_type='application/json',HTTP_ORIGIN='http://testserver').status_code,405)
 
+    @skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
     def test_invalid_json_and_large_or_non_json_bodies_are_rejected(self):
         self.grant()
         with patch('base.split_monitoring_views.forward') as backend:
@@ -90,6 +96,7 @@ class SplitMonitoringAccessTests(TestCase):
             self.assertEqual(self.client.post('/card-api/card','x',content_type='text/plain',HTTP_ORIGIN='http://testserver').status_code,415)
             backend.assert_not_called()
 
+    @skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
     def test_preview_can_calculate_but_never_refresh(self):
         from .preview import SESSION_KEY
         self.grant(ADMIN)
@@ -101,6 +108,7 @@ class SplitMonitoringAccessTests(TestCase):
             self.assertEqual(self.client.post('/card-api/refresh',{},content_type='application/json',HTTP_ORIGIN='http://testserver').status_code,403)
             backend.assert_called_once()
 
+    @skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
     def test_gateway_drops_cookies_and_control_headers(self):
         from .split_monitoring_views import forward
         request=RequestFactory().post('/card-api/card','{}',content_type='application/json',HTTP_ORIGIN='http://testserver',HTTP_COOKIE='secret',HTTP_X_PORTAL_CONTROL='spoofed')

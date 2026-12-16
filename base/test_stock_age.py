@@ -1,5 +1,9 @@
+from unittest import skipIf
+from django.conf import settings
+
 from tempfile import TemporaryDirectory
-from stock_age import release
+if not settings.PLANNING_SB_APPS:
+    from stock_age import release
 import gzip
 from unittest.mock import patch
 
@@ -10,9 +14,11 @@ from django.urls import reverse
 
 from .access import ANALYST, ADMIN, ensure_roles
 from .models import UserProjectAccess
-from .split_monitoring_views import admin_toolbar
+if not settings.PLANNING_SB_APPS:
+    from .split_monitoring_views import admin_toolbar
 
 
+@skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
 class StockAgeTests(TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -140,6 +146,7 @@ class StockAgeTests(TestCase):
             release.assemble(["<body></body>", "", ""])
 
 
+@skipIf(settings.PLANNING_SB_APPS, 'Legacy gateway only')
 class CombinedUpdateTests(TestCase):
     def setUp(self):
         from pathlib import Path

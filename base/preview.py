@@ -32,7 +32,7 @@ class UserPreviewMiddleware:
                         reverse('motivation_preview_director_kpi'), reverse('motivation_preview_allocation')
                     ):
                         return self.get_response(request)
-                    if request.method not in ('GET', 'HEAD', 'OPTIONS') and not (request.method=='POST' and request.path==reverse('split_monitoring_api',kwargs={'path':'card'})) and not (role_for(target, 'motivation')==MOTIVATION_VIEWER and motivation_viewer_read_request(request)):
+                    if request.method not in ('GET', 'HEAD', 'OPTIONS') and not (request.method=='POST' and request.path=='/card-api/card') and not (role_for(target, 'motivation')==MOTIVATION_VIEWER and motivation_viewer_read_request(request)):
                         if '/api/' in request.path or 'application/json' in request.headers.get('Accept', ''):
                             return JsonResponse({'error': 'В режиме просмотра нельзя изменять данные.'}, status=403)
                         return render(request, 'base/preview_readonly.html', status=403)
