@@ -16,6 +16,9 @@
   });
   const remaining=()=>budget-fixed-members.reduce((sum,m)=>sum+m.value,0);
   const refresh=()=>{const rest=remaining();card.querySelector('[data-allocated]').textContent=money(budget-rest);card.querySelector('[data-remaining]').textContent=money(rest);card.dataset.unallocated=String(rest!==0);
+   const office = card.querySelector('[data-office-allocated]');
+   const recipients = members.filter(m => m.input.dataset.rebalanceKind === 'Бэк-офис');
+   if (office && recipients.length) office.textContent = money(recipients.reduce((sum,m) => sum + m.value, 0));
    document.querySelectorAll('[data-kind-fund]').forEach(kindCard=>{
     if(kindCard.dataset.fundPayment!==card.dataset.poolPayment)return;
     const ownBudget=cents(kindCard.dataset.fundAmount),ownFixed=cents(kindCard.dataset.fixedAllocated);

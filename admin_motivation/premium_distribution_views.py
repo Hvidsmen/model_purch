@@ -56,7 +56,7 @@ def preview_allocation(request):
     action = request.POST.get('action')
     if not action and 'year' in request.POST and 'subdivision' in request.POST:
         return index(request)
-    if action not in {'delete_draft', 'save', 'go_sales', 'go_policies', 'go_directors',
+    if action not in {'delete_draft', 'save', 'go_sales', 'go_policies', 'go_directors', 'go_backoffice',
                       'add_person', 'add_new_person', 'add_director', 'complete'}:
         raise PermissionDenied
     try:
@@ -258,12 +258,16 @@ def export(request,batch,snapshot,revision):
     for i in range(1,13):sheet.column_dimensions[get_column_letter(i)].width=32 if i in (1,6,11) else 22
     funds=book.create_sheet('Фонды')
     funds.append(['Вид мотивации','Тип выплаты','Фонд','Распределено','Остаток','Валюта премии'])
-    from .services.distribution_shared import enabled as shared_enabled,pools
+    from .services.distribution_shared import enabled as shared_enabled,pools,OFFICE
     if shared_enabled(snapshot.get('source',{})):
         funds.cell(1,3,'Исходный фонд');funds.cell(1,4,'После распределения');funds.cell(1,5,'Исходный фонд минус распределено')
         common=book.create_sheet('Общий остаток')
         common.append(['Тип выплаты','Исходная сумма','Распределено','Остаток','Валюта премии'])
-        for pool in pools(snapshot['funds'],snapshot['rows']):common.append([pool['label'],service.cash(pool['amount']),pool['allocated'],pool['remaining'],snapshot['currency']])
+        for pool in pools(snapshot['funds'],snapshot['rows']):
+            common.append([pool['label'],service.cash(pool['amount']),pool['allocated'],pool['remaining'],snapshot['currency']])
+            office = pool['office_allocated']
+            if office is not None:
+                funds.append([OFFICE, pool['label'], 0, office, -office, snapshot['currency']])
     for f in service.balances(snapshot['funds'],snapshot['rows']):funds.append([f['kind'],f['label'],service.cash(f['amount']),f['allocated'],f['remaining'],snapshot['currency']])
     if snapshot.get('source',{}).get('director_kpi'):
         kpi_sheet=book.create_sheet('KPI директора')
@@ -292,6 +296,9 @@ def detail(request,pk, *, allocation_actor=None):
                 messages.success(request,'Множитель подтверждён. Открыт этап распределения продаж.')
                 return redirect('motivation_distribution_detail',pk=pk)
             action=request.POST.get('action','save')
+            employee_id = request.POST.get('new_employee', '')
+            if batch.source.get('workflow', {}).get('stage') == 'backoffice' and action != 'add_person':
+                employee_id = ''
             creating=action=='add_new_person'
             if creating:action='save'
             if action=='add_director':
@@ -305,7 +312,7 @@ def detail(request,pk, *, allocation_actor=None):
             if allocation_actor:
                 comment = f'Распределение администратором в режиме директора (ID {request.user.pk}).'
             batch=service.update(allocation_actor or request.user,pk,int(request.POST.get('revision','0')),changes,action=action,
-                addition={'kinds':{kind:request.POST.get('kpi_kind_'+kind,'1') for kind in service.KINDS},'people':{key[len('kpi_person_'):]:value for key,value in request.POST.items() if key.startswith('kpi_person_')},'director':request.POST.get('new_director',''),'direct_amount':request.POST.get('sales_amounts')=='1','employee':request.POST.get('new_employee','') if not creating else '', 'create':creating,'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','kind':request.POST.get('new_kind',''),'payment':request.POST.get('new_payment','')},comment=comment)
+                addition={'kinds':{kind:request.POST.get('kpi_kind_'+kind,'1') for kind in service.KINDS},'people':{key[len('kpi_person_'):]:value for key,value in request.POST.items() if key.startswith('kpi_person_')},'director':request.POST.get('new_director',''),'direct_amount':request.POST.get('sales_amounts')=='1','employee':employee_id if not creating else '', 'create':creating,'full_name':request.POST.get('new_full_name',''),'personnel_number':request.POST.get('new_personnel_number',''),'weight':'0','kind':request.POST.get('new_kind',''),'payment':request.POST.get('new_payment','')},comment=comment)
             messages.success(request,'Распределение завершено. Excel и ссылка готовы для передачи финансистам.' if batch.state=='completed' else 'Изменения сохранены.')
             if allocation_actor and batch.state == 'draft':
                 return redirect(reverse('motivation_distribution_detail',args=[pk]) + '#allocation')
@@ -322,7 +329,7 @@ def detail(request,pk, *, allocation_actor=None):
     except ValueError:raise Http404
     snapshot,revision=snapshot_for(batch,request.user,version)
     if request.GET.get('export')=='xlsx':return export(request,batch,snapshot,revision)
-    from .services.distribution_shared import enabled as shared_enabled,pools,minimum
+    from .services.distribution_shared import enabled as shared_enabled,pools,minimum,STAGES
     shared=shared_enabled(snapshot.get('source',{}))
     try:funds=pools(snapshot['funds'],snapshot['rows']) if shared else service.balances(snapshot['funds'],snapshot['rows'])
     except ValidationError:funds=[]
@@ -335,12 +342,12 @@ def detail(request,pk, *, allocation_actor=None):
                  and director_preview(request))
     workflow=snapshot.get('source',{}).get('workflow') or {}
     stage=workflow.get('stage','legacy')
-    visible_kind={'sales':'Продажи','policies':'Политики','directors':'Директора'}.get(stage) if snapshot['state']=='draft' else None
+    visible_kind=STAGES.get(stage) if snapshot['state']=='draft' else None
     admin_allocation = bool(admin_kpi and visible_kind and batch.source.get('director_kpi'))
     editable = editable or admin_allocation
     visible_rows=[r for r in snapshot['rows'] if visible_kind is None or r['kind']==visible_kind]
     if visible_kind and not shared:funds=[f for f in funds if f['kind']==visible_kind]
-    employees=service.eligible_employees(batch)
+    employees=service.eligible_employees(batch, backoffice=stage=='backoffice')
     if stage=='sales':
         payments={f['payment'] for f in snapshot['funds'] if f['kind']=='Продажи'}
         existing={}

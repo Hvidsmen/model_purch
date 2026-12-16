@@ -40,7 +40,7 @@ def update(batch,user,action,values,comment):
     if action=='edit_kpi':
         if 'director_kpi_base' not in source:
             # Old drafts keep their frozen CEO amounts. Never query a newer run.
-            rows=deepcopy(batch.rows)
+            rows=deepcopy([row for row in batch.rows if row['kind'] in KINDS])
             for row in rows:row['amount']=row['original']
             for fund in batch.funds:
                 total=sum((cash(r['original']) for r in rows if (r['kind'],r['payment'])==(fund['kind'],fund['payment'])),Decimal(0))

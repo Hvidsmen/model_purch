@@ -1,4 +1,4 @@
-"""One remaining balance per payment, shared across all three motivation kinds."""
+"""One remaining balance per payment, shared across all allocation tabs."""
 from collections import defaultdict
 from copy import deepcopy
 from decimal import Decimal, ROUND_CEILING
@@ -7,7 +7,8 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 POLICY='shared-payments-v1'
-STAGES={'sales':'Продажи','policies':'Политики','directors':'Директора'}
+OFFICE = 'Бэк-офис'
+STAGES={'backoffice':OFFICE,'sales':'Продажи','policies':'Политики','directors':'Директора'}
 
 
 def enabled(source):
@@ -27,14 +28,18 @@ def minimum(row):
 def pools(funds,rows):
     from .premium_distribution import cash,PAYMENTS
     budgets=defaultdict(lambda:Decimal(0));allocated=defaultdict(lambda:Decimal(0))
+    office = defaultdict(Decimal)
     for fund in funds:
         budgets[fund['payment']]+=cash(fund['amount'])
     for row in rows:
         if row['payment'] not in budgets:
             raise ValidationError('Строка относится к отсутствующему типу выплаты.')
-        allocated[row['payment']]+=cash(row['amount'])
+        amount = cash(row['amount'])
+        allocated[row['payment']] += amount
+        if row['kind'] == OFFICE:
+            office[row['payment']] += amount
     return [dict(kind='Общий фонд подразделения',payment=payment,label=PAYMENTS[payment],amount=str(amount),
-                 allocated=allocated[payment],remaining=amount-allocated[payment]) for payment,amount in budgets.items()]
+                 office_allocated=office.get(payment),allocated=allocated[payment],remaining=amount-allocated[payment]) for payment,amount in budgets.items()]
 
 
 def validate(funds,rows,*,complete=False):
@@ -73,7 +78,7 @@ def update(batch,user,changes,action,addition,comment):
         return update_kpi(batch,user,action,addition or {},comment)
     workflow=deepcopy(batch.source['workflow']);stage=workflow['stage']
     kind=STAGES.get(stage)
-    navigation={'go_sales':'sales','go_policies':'policies','go_directors':'directors'}
+    navigation={'go_'+key:key for key in STAGES}
     if not kind or action not in ('save','complete',*navigation):
         raise ValidationError('Неизвестное действие распределения.')
     rows=deepcopy(batch.rows)
@@ -90,7 +95,7 @@ def update(batch,user,changes,action,addition,comment):
     addition=addition or {}
     if addition.get('employee') or addition.get('create') or addition.get('director'):
         payment=addition.get('payment')
-        if not any(f['kind']==kind and f['payment']==payment for f in batch.funds):
+        if not any((kind==OFFICE or f['kind']==kind) and f['payment']==payment for f in batch.funds):
             raise ValidationError('Выберите тип выплаты текущей вкладки.')
         if addition.get('kind')!=kind:
             raise ValidationError('Добавление доступно только в текущем виде мотивации.')
@@ -112,6 +117,11 @@ def update(batch,user,changes,action,addition,comment):
             else:
                 employee=eligible_employees(batch).filter(pk=addition.get('employee')).first()
             field='employee_id'
+        elif kind == OFFICE and addition.get('employee') and not (addition.get('create') or addition.get('director')):
+            employee = eligible_employees(batch, backoffice=True).filter(pk=addition['employee']).first()
+            field = 'backoffice_id'
+            if employee and any(r.get(field) == employee.pk and r['payment'] == payment for r in rows):
+                raise ValidationError('Сотрудник уже есть в этой выплате.')
         elif kind=='Директора' and addition.get('director') and not addition.get('employee') and not addition.get('create'):
             employee=batch.subdivision.directors.filter(pk=addition['director'],is_archived=False).first()
             field='director_id'
