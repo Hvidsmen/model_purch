@@ -1,6 +1,7 @@
 """Local workflow state; no SQL connection is made while rendering navigation."""
 import hashlib
 import json
+from ..models import MainCalculationJob
 from django.urls import reverse
 from ..models import (GlobalCoeffVersion, MotivationExportLog, MotivationExecution,
                       SubdivisionDirectorCoeff, SubdivisionCoeff, Goods, Subdivision, TypeCoeff,
@@ -37,12 +38,20 @@ def export_snapshot():
 def context():
     snapshot = export_snapshot()
     exported = MotivationExportLog.objects.order_by('-pk').first()
-    from .calculation_variants import main_runs
-    from .main_quarter_mode import periods as main_periods
-    execution = main_runs().order_by('-started_at','-pk').first()
     current = bool(exported and exported.fingerprint == snapshot['fingerprint'])
-    complete = bool(execution and execution.state == 'completed')
-    calculated_current = bool(complete and current and execution.export_snapshot.get('fingerprint') == snapshot['fingerprint'] and execution.parameters.get('premium_periods')==list(main_periods()) and execution.parameters.get('quarter_catchup') is False and execution.parameters.get('premium_amount_quarters')==[int(code) for code in main_periods() if code!='5'])
+    job = MainCalculationJob.objects.select_related('last_run').defer(
+        'last_run__metadata', 'last_run__configuration', 'last_run__error'
+    ).filter(pk=1).first()
+    # Migrations also seed an empty singleton on legacy installations.
+    if job and not (job.source_job_id or job.owner_id or job.last_run_id):
+        job = None
+    if job:
+        execution = job.last_run
+        calculated_current, label = _main_status(execution, current, exported)
+    else:
+        execution, calculated_current, label = _legacy_status(snapshot, current)
+        if execution:
+            label = f'Д-Москва 2026 · {label}'
     if not snapshot['versions']:
         next_label, next_route = 'Настройте и утвердите версию', 'global_coeff_admin_motivation'
     elif not current:
@@ -55,4 +64,32 @@ def context():
             'calculated_current':calculated_current,'has_approved':bool(snapshot['versions']),
             'next_label':next_label,'next_url':reverse(next_route),
             'export_label':'Выгрузка актуальна' if current else 'Нужна выгрузка' if exported else 'Выгрузка не подтверждена',
-            'calculation_label':('Расчёт по текущим настройкам' if calculated_current else 'Выполняется' if execution and execution.state=='running' else 'Ошибка расчёта' if execution and execution.state=='failed' else 'Нужен пересчёт' if execution else 'Расчёт не подтверждён')}
+            'main_job_status':job is not None, 'calculation_label':label}
+
+
+def _main_status(run, current, exported):
+    # Main snapshots record a cutoff, not the Moscow execution's export fingerprint.
+    if not run:
+        return False, 'Основной расчёт 2026 ещё не запускали'
+    title = f'Основной расчёт {run.as_of.year}'
+    if run.is_archived:
+        return False, f'{title} · в архиве'
+    if run.state != 'completed':
+        status = {'queued': 'ожидает запуска', 'running': 'выполняется',
+                  'failed': 'ошибка'}.get(run.state, 'не завершён')
+        return False, f'{title} · {status}'
+    label = f'{title} готов · данные по {run.as_of:%d.%m.%Y}'
+    if not current:
+        return False, label
+    if exported.created_at > (run.started_at or run.created_at):
+        return False, label + ' · после запуска была выгрузка'
+    return True, label
+
+
+def _legacy_status(snapshot, current):
+    from .calculation_variants import main_runs
+    from .main_quarter_mode import periods as main_periods
+    execution = main_runs().order_by('-started_at','-pk').first()
+    complete = bool(execution and execution.state == 'completed')
+    calculated_current = bool(complete and current and execution.export_snapshot.get('fingerprint') == snapshot['fingerprint'] and execution.parameters.get('premium_periods')==list(main_periods()) and execution.parameters.get('quarter_catchup') is False and execution.parameters.get('premium_amount_quarters')==[int(code) for code in main_periods() if code!='5'])
+    return execution, calculated_current, ('Расчёт по текущим настройкам' if calculated_current else 'Выполняется' if execution and execution.state=='running' else 'Ошибка расчёта' if execution and execution.state=='failed' else 'Нужен пересчёт' if execution else 'Расчёт не подтверждён')
