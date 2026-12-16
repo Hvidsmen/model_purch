@@ -21,7 +21,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 
 from django.urls import include, path
 from django.conf import settings
-from base import split_monitoring_update_views
+from base import split_monitoring_update_views, smtp_views
 from django.conf.urls.static import static
 
 from base import split_planner_guide
@@ -45,6 +45,7 @@ urlpatterns = ([
                    path('accounts/administration/sales-planning-preview/', sales_planning_preview.preview, name='sales_planning_preview'),
                    path('accounts/administration/', admin_views.dashboard, name='portal_administration'),
                    path('accounts/windows/', identity_views.windows_login, name='portal_windows_login'),
+                   path('accounts/smtp/', smtp_views.smtp_settings, name='portal_smtp'),
                    path('accounts/updates/', update_views.updates, name='portal_updates'),
                    path('accounts/updates/database-diagnostics/', update_views.database_diagnostics, name='portal_database_diagnostics'),
                    path('accounts/updates/start/', update_views.start, name='portal_update_start'),

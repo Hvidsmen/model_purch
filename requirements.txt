@@ -16,3 +16,6 @@ waitress==3.0.2
 
 # Portal storage on SQL Server is selected only by an explicit local profile.
 mssql-django==1.8.0
+
+# User-scoped Windows DPAPI for the portal's SMTP secret.
+pywin32==311; sys_platform == "win32"
