@@ -1,2 +1,3 @@
 {% load report_format %}
+<div class="nr-period-line nr-plan-minimum" title="План каждого товарного деления × минимальная ставка K0–K4, с учётом доли периода"><span>Мин. премия при <em>100% плана</em></span><b>{{ minimum|report_cash }}{% if minimum != None %} {{ ledger.currency }}{% endif %}</b></div>
 <div class="nr-period-line"><span>Начислено до распределения</span><b>{{ accrued|report_cash }} {{ ledger.currency }}</b></div>

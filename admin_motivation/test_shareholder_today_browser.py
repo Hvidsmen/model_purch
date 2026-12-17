@@ -82,6 +82,12 @@ class TodayBrowserTests(TestCase):
                 expect(page.locator('[data-today-period-details] .nr-card-grid')).to_be_hidden()
                 page.locator('[data-today-period-details]>summary').click()
                 expect(page.locator('[data-today-period-details] .nr-card-grid')).to_be_visible()
+                cards = page.locator('[data-today-period-details] .nr-personal-cards > .nr-period')
+                self.assertGreaterEqual(cards.count(), 2)
+                for card in cards.all():
+                    lines = card.locator(':scope > .nr-plan-minimum, :scope > .nr-plan-minimum + .nr-period-line')
+                    expect(lines.first.locator('em')).to_have_text('100% плана')
+                    expect(lines.nth(1)).to_contain_text('Начислено до распределения')
                 expect(page.locator('[data-today-average-rates] .today-rate-card')).to_have_count(sum(len(g['rows']) for g in response.context['today_average_rates']))
                 expect(page.locator('[data-today-average-rates]')).to_contain_text('RAC')
                 premiums = page.locator('[data-today-average-rates] .today-rate-premium')

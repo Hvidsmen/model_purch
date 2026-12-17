@@ -16,7 +16,7 @@ class PersonalCardLabelTests(TestCase):
                 'kind':kind,'single_personal':kind=='mine','presentation':response.context['presentation'],
                 'ledger':response.context['ledger'],'shareholder_report':True})
             self.assertIn('Начислено до распределения',html)
-            self.assertIn('Мин. премия при 100% плана',html)
+            self.assertIn('Мин. премия при <em>100% плана</em>',html)
             self.assertNotIn('Возможная премия',html)
             self.assertNotIn('<span>Политики</span>',html)
             self.assertEqual(response.context['presentation']['total'],response.context['ledger']['total'])

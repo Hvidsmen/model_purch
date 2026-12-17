@@ -32,11 +32,11 @@ class MinimumPlanPremiumTests(SimpleTestCase):
         ledger['minimum_plan_rows']=[];enrich(display,ledger)
         self.assertIsNone(display['minimum_plan'])
 
-    def test_personal_card_replaces_possible_and_follows_accrued(self):
+    def test_personal_card_replaces_possible_and_precedes_accrued(self):
         card={'code':'4','label':'4 кв.','amount':D(0),'total':D(0),'minimum_plan':D(56),'type_totals':[{'total':D(0)}]}
         html=render_to_string('admin_motivation/reports_next/_my_periods.html',{'single_personal':True,'presentation':{'period_cards':[card]},'ledger':{'currency':'USD'}})
         self.assertNotIn('Возможная премия',html)
-        self.assertLess(html.index('Начислено до распределения'),html.index('Мин. премия при 100% плана'))
+        self.assertLess(html.index('Мин. премия при <em>100% плана</em>'),html.index('Начислено до распределения'))
         self.assertIn('56,00',html)
 
     def test_authorless_policy_actuals_without_plan_do_not_poison_assigned_plan_total(self):
