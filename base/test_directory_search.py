@@ -31,6 +31,14 @@ class DirectorySearchTests(SimpleTestCase):
             self.assertEqual(run.call_args.args[0][-3:-1], ['DAICHI', 'dc.example.test'])
             self.assertEqual(run.call_args.kwargs['timeout'], 120)
 
+    def test_domain_catalog_partial_name_and_empty_directory(self):
+        cache.set('portal-domain-users:daichi:dc.example.test',
+                  [{'username': r'daichi\abolshov', 'full_name': ''}])
+        self.assertEqual(search_accounts('Бол', domain='DAICHI', background=True)[0]['match'], 'latin')
+        cache.set('portal-domain-users:daichi:dc.example.test', [])
+        with self.assertRaisesRegex(RuntimeError, 'не вернула активных'):
+            search_accounts('Бол', domain='DAICHI', background=True)
+
     def test_timeout_returns_actionable_message_and_releases_lock(self):
         with patch('base.directory_search.subprocess.run', side_effect=subprocess.TimeoutExpired('worker', 10)):
             with self.assertRaisesRegex(RuntimeError, '2 минуты'):
@@ -216,3 +224,27 @@ class ControllerRetryTests(SimpleTestCase):
         with self.assertRaisesRegex(WindowsDirectoryError, '1722.*точный логин'):
             _read_windows_accounts('BRANCH', dns_domain='branch.example.test')
         self.assertEqual(self.api.NetUserEnum.call_count, 2)
+
+
+class DirectoryNameTests(SimpleTestCase):
+    def test_partial_russian_name_and_latin_login(self):
+        from .directory_search import _matches
+        rows = [
+            {'username': r'daichi\abolshov', 'full_name': ''},
+            {'username': r'daichi\test', 'full_name': 'Иван Большаков'},
+            {'username': r'daichi\other', 'full_name': 'Bolshev Ivan'},
+        ]
+        hits = _matches(rows, 'Бол')
+        self.assertEqual(hits[0], rows[1])
+        self.assertEqual([item['match'] for item in hits[1:]], ['latin', 'latin'])
+        self.assertEqual(_matches(rows, 'Большак   Ива'), [rows[1]])
+        self.assertEqual(_matches(rows, 'ъьъ'), [])
+        self.assertEqual(_matches(rows, 'dai'), [])
+        self.assertNotIn('match', rows[0])
+
+    def test_suggestions_are_labels_not_exact_results(self):
+        from .directory_search import _matches
+        rows = [{'username': r'daichi\abelov', 'full_name': 'Белов Алексей'}]
+        self.assertEqual(_matches(rows, 'Бол'), [])
+        self.assertEqual(_matches(rows, 'Бол', suggest=True)[0]['match'], 'similar')
+        self.assertEqual(_matches(rows, 'Бел', suggest=True), rows)
