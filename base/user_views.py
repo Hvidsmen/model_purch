@@ -1,4 +1,5 @@
-from . import motivation_tree
+from . import motivation_tree, sb_access
+from django.conf import settings
 from .project_catalog import selector, assigned_roles, group_roles
 from . import project_access_forms as project_forms
 from django import forms
@@ -109,6 +110,9 @@ def users(request):
         raise PermissionDenied
     project_context = selector(request, 'portal_users')
     project = project_context['selected_project']
+    sb_mode = project == sb_access.PROJECT and bool(settings.PLANNING_SB_APPS)
+    if sb_mode and request.method == 'POST' and 'sb_section' in request.POST:
+        return sb_access.assign(request)
     identifier = request.POST.get('user') if request.method == 'POST' else request.GET.get('edit')
     if identifier and not identifier.isdigit():
         raise Http404
@@ -146,7 +150,7 @@ def users(request):
     role_filters = set(filters.cleaned_data.get('role', [])) if filters.is_valid() else set()
     rows = []
     for row in catalog.distinct():
-        assignments = assigned_roles(row, full_groups=tree_mode)
+        assignments = assigned_roles(row, full_groups=tree_mode or sb_mode)
         row.catalog_assignments = assignments
         if tree_mode:
             rows.append(row)
@@ -159,7 +163,7 @@ def users(request):
         if role_filters and not (effective & role_filters or ('none' in role_filters and not effective)):
             continue
         rows.append(row)
-        if len(rows) == 200:
+        if not sb_mode and len(rows) == 200:
             break
     catalog = rows
     branch_ids = {name: pk for pk, name in branches.items()} if tree_mode else {}
@@ -189,7 +193,9 @@ def users(request):
         project_context.update(motivation_tree.tree(request, catalog, entries if filters.is_valid() else {},
                                                      branches, role_filters, selected))
         catalog = [u for u in catalog if project in u.catalog_assignments]
-    for row in ([] if tree_mode else catalog):
+    if sb_mode:
+        project_context.update(sb_access.tree(catalog))
+    for row in ([] if tree_mode or sb_mode else catalog):
         memberships = row.catalog_groups
         if selected:
             memberships = [group for group in memberships if str(group.pk) in selected]
