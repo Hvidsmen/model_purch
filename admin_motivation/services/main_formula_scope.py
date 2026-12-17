@@ -9,18 +9,6 @@ PREFIX=MARKER+"COALESCE(N'Подразделение(Глобально)',"
 PATTERN=re.compile(r'\bCOALESCE\s*\(\s*\[?sc\]?\s*\.\s*\[?VariationCalculate\]?\s*,',re.I)
 
 
-def force(definition):
-    if MARKER in definition:raise ValidationError('Формула основного расчёта уже закреплена.')
-    code=mask_sql(definition)
-    matches=list(PATTERN.finditer(code))
-    if not matches:raise ValidationError('Не найдены формулы исходной процедуры основного расчёта.')
-    for match in reversed(matches):
-        end=closing(code,code.index('(',match.start()))+1
-        original=definition[match.start():end]
-        definition=definition[:match.start()]+PREFIX+original+')'+END+definition[end:]
-    return definition
-
-
 def shareholder_source(definition):
     if not definition or MARKER not in definition:return definition
     while MARKER in definition:
