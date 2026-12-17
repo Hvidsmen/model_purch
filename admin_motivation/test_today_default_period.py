@@ -32,7 +32,7 @@ class MultiplePeriodLinkTests(SimpleTestCase):
         from .services.premium_period_overview import period_tabs
         query=QueryDict('period=1&period=3&author=Иванов&currency=RUB&today_section=forecast&page=2')
         tabs=period_tabs(query,['1','3'])['tabs']
-        for code,expected in [('1',['3']),('2',['1','2','3']),('3',['1'])]:
+        for code,expected in [('1',['3']),('2',['1','2','3']),('3',['1']),('5',['5'])]:
             params=parse_qs(next(tab['url'][1:] for tab in tabs if tab['code']==code))
             self.assertEqual(params['period'],expected)
             self.assertEqual(params['author'],['Иванов'])

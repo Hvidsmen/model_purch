@@ -12,7 +12,10 @@ def period_tabs(query, selected):
             if key in ('export', 'page') or key.startswith('page_'):
                 params.pop(key, None)
         active = code in selected
-        next_selected = selected - {code} if active and len(selected) > 1 else selected | {code}
+        if code == '5' or '5' in selected:
+            next_selected = {code}
+        else:
+            next_selected = selected - {code} if active and len(selected) > 1 else selected | {code}
         params.setlist('period', [value for value, _ in PERIODS if value in next_selected])
         tabs.append({'label': label, 'code': code, 'url': '?' + params.urlencode(), 'active': active})
     return {'tabs': tabs, 'label': ', '.join(label for code, label in PERIODS if code in selected)}
