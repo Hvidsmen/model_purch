@@ -124,6 +124,24 @@ class TodayReportTests(TestCase):
         self.assertEqual(item['families'][0]['plan'],1000)
         self.assertEqual(item['families'][0]['fact'],800)
 
+    def test_selected_quarters_keep_separate_plan_windows(self):
+        chunk = self.run.chunks.get(dataset='report_pol')
+        first = [r for r in chunk.payload if period_code(r['КварталМотивации']) == '1']
+        for label, fact in [('2 Квартал(1-2 кв)', 500), ('3 Квартал', 600), ('4 Квартал(1-4 кв)', 700)]:
+            chunk.payload.extend(dict(row, КварталМотивации=label, СуммаОтгрузокUSDКвартал=fact) for row in first)
+        chunk.save()
+        query = {'author':'Иванов', 'type':'Политики', 'currency':'RUB'}
+        for codes in (['3','4'], ['2','3']):
+            page = self.client.get(self.url('today'), {**query, 'period': codes})
+            details = page.context['today_plan_details']
+            self.assertEqual([period_code(d['period']) for d in details], codes)
+            self.assertEqual([period_code(g['period']) for g in page.context['today_goals']], codes)
+            self.assertEqual(len(page.context['today_plan_periods']), 2)
+            self.assertEqual(details[codes.index('3')]['employee']['fact'], 600)
+            for code, detail in zip(codes, details):
+                single = self.client.get(self.url('today'), {**query, 'period':code})
+                self.assertEqual([detail], single.context['today_plan_details'])
+
     def test_type_plan_card_uses_complete_coefficient_basis(self):
         response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD','period':'5'})
         ledger=response.context['ledger']
@@ -215,8 +233,10 @@ class TodayMinimumTests(TestCase):
                                        (['1','5'], 'Годовая часть · 25%', '10,00')]:
             page = self.client.get(self.url('today'), {'author':'Иванов', 'type':'Политики',
                 'subdivision':'Д-Москва', 'period':periods, 'currency':'USD'})
-            goal = page.context['today_goals'][0]
-            card = next(c for c in page.context['presentation']['period_cards'] if c['code'] == periods[-1])
-            self.assertEqual(goal['period_minimum'], card['minimum_plan'])
+            goals = {period_code(g['period']): g for g in page.context['today_goals']}
+            self.assertEqual(set(goals), set(periods))
+            for code in periods:
+                card = next(c for c in page.context['presentation']['period_cards'] if c['code'] == code)
+                self.assertEqual(goals[code]['period_minimum'], card['minimum_plan'])
             self.assertContains(page, label, count=1)
             self.assertContains(page, '<b>'+amount+' USD</b>')

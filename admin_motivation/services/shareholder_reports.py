@@ -148,8 +148,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     product_periods = periods
     if show_plan_details:
         from .shareholder_today import employee_plans, plan_window
-        plan_code = max(periods)
-        product_periods = set(periods).union(plan_window(plan_code, original_rules))
+        product_periods = set(periods).union(*(plan_window(code, original_rules) for code in periods))
     for kind in kinds:
         tag=KINDS[kind]
         prepared = published_periods.ready(run, tag)
@@ -298,7 +297,7 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             data['coefficient_performance']=([dict(row) for row in selected_performance] if same_basis
                                              else coefficient_totals(basis,kind,periods,original_rules=original_rules))
         if show_plan_details:
-            data['employee_plans'] = employee_plans(plan_rows, plan_code, original_rules)
+            data['employee_plans'] = {code: employee_plans(plan_rows, code, original_rules) for code in periods}
         if include_lifetime_total:data['_average_rate_rows']=all_filtered
         data['motivation_performance']=perf;data['department_performance']=dept
         performance.extend(presentation_rows(perf,kind));department.extend(presentation_rows(dept,DEPARTMENT))

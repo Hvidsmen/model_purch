@@ -86,7 +86,9 @@ class TodayBrowserTests(TestCase):
                 card.hover()
                 expect(panel).to_be_visible()
                 self.assertLessEqual(panel.bounding_box()['x'] + panel.bounding_box()['width'], card.bounding_box()['x'])
-                expect(panel.locator('tbody th')).to_have_text(['RAC','VRF','PROF','Остальное'])
+                expect(panel.locator('section')).to_have_count(2)
+                for section in panel.locator('section').all():
+                    expect(section.locator('tbody th')).to_have_text(['RAC','VRF','PROF','Остальное'])
                 for label in panel.locator('tbody th').all():
                     expect(label).to_be_visible()
                     expect(label).to_have_css('color', 'rgb(85, 66, 126)')
@@ -100,8 +102,9 @@ class TodayBrowserTests(TestCase):
                 expect(page.locator('.today-minimum').first).to_be_visible()
                 for tag in ('span', 'b', 'small'):
                     expect(page.locator('.today-minimum').first.locator(tag)).to_have_css('color', 'rgb(146, 146, 146)')
-                expect(page.locator('.today-minimum').first).to_contain_text('Годовая часть · 20%')
-                expect(page.locator('.today-minimum').first).to_contain_text('200 000,00 USD')
+                expect(page.locator('.today-minimum').first).to_contain_text('Квартальная часть')
+                expect(page.locator('.today-minimum').last).to_contain_text('Годовая часть · 20%')
+                expect(page.locator('.today-minimum').last).to_contain_text('200 000,00 USD')
                 expect(page.locator('.today-minimum').first).to_contain_text('Мин. премия при 100% плана')
                 if page.locator('.today-products').get_attribute('open') is not None:
                     page.locator('.today-products>summary').click()
