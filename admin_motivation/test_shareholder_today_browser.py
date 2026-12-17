@@ -24,6 +24,8 @@ class TodayBrowserTests(TestCase):
             self.assertEqual(response.status_code,200)
             html=re.sub(r'<(?:link|script)\b[^>]*(?:href|src)=[^>]*>(?:</script>)?','',response.content.decode())
             pages[section]=html+'<script>'+(static/'shareholder_today.js').read_text()+'</script>'
+        year = self.client.get(self.url('today'), {**query, 'period': '5'})
+        pages['year'] = re.sub(r'<(?:link|script)\b[^>]*(?:href|src)=[^>]*>(?:</script>)?', '', year.content.decode())
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') or None,headless=True)
             try:
@@ -33,7 +35,7 @@ class TodayBrowserTests(TestCase):
                         request.abort();return
                     params=parse_qs(urlsplit(request.request.url).query)
                     requests.append(params)
-                    request.fulfill(status=200,content_type='text/html',body=pages[params.get('today_section',[''])[0]])
+                    request.fulfill(status=200,content_type='text/html',body=pages['year'] if params.get('period') == ['5'] else pages[params.get('today_section',[''])[0]])
                 page.route('http://portal.test/**',route)
                 page.goto('http://portal.test/today/')
                 expect(page.locator('[data-today-report]')).to_have_attribute('data-today-loaded','no')
@@ -49,6 +51,11 @@ class TodayBrowserTests(TestCase):
                 self.assertEqual(len(requests),count)
                 page.locator('.today-products>summary').click()
                 self.assertIsNone(page.locator('.today-products').get_attribute('open'))
+                for code in ('5', '4'):
+                    with page.expect_navigation():
+                        page.locator(f'[data-premium-period="{code}"]').click()
+                    self.assertEqual(requests[-1]['period'], [code])
+                    self.assertEqual(requests[-1]['author'], ['Иванов'])
             finally:browser.close()
 
     def test_period_minimum_product_details_and_mobile_layout(self):
