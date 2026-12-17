@@ -215,7 +215,7 @@ class Updater:
             self.server.server_close()
             self.server = None
 
-    def verify(self, target, timeout=120):
+    def verify(self, target, timeout=120, sb_revision=None):
         host = {'0.0.0.0': '127.0.0.1', '::': '::1'}.get(self.task['BindAddress'], self.task['BindAddress'])
         if ':' in host:
             host = f'[{host}]'
@@ -226,7 +226,8 @@ class Updater:
             try:
                 with opener.open(url, timeout=3) as response:
                     data = json.load(response)
-                    if data.get('ready') is True and data.get('revision') == target:
+                    if (data.get('ready') is True and data.get('revision') == target
+                            and (sb_revision is None or data.get('planning_revision') == sb_revision)):
                         return
             except (OSError, ValueError):
                 pass
@@ -234,11 +235,57 @@ class Updater:
             time.sleep(2)
         raise UpdateFailure('Новая версия не подтвердила готовность. Проверьте журнал запуска или повторите подготовку.')
 
+    def start_sb(self, da_revision, sb_revision):
+        protocol.write(self.folder / 'prepared.json', {
+            'database': self.task['Database'], 'revision': da_revision, 'consumed': False})
+        self.report('starting')
+        self.close_maintenance()
+        self.task_command('start-portal')
+        self.report('verify')
+        self.verify(da_revision, sb_revision=sb_revision)
+
+    def update_sb(self, current):
+        from portal import planning_sb
+        old = planning_sb.installed(self.root).name
+        try:
+            target = planning_sb.latest()
+            protocol.update(self.root, self.run_id, from_revision=old, target_revision=target)
+            if old != target:
+                self.report('download', 'Загрузка и проверка Planning до остановки портала')
+                planning_sb.stage(self.root, target)
+        except RuntimeError as error:
+            raise UpdateFailure(str(error)) from error
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            raise UpdateFailure('Не удалось получить или проверить Planning. Проверьте доступ задания к GitHub и журнал.') from error
+        if old == target and not current.get('portal_stopped'):
+            self.report('complete', 'Установлена актуальная версия SB. Перезапуск не потребовался')
+        else:
+            da_revision = protocol.revision(self.root)
+            self.report('stop')
+            self.task_command('stop-portal')
+            protocol.update(self.root, self.run_id, portal_stopped=True)
+            try:
+                self.maintenance()
+                self.report('checkout', 'Подключение новой версии Planning')
+                protocol.write(planning_sb.marker(self.root), {'revision': target})
+                self.start_sb(da_revision, target)
+            except Exception as error:
+                protocol.write(planning_sb.marker(self.root), {'revision': old})
+                self.task_command('stop-portal')
+                self.start_sb(da_revision, old)
+                protocol.update(self.root, self.run_id, portal_stopped=False, maintenance=False)
+                raise UpdateFailure('Новая версия SB не запустилась. Восстановлена прежняя версия.') from error
+            self.report('complete')
+        protocol.update(self.root, self.run_id, status='completed', portal_stopped=False,
+                        maintenance=False, finished_at=protocol.utcnow())
+
     def attempt(self):
         current = protocol.state(self.root, self.run_id)
         protocol.update(self.root, self.run_id, status='running', error='', finished_at=None, retry_latest=False, attempt=current['attempt'] + 1)
         self.report('fetch')
         self.task_command('check')
+        if current.get('sb_only'):
+            return self.update_sb(current)
         branch = self.command(['git', 'branch', '--show-current'], capture=True)
         if branch != 'main':
             raise UpdateFailure('Обновление доступно только для ветки main. Портал не остановлен.')

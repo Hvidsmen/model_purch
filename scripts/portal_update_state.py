@@ -171,7 +171,7 @@ def observe(root, data):
         return data
 
 
-def create(root, actor_id, actor_label):
+def create(root, actor_id, actor_label, *, sb_only=False):
     configuration(root)
     try:
         with lock(directory(root) / 'dispatch.lock'), lock(directory(root) / 'worker.lock'):
@@ -186,7 +186,7 @@ def create(root, actor_id, actor_label):
             run_id, token, control = uuid4().hex, secrets.token_urlsafe(32), secrets.token_urlsafe(32)
             now = utcnow()
             data = {'id': run_id, 'status': 'queued', 'stage': 'queued', 'percent': 0,
-                    'detail': 'Запуск отдельного задания Windows', 'actor_id': actor_id,
+                    'detail': 'Запуск отдельного задания Windows', 'actor_id': actor_id, 'sb_only': sb_only,
                     'actor': actor_label[:255], 'started_at': now, 'updated_at': now,
                     'finished_at': None, 'maintenance': False, 'attempt': 0, 'events': []}
             write(run_directory(root, run_id) / 'request.json', {'id': run_id, 'armed': False,

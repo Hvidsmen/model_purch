@@ -24,11 +24,11 @@ def availability():
     return True, ''
 
 
-def create(actor):
+def create(actor, *, sb_only=False):
     available, reason = availability()
     if not available:
         raise ValueError(reason)
-    return protocol.create(root(), actor.pk, actor.get_full_name().strip() or actor.get_username())
+    return protocol.create(root(), actor.pk, actor.get_full_name().strip() or actor.get_username(), sb_only=sb_only)
 
 
 def launch(run_id):

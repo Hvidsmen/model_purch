@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe, require_POST
 
-from portal.planning_sb import REVISION
+from portal.planning_sb import PREVIOUS
 from .access import can_access
 
 
@@ -57,7 +57,7 @@ def index(request):
 @never_cache
 @require_POST
 def check_data(request):
-    if (not can_access(request.user, 'admin') or getattr(request, 'portal_preview_user', None)
+    if (not can_access(request.user, 'split_monitoring_admin') or getattr(request, 'portal_preview_user', None)
             or settings.PLANNING_DATA_SOURCE != 'dwh'):
         raise PermissionDenied
     from planning_portal import dwh
@@ -105,6 +105,7 @@ def dashboard(request, checks=None):
     add('stock', 'Распродажа остатков', 'Доступ проверяет центр планирования', url, True,
         re.fullmatch(r'https://[A-Za-z0-9.-]+(:[0-9]+)?/?', url))
     return render(request, 'base/planning_sb.html', {
+        'sb_admin': can_access(request.user, 'split_monitoring_admin'),
         'cards': cards, 'revision': settings.PLANNING_REVISION[:12],
-        'sql_source': sql, 'upgrade_failed': settings.PLANNING_REVISION != REVISION, 'sb_groups': GROUPS,
+        'sql_source': sql, 'upgrade_failed': settings.PLANNING_REVISION == PREVIOUS, 'sb_groups': GROUPS,
     })

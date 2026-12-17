@@ -1,5 +1,6 @@
 """Install a pinned private dependency without putting its contents in this repository."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -10,12 +11,14 @@ PREVIOUS = '69ba99cfeccc92697b000213f8ead0ffe1614374'
 SOURCE = 'https://github.com/bse-sb/Planning.git'
 
 
-def checkout(root):
-    return Path(root) / '.local' / 'planning-sb' / REVISION
+def checkout(root, revision=REVISION):
+    if not re.fullmatch('[0-9a-f]{40}', revision):
+        raise ValueError('Некорректная версия Planning.')
+    return Path(root) / '.local' / 'planning-sb' / revision
 
 
-def install(root):
-    target = checkout(root)
+def install(root, revision=REVISION):
+    target = checkout(root, revision)
     if target.is_dir():
         return
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -29,9 +32,9 @@ def install(root):
 
         folder.mkdir()
         git('init', '--quiet')
-        git('fetch', '--depth=1', '--no-tags', SOURCE, REVISION)
-        git('checkout', '--detach', REVISION)
-        if git('rev-parse', 'HEAD') != REVISION.encode():
+        git('fetch', '--depth=1', '--no-tags', SOURCE, revision)
+        git('checkout', '--detach', revision)
+        if git('rev-parse', 'HEAD') != revision.encode():
             raise RuntimeError('Не удалось проверить версию Planning.')
         subprocess.run([sys.executable, '-c', 'from planning_portal import portal_apps; portal_apps()'],
                        check=True, cwd=folder, timeout=30)
@@ -47,13 +50,43 @@ def prepare(root):
               'Сохранён прежний раздел.', flush=True)
 
 
+def latest():
+    result = subprocess.run(['git', 'ls-remote', '--exit-code', SOURCE, 'refs/heads/main'],
+                            env=dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never'),
+                            check=True, capture_output=True, timeout=90, text=True)
+    return result.stdout.split()[0]
+
+
+def marker(root):
+    return checkout(root).parent / 'active.json'
+
+
 def installed(root):
+    from scripts.portal_update_state import read
+    selected = read(marker(root), {}).get('revision')
+    if selected:
+        return checkout(root, selected)
     folder = checkout(root)
     return folder if folder.is_dir() else folder.parent / PREVIOUS
 
 
-def applications(root):
-    folder = installed(root)
+def stage(root, target):
+    current = installed(root)
+    install(root, target)
+    candidate = checkout(root, target)
+
+    def migrations(folder):
+        return {p.relative_to(folder): p.read_bytes() for p in folder.rglob('migrations/*.py')}
+
+    if not current.is_dir() or migrations(current) != migrations(candidate):
+        raise RuntimeError('Изменились миграции Planning. Требуется обновление через администратора DA.')
+    subprocess.run([sys.executable, 'manage.py', 'check', '--settings=portal.settings_local'],
+                   cwd=root, env=dict(os.environ, PORTAL_SB_CANDIDATE=target),
+                   check=True, timeout=120)
+
+
+def applications(root, folder=None):
+    folder = folder or installed(root)
     if not folder.is_dir():
         return []
     # Prefer the release over the legacy module of the same name.

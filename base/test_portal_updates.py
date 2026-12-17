@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from django.conf import settings
 import json
 from pathlib import Path
 import tempfile
@@ -37,6 +39,30 @@ class PortalUpdatesTests(TestCase):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.actor)
         self.assertEqual(client.post(reverse('portal_update_start'), '{}', content_type='application/json').status_code, 403)
+
+    @skipUnless(settings.PLANNING_SB_APPS, 'Planning required')
+    def test_sb_admin_dispatch_is_scoped(self):
+        user = User.objects.create_user('project')
+        grant = UserProjectAccess.objects.create(user=user, project='split_monitoring', role=ADMIN)
+        self.client.force_login(user)
+        page = self.client.get(reverse('split_monitoring_updates'))
+        self.assertContains(page, 'Обновление Портала SB')
+        self.assertNotContains(page, 'Размер базы')
+        self.assertEqual(self.client.post(reverse('portal_update_start')).status_code, 403)
+        other, _, _ = state.create(self.root, self.actor.pk, 'DA')
+        for action in ('launch', 'credentials', 'status'):
+            send = self.client.get if action == 'status' else self.client.post
+            self.assertEqual(send(reverse('portal_update_' + action, args=[other['id']])).status_code, 403)
+        state.update(self.root, other['id'], status='completed')
+        url = reverse('portal_update_sb_start')
+        response = self.client.post(url, {'confirm': True, 'sb_only': False}, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        run_id = response.json()['run']['id']
+        self.assertTrue(state.state(self.root, run_id)['sb_only'])
+        with patch('base.portal_updates.subprocess.run'):
+            self.assertEqual(self.client.post(reverse('portal_update_launch', args=[run_id])).status_code, 200)
+        grant.delete()
+        self.assertEqual(self.client.post(url).status_code, 403)
 
     def test_two_phase_dispatch_stores_tokens_before_the_task_can_stop_django(self):
         with patch('base.portal_updates.subprocess.run') as command:
@@ -81,7 +107,8 @@ class PortalUpdatesTests(TestCase):
         self.assertEqual(self.client.post(reverse('portal_update_credentials', args=[current['id']])).status_code, 409)
         with patch('base.portal_updates.revision', return_value='a' * 40):
             response = Client().get(reverse('portal_update_health'))
-        self.assertEqual(response.json(), {'ready': True, 'revision': 'a' * 40})
+        self.assertEqual(response.json(), {'ready': True, 'revision': 'a' * 40,
+                                               'planning_revision': getattr(settings, 'PLANNING_REVISION', '')})
 
     def test_storage_report_is_admin_only_csrf_protected_and_downloadable(self):
         user = User.objects.create_user('diagnostics-project-admin')
