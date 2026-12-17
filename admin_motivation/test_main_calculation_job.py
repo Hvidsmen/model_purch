@@ -77,6 +77,27 @@ class MainJobTests(TestCase):
         self.assertContains(page,reverse('motivation_main_job_monitor'))
         self.assertEqual(self.client.get(reverse('motivation_main_calculations'),{'year':'2027'}).status_code,200)
 
+    def test_progress_age_is_distinct_from_runtime_and_polling(self):
+        run = service.start(self.user)
+        url = reverse('motivation_main_job_monitor')
+        now = timezone.now()
+        self.assertIsNone(self.client.get(url).json()['progress_age_seconds'])
+        run.state = 'running'
+        run.started_at = now - timedelta(minutes=20)
+        run.metadata = {'source': 'test'}
+        run.save()
+        with patch.object(timezone, 'now', return_value=now):
+            service.runner.progress(run, 'Партнёры · Директора')
+        with patch.object(timezone, 'now', return_value=now + timedelta(minutes=6)):
+            data = self.client.get(url).json()
+            self.assertEqual(data['progress_age_seconds'], 360)
+            self.assertEqual(data['elapsed_seconds'], 1560)
+            self.assertEqual(data['state'], 'running')
+        run.refresh_from_db()
+        self.assertEqual(run.metadata['source'], 'test')
+        self.terminal(run)
+        self.assertIsNone(self.client.get(url).json()['progress_age_seconds'])
+
     def test_main_progress_identifies_job_independently_of_branch_merging(self):
         run = service.start(self.user)
         run.state = 'running'

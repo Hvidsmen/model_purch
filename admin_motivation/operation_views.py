@@ -426,7 +426,16 @@ def main_job_monitor(request):
         return response
     job=MainCalculationJob.objects.select_related('last_run').filter(pk=1).first() or MainCalculationJob(pk=1)
     run=job.last_run
-    return JsonResponse({'state':run.state if run else 'unconfigured' if not job.owner_id else 'ready',
+    now = timezone.now()
+    elapsed = idle = None
+    if run and run.state in ('queued', 'running'):
+        elapsed = max(0, int((now - (run.started_at or run.created_at)).total_seconds()))
+        checkpoint = run.metadata.get('progress_at')
+        if isinstance(checkpoint, int):
+            idle = max(0, int(now.timestamp()) - checkpoint)
+    return JsonResponse({'elapsed_seconds': elapsed, 'progress_age_seconds': idle,
+        'checked_at': timezone.localtime(now, ZoneInfo('Europe/Moscow')).strftime('%H:%M:%S'),
+        'state':run.state if run else 'unconfigured' if not job.owner_id else 'ready',
         'stage':run.stage if run else 'Настройте задание' if not job.owner_id else 'Готов к запуску',
         'history':[{'id':str(r.pk),'state':r.state,'stage':r.stage,'error':r.error,
             'diagnostic':allowed and r.state=='failed',

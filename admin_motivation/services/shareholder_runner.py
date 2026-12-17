@@ -59,7 +59,11 @@ def launch(run):
 def progress(run,text):
     run.stage = text
     run._dataset = None
-    ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(stage=text)
+    changes = {'stage': text}
+    if run.main_job_id:
+        # Keep the checkpoint and its timestamp in the same conditional write.
+        changes['metadata'] = {**run.metadata, 'progress_at': int(timezone.now().timestamp())}
+    ShareholderCalculation.objects.filter(pk=run.pk,state='running').update(**changes)
 
 
 def scenario_label(run, mode):
