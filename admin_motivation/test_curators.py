@@ -205,8 +205,12 @@ class CuratorSQLTests(SimpleTestCase):
  SELECT * INTO #portal_motivation_sales FROM DataWH.motivation.PortalPreparedSales WHERE ClosedDealDate>='20260101';
  ;WITH fact AS (SELECT s.*,sc.EmployeeName AS АвторСделки,sc.TypeCoeff AS ТипКоэф
  FROM #portal_motivation_sales s JOIN DataWH.motivation.vSubdivisionMotiveCoeffTo sc ON sc.TypeCoeff=N'Директора')
- SELECT * INTO DataWH.motivation.FactAll2026 FROM fact;
- SELECT * INTO DataWH.motivation.PlanFactAll2026 FROM DataWH.motivation.FactAll2026;
+ SELECT * INTO #fact FROM fact;
+ IF OBJECT_ID('DataWH.motivation.FactAll2026') IS NOT NULL DROP TABLE DataWH.motivation.FactAll2026;
+ SELECT * INTO DataWH.motivation.FactAll2026 FROM #fact;
+ SELECT * INTO #plan FROM #fact;
+ IF OBJECT_ID('DataWH.motivation.PlanFactAll2026') IS NOT NULL DROP TABLE DataWH.motivation.PlanFactAll2026;
+ SELECT *, SUM(СуммаОтгрузокUSD) OVER(PARTITION BY ТипКоэф)/NULLIF(SUM(СуммаПланUSD) OVER(PARTITION BY ТипКоэф),0) AS Execution_ INTO DataWH.motivation.PlanFactAll2026 FROM DataWH.motivation.FactAll2026;
  SELECT * INTO DataWH.motivation.ReportMotivationByDealAuthorAll2026 FROM DataWH.motivation.PlanFactAll2026;
  SELECT * INTO DataWH.motivation.AnnualAccrualAll2026 FROM DataWH.motivation.ReportMotivationByDealAuthorAll2026;
  END;'''

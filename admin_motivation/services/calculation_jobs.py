@@ -225,12 +225,8 @@ def prepare(cursor, variant='main'):
     exported_defaults = [item.get('fallback_variation') for item in previous_export.snapshot.get('versions', [])] if previous_export else []
     configured_default = remote_mode > 0 or any(exported_defaults) or GlobalCoeffVersion.objects.filter(status='approved').exclude(fallback_variation='').exists()
     changed, _ = patch_defaults(changed, required=configured_default)
-    # Ordinary portal copies use one mandatory execution scope. Group rules
-    # (including missing-rate policies) belong to the private shareholder batch.
-    # Keep native K0-K4 fallback expressions intact.
+    # Support the global formula only when selected by the effective settings.
     changed = patch_calculation(changed)
-    from .main_formula_scope import force as force_main_formula
-    changed = force_main_formula(changed)
     from .first_quarter_inputs import patch as patch_first_quarter_inputs
     changed = patch_first_quarter_inputs(changed)
     from .payout_threshold import parameterize
@@ -271,8 +267,17 @@ def prepare(cursor, variant='main'):
     import logging
     logging.getLogger(__name__).info('Calculation preparation scoped to fact year: %s; variant: %s', performance_marker in changed, variant)
     from .version_thresholds import export as export_thresholds,patch as patch_thresholds
-    export_thresholds(cursor,list(GlobalCoeffVersion.objects.filter(status='approved').order_by('effective_from','pk')))
+    approved_versions = list(GlobalCoeffVersion.objects.filter(status='approved').order_by('effective_from','pk'))
+    export_thresholds(cursor, approved_versions)
     changed=patch_thresholds(changed,required=True)
+    from .planning_group_rules import TABLE_SQL as GROUP_TABLE_SQL, TABLE as GROUP_TABLE, patch as patch_groups
+    cursor.execute(GROUP_TABLE_SQL)
+    cursor.execute(f"SELECT TOP (1) 1 FROM {GROUP_TABLE} WHERE PGSales<>N''")
+    remote_rule = cursor.fetchone()
+    if (remote_rule and remote_rule[0] == 1
+            or any(v.planning_rules for v in approved_versions)
+            or previous_export and any(v.get('planning_rules') for v in previous_export.snapshot.get('versions', []))):
+        changed = patch_groups(changed, optimized=True)
     from .curator_sql import append_to_procedure
     changed=append_to_procedure(changed,variant)
     from .fao_sql import sync as sync_fao,patch as patch_fao

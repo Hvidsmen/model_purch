@@ -30,10 +30,11 @@ class MainScopeCompilerTests(TestCase):
         from .test_shareholder_regions import RegionalSQLTests
         return RegionalSQLTests.compiled(self,variant)
 
-    def test_ordinary_variants_force_global_without_group_rate_fallback(self):
+    def test_ordinary_variants_keep_product_and_dated_default_without_groups(self):
         for variant in ('main','all_2026','separate_2026'):
             sql=self.compiled(variant)
-            self.assertIn(scope.PREFIX,sql)
+            self.assertNotIn(scope.MARKER,sql)
+            self.assertIn('COALESCE(sc.VariationCalculate,(SELECT TOP (1) NULLIF(fd.DefaultFormula',sql)
             self.assertNotIn('__PORTAL_GROUP_RULES__',sql)
             self.assertNotIn('gr.Missing',sql)
             self.assertNotIn('gr.Formula',sql)
@@ -47,14 +48,14 @@ class MainScopeCompilerTests(TestCase):
         self.assertIn('gr.Formula',sql)
         self.assertIn('gr.Missing',sql)
 
-    def test_main_curators_keep_override_shareholder_curators_remove_it(self):
+    def test_curators_remove_legacy_override_in_both_calculations(self):
         from .test_curators import CuratorSQLTests
         from .services.curator_sql import pair_batch,START,END
         from .services.shareholder_sql import private_sql
         source=CuratorSQLTests.definition(self).replace('SELECT * INTO DataWH.motivation.FactAll2026',"SELECT COALESCE(sc.VariationCalculate,N'Подразделение') AS Formula_, * INTO DataWH.motivation.FactAll2026")
         source=scope.force(source)
-        main=pair_batch(source,main_scope=True)
-        self.assertIn(scope.MARKER,main)
+        main=pair_batch(source)
+        self.assertNotIn(scope.MARKER,main)
         private=pair_batch(source,group_table='#share_group_rules')
         self.assertNotIn(scope.MARKER,private)
         # The appended curator body may contain another marker: remove it
