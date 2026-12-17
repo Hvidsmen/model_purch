@@ -41,6 +41,55 @@ class UpdateProtocolTests(unittest.TestCase):
         (self.root / 'base' / 'static' / 'base' / 'portal_updates.js').write_bytes((ROOT / 'base' / 'static' / 'base' / 'portal_updates.js').read_bytes())
         self.record, self.token, self.control = state.create(self.root, 1, 'Administrator')
 
+    def sb_worker(self):
+        from portal import planning_sb
+        state.update(self.root, self.record['id'], sb_only=True)
+        planning_sb.checkout(self.root).mkdir(parents=True)
+        worker = Updater(self.root, self.record['id'])
+        worker.task_command = Mock()
+        worker.maintenance = Mock()
+        worker.verify = Mock()
+        worker.command = Mock(side_effect=AssertionError('DA checkout must not change'))
+        return worker
+
+    def test_sb_current_version_does_not_restart(self):
+        from portal import planning_sb
+        worker = self.sb_worker()
+        with patch.object(planning_sb, 'latest', return_value=planning_sb.REVISION):
+            worker.attempt()
+        worker.task_command.assert_called_once_with('check')
+        self.assertEqual(state.active(self.root)['status'], 'completed')
+
+    def test_sb_activation_and_rollback(self):
+        from portal import planning_sb
+        worker = self.sb_worker()
+        target = 'b' * 40
+        planning_sb.checkout(self.root, target).mkdir()
+        with patch.object(planning_sb, 'latest', return_value=target), patch.object(
+                planning_sb, 'stage') as stage, patch.object(state, 'revision', return_value='a' * 40):
+            worker.attempt()
+            stage.assert_called_once_with(self.root, target)
+            worker.verify.assert_called_once_with('a' * 40, sb_revision=target)
+            self.assertEqual(planning_sb.installed(self.root).name, target)
+            state.write(planning_sb.marker(self.root), {'revision': planning_sb.REVISION})
+            worker.verify.side_effect = [UpdateFailure('timeout'), None]
+            with self.assertRaisesRegex(UpdateFailure, 'Восстановлена'):
+                worker.attempt()
+            self.assertEqual(planning_sb.installed(self.root).name, planning_sb.REVISION)
+            self.assertFalse(state.active(self.root)['portal_stopped'])
+
+    def test_sb_schema_change_stops_before_restart(self):
+        from portal import planning_sb
+        worker = self.sb_worker()
+        target = 'b' * 40
+        folder = planning_sb.checkout(self.root, target) / 'app' / 'migrations'
+        folder.mkdir(parents=True)
+        (folder / '0002.py').touch()
+        with patch.object(planning_sb, 'latest', return_value=target):
+            with self.assertRaisesRegex(UpdateFailure, 'миграции'):
+                worker.attempt()
+        worker.task_command.assert_called_once_with('check')
+
     def test_duplicate_dispatch_and_token_separation(self):
         with self.assertRaises(ValueError):
             state.create(self.root, 2, 'Another administrator')

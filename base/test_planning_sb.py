@@ -116,7 +116,14 @@ class PlanningPortalTests(TestCase):
             self.assertNotContains(page, 'Нет доступа')
             self.assertNotContains(page, reverse('portal_updates'))
             self.assertEqual(self.client.get(reverse('portal_updates')).status_code, 403)
-            self.assertEqual(self.client.post(reverse('sb_check_data')).status_code, 403)
+            self.assertContains(page, 'Обновить Портал SB')
+            with patch('planning_portal.dwh.connect'):
+                self.assertEqual(self.client.post(reverse('sb_check_data')).status_code, 403 if preview else 200)
+            if preview:
+                self.assertNotContains(page, reverse('split_monitoring_updates'))
+                self.assertEqual(self.client.post(reverse('portal_update_sb_start')).status_code, 403)
+            else:
+                self.assertContains(page, reverse('split_monitoring_updates'))
             self.assertEqual(self.client.get('/planning/rac/history/').status_code, 200)
             for code in ('vrf', 'prof'):
                 self.assertEqual(self.client.get(f'/planning/{code}/models.js').status_code, 200)

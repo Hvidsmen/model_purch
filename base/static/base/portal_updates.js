@@ -1,6 +1,7 @@
 (() => {
     const root = document.getElementById('portal-updates');
     if (!root) return;
+    const activeKey = root.dataset.sb ? 'sb-update-active' : 'portal-update-active';
     const base = root.dataset.base;
     const el = id => document.getElementById(`update-${id}`);
     const labels = {queued: 'Ожидание задания Windows', fetch: 'Проверка новой версии', download: 'Подготовка компонентов — портал работает', stop: 'Остановка портала', checkout: 'Обновление кода', dependencies: 'Обновление компонентов', prepare: 'Резервная копия и миграции', static: 'Подготовка файлов интерфейса', starting: 'Запуск портала', verify: 'Проверка готовности', complete: 'Портал готов'};
@@ -13,7 +14,7 @@
     let disconnectedAt = null;
     const initial = document.getElementById('portal-update-current');
     if (initial) { try { current = JSON.parse(initial.textContent); selected ||= current?.id; } catch (_) {} }
-    selected ||= read('portal-update-active');
+    selected ||= read(activeKey);
     const csrf = () => document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
     const actionError = message => { el('action-error').hidden = !message; el('action-error').textContent = message; };
 
@@ -105,7 +106,7 @@
             if (!credentials?.token) {
                 credentials = await request(`credentials/${selected}/`, {method: 'POST', headers: {'X-CSRFToken': csrf()}});
                 store(storageKey(selected), credentials);
-                store('portal-update-active', selected);
+                store(activeKey, selected);
             }
             await request(`launch/${selected}/`, {method: 'POST', headers: {'X-CSRFToken': csrf()}});
         } catch (error) {
@@ -124,9 +125,9 @@
         starting = true;
         el('start').disabled = true;
         try {
-            const result = await request('start/', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()}, body: JSON.stringify({confirm: true})});
+            const result = await request(root.dataset.sb ? 'sb-start/' : 'start/', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()}, body: JSON.stringify({confirm: true})});
             store(storageKey(result.run.id), {token: result.token, control: result.control});
-            store('portal-update-active', result.run.id);
+            store(activeKey, result.run.id);
             selected = result.run.id;
             credentials = {token: result.token, control: result.control};
             generation += 1;
