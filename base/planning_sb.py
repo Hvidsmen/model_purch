@@ -1,5 +1,7 @@
 """Portal entry point. Planning checks its own per-module grants on each request."""
 import re
+from contextlib import closing
+from django.core.exceptions import PermissionDenied
 from pathlib import Path
 
 from django.conf import settings
@@ -9,7 +11,7 @@ from django.shortcuts import render
 from django.utils.functional import SimpleLazyObject
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_safe
+from django.views.decorators.http import require_safe, require_POST
 
 from portal.planning_sb import REVISION
 from .access import can_access
@@ -49,27 +51,60 @@ def planning_user(user):
 @never_cache
 @require_safe
 def index(request):
+    return dashboard(request)
+
+
+@never_cache
+@require_POST
+def check_data(request):
+    if (not can_access(request.user, 'admin') or getattr(request, 'portal_preview_user', None)
+            or settings.PLANNING_DATA_SOURCE != 'dwh'):
+        raise PermissionDenied
+    from planning_portal import dwh
+    import pyodbc
+    checks = {}
+    # Only test for an active publication. The report verifies the payload on open.
+    sources = {**dwh.VIEWS, 'age': 'pln_test.stock_age_web', 'stock': 'pln_test.liquidation_web'}
+    try:
+        with closing(dwh.connect()) as db:
+            db.timeout = 5
+            for key, view in sources.items():
+                try:
+                    row = db.execute(f'SELECT TOP (1) 1 FROM {view}').fetchone()
+                    checks[key] = 'Есть публикация' if row else 'Нет активной публикации'
+                except pyodbc.Error:
+                    checks[key] = 'Проверьте представление и права чтения'
+    except (pyodbc.Error, dwh.Unavailable):
+        checks = dict.fromkeys(sources, 'Нет соединения с сервером')
+    return dashboard(request, checks)
+
+
+def dashboard(request, checks=None):
+    sql = settings.PLANNING_DATA_SOURCE == 'dwh'
     user = planning_user(request.user)
     groups = set(user.groups.values_list('name', flat=True))
     cards = []
 
-    def add(title, description, url, allowed, ready=True):
-        status = 'Нет доступа' if not allowed else 'Ожидает подключения данных' if not ready else ''
-        cards.append(dict(title=title, description=description, status=status,
+    def add(key, title, description, url, allowed, ready=True):
+        status = '' if allowed else 'Нет доступа'
+        if allowed and not ready:
+            status = 'Не задан адрес службы распродажи' if key == 'stock' else 'Нет локального файла'
+        cards.append(dict(title=title, description=description, status=status, check=(checks or {}).get(key),
                           url=url if not status else ''))
 
-    add('План-факт', 'План и фактические показатели продаж', reverse('planfact_portal:report'),
+    add('planfact', 'План-факт', 'План и фактические показатели продаж', reverse('planfact_portal:report'),
         user.is_superuser or 'planfact_viewers' in groups,
-        (Path(settings.PLANFACT_BUNDLE_DIR) / 'index.html').is_file())
-    add('Возраст товарных остатков', 'Сроки хранения и себестоимость товаров',
+        sql or (Path(settings.PLANFACT_BUNDLE_DIR) / 'index.html').is_file())
+    add('age', 'Возраст товарных остатков', 'Сроки хранения и себестоимость товаров',
         reverse('stock_age:report'), user.has_perm(settings.STOCK_AGE_PERMISSION))
     for code, title, description in PLANS:
-        add(title, description, reverse(code + '_plan:index'),
+        add(code, title, description, reverse(code + '_plan:index'),
             groups.intersection({code + '_editors', code + '_owners'}),
-            Path(getattr(settings, code.upper() + '_PLAN_FILE')).is_file())
+            sql or Path(getattr(settings, code.upper() + '_PLAN_FILE')).is_file())
     url = settings.PLANNING_STOCK_URL
-    add('Распродажа остатков', 'Доступ проверяет центр планирования', url, True,
+    add('stock', 'Распродажа остатков', 'Доступ проверяет центр планирования', url, True,
         re.fullmatch(r'https://[A-Za-z0-9.-]+(:[0-9]+)?/?', url))
     return render(request, 'base/planning_sb.html', {
-        'cards': cards, 'revision': REVISION[:12], 'sb_groups': GROUPS,
+        'cards': cards, 'revision': settings.PLANNING_REVISION[:12],
+        'sql_source': sql, 'upgrade_failed': settings.PLANNING_REVISION != REVISION, 'sb_groups': GROUPS,
     })

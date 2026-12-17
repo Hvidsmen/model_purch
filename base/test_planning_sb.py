@@ -43,12 +43,12 @@ class PlanningPortalTests(TestCase):
         self.user.groups.add(Group.objects.get(name=ADMIN))
         page = self.client.get(self.index)
         self.assertContains(page, 'Настройка разделов')
-        self.assertContains(page, 'Ожидает подключения данных')
+        self.assertContains(page, 'Не задан адрес службы распродажи')
         self.assertContains(self.client.get('/split-monitoring/stock-age/'), 'startDashboard')
         self.assertEqual(self.client.get('/split-monitoring/stock-age/?data=1').status_code, 503)
         payload.assert_called_once()
 
-    @override_settings(PLANFACT_BUNDLE_DIR='', VRF_PLAN_FILE='', PROF_PLAN_FILE='')
+    @override_settings(PLANNING_DATA_SOURCE='file', PLANFACT_BUNDLE_DIR='', VRF_PLAN_FILE='', PROF_PLAN_FILE='')
     def test_admin_has_owner_access_without_persistent_membership(self):
         admin = Group.objects.get(name=ADMIN)
         self.user.groups.add(admin)
@@ -75,3 +75,27 @@ class PlanningPortalTests(TestCase):
         session.save()
         self.assertContains(self.client.get(self.index), 'Нет доступа')
         self.assertEqual(self.client.get('/planning/rac/history/').status_code, 403)
+
+    @override_settings(PLANNING_DATA_SOURCE='dwh', PLANFACT_BUNDLE_DIR='', RAC_PLAN_FILE='')
+    @patch('planning_portal.dwh.connect')
+    def test_dwh_and_updates(self, connect):
+        self.grant()
+        url = reverse('sb_check_data')
+        self.assertNotContains(self.client.get(self.index), 'Проверить данные на vm-dwh')
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.user.groups.add(Group.objects.get(name=ADMIN))
+        page = self.client.get(self.index)
+        self.assertContains(page, reverse('portal_updates'))
+        self.assertContains(page, 'Проверить данные на vm-dwh')
+        for path in ('/planning/rac/', '/planning/prof/', '/planning/vrf/', '/reports/plan-fact/'):
+            self.assertContains(page, 'href="'+path+'"')
+        connect.assert_not_called()
+        import pyodbc
+        connect.return_value.execute.return_value.fetchone.side_effect = [
+            (1,), None, pyodbc.Error('private'), (1,), (1,), (1,)]
+        page = self.client.post(url)
+        self.assertContains(page, 'Есть публикация', count=4)
+        self.assertContains(page, 'Нет активной публикации')
+        self.assertContains(page, 'Проверьте представление')
+        self.assertNotContains(page, 'private')
+        connect.return_value.close.assert_called_once()

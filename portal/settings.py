@@ -252,9 +252,12 @@ DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
 SERVER_EMAIL = EMAIL_HOST_USER
 EMAIL_BACKEND = 'portal.smtp.PortalBackend'
 
-from .planning_sb import applications as sb_applications
+from .planning_sb import applications as sb_applications, installed, REVISION as SB_TARGET
 PLANNING_SB_APPS = sb_applications(BASE_DIR)
 if PLANNING_SB_APPS:
+    PLANNING_REVISION = installed(BASE_DIR).name
+    PLANNING_DATA_SOURCE = (site_value('PLANNING_DATA_SOURCE', 'dwh')
+                            if PLANNING_REVISION == SB_TARGET else 'file')
     INSTALLED_APPS.extend(PLANNING_SB_APPS)
     AUTHENTICATION_BACKENDS.append('base.planning_sb.StockPermission')
     _sb_data = BASE_DIR / '.local' / 'planning-data'

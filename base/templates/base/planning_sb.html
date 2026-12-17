@@ -2,17 +2,30 @@
 {% block title %}Портал SB · DA портал{% endblock %}
 {% block content %}
 <section class="portal-welcome">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
 <h1>Портал SB</h1>
+{% if portal_is_admin and not request.portal_preview_user %}
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+<small>Planning {{ revision }}</small>
+{% if sql_source %}<form method="post" action="{% url 'sb_check_data' %}">{% csrf_token %}
+<button class="admin-button secondary" type="submit">Проверить данные на vm-dwh</button></form>{% endif %}
+<a class="admin-button" href="{% url 'portal_updates' %}">Обновление портала</a>
+</div>
+{% endif %}
+</div>
+{% if portal_is_admin and upgrade_failed %}<p role="alert">Не удалось установить новую версию Planning. Проверьте доступ службы обновления к GitHub.</p>{% endif %}
 <p>Выберите отчёт или направление планирования.</p>
 <div class="portal-cards">
 {% for card in cards %}
 {% if card.url %}
 <a class="portal-project-card" href="{{ card.url }}" rel="noreferrer">
   <h2>{{ card.title }} ↗</h2><span>{{ card.description }}</span>
+  {% if card.check %}<p>vm-dwh · {{ card.check }}</p>{% endif %}
 </a>
 {% else %}
 <div class="portal-project-card" aria-disabled="true">
   <h2>{{ card.title }}</h2><span>{{ card.description }}</span>
+  {% if card.check %}<p>vm-dwh · {{ card.check }}</p>{% endif %}
   <p>{{ card.status }}</p>
 </div>
 {% endif %}
@@ -24,7 +37,7 @@
 <p>Администратору портала доступны все встроенные отчёты и права владельца планов. Для остальных пользователей назначьте доступ к порталу SB и выберите группы нужных разделов.</p>
 <p>Для план-факта нужна группа planfact_viewers. Для планов группа editors позволяет редактировать, а owners — утверждать. Доступ к себестоимости открывает отчёт о возрасте остатков.</p>
 <p>{{ sb_groups|join:", " }}</p>
-<p>Проверьте файлы в закрытом каталоге planning-data и адрес службы распродажи PLANNING_STOCK_URL.</p>
+<p>{% if sql_source %}Данные читаются из vm-dwh при открытии раздела. Проверка показывает наличие публикации, содержимое проверяется при открытии.{% else %}Используются локальные файлы planning-data.{% endif %} Для распродажи нужен адрес службы PLANNING_STOCK_URL.</p>
 </details>
 {% endif %}
 </section>
