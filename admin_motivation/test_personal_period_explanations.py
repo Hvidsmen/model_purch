@@ -95,7 +95,7 @@ class PersonalPeriodExplanationsTests(SimpleTestCase):
             with self.subTest(paid=paid):
                 html=render_to_string('admin_motivation/reports_next/_my_periods.html',context)
                 self.assertNotIn('Возможная премия',html)
-                self.assertEqual(html.count('Мин. премия при 100% плана'),len(display['period_cards'])+1)
+                self.assertEqual(html.count('Мин. премия при <em>100% плана</em>'),len(display['period_cards'])+1)
                 self.assertIn('Начислено до распределения',html)
             context['single_personal']=False
             self.assertIn('Возможная премия',render_to_string('admin_motivation/reports_next/_my_periods.html',context))

@@ -68,3 +68,6 @@
 .content-wrapper .nr-page .nr-personal-horizontal .nr-period-line>b{white-space:nowrap}
 
 .content-wrapper .nr-page .nr-personal-horizontal .nr-goal-combined{grid-column:span 2}
+
+.nr-personal-cards .nr-plan-minimum > span{color:#6b7280}
+.nr-personal-cards .nr-plan-minimum > span em{color:#5946bd;font-style:normal;font-weight:700;white-space:nowrap}
