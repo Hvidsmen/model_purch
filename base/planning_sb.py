@@ -20,7 +20,7 @@ from .access import can_access
 class StockPermission(BaseBackend):
     def has_perm(self, user_obj, perm, obj=None):
         return (obj is None and perm == settings.STOCK_AGE_PERMISSION
-                and can_access(user_obj, 'admin'))
+                and can_access(user_obj, 'split_monitoring_admin'))
 
 
 PLANS = (
@@ -43,7 +43,7 @@ class PlanningAdmin(SimpleLazyObject):
 
 
 def planning_user(user):
-    if can_access(user, 'admin'):
+    if can_access(user, 'split_monitoring_admin'):
         return PlanningAdmin(lambda: user)
     return user
 
