@@ -45,4 +45,11 @@ class MainJobBrowserTests(TestCase):
                 page.locator('#main_job_mode').first.select_option('daily')
                 page.set_viewport_size({'width':390,'height':844})
                 expect(page.get_by_role('button',name='Сохранить основное задание',exact=True)).to_be_visible()
+                import json
+                status = json.dumps(dict(state='running', stage='Партнёры · Директора', history=[],
+                                         checked_at='10:44:00', elapsed_seconds=1560, progress_age_seconds=360))
+                page.reload()
+                expect(page.locator('[data-main-job-timing]')).to_contain_text('С последнего прогресса 6 мин')
+                expect(page.locator('[data-main-job-warning]')).to_be_visible()
+                expect(page.locator('[value="run_main_job"]')).to_be_disabled()
             finally:browser.close()
