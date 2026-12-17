@@ -50,6 +50,19 @@ def enrich(context,ledger,display,query,run):
         department.append({**metric,'kind':kind,'branch':branch,'threshold':threshold,
             'first_quarter':code=='1','bar':progress(metric.get('ratio')),
             'threshold_bar':progress(threshold) if threshold is not None else None})
+    from .today_average_rates import GROUPS
+    from .premium_period_overview import PERIODS
+    labels = dict(PERIODS)
+    plans = {section['kind']: section['data'].get('employee_plans', {}) for section in ledger.get('sections', [])}
+    context['today_plan_details'] = []
+    for metric in department:
+        key = metric['branch'], str(metric.get('year'))
+        detail = plans[metric['kind']].get(key, {})
+        context['today_plan_details'].append({
+            'period': labels.get(period_code(metric['period']), metric['period']) if ledger.get('original_rules') else metric['period'],
+            'department': metric, 'employee': detail.get('employee', {}),
+            'families': detail.get('families') or [{'label': name} for name in GROUPS],
+        })
     from .premium_forecast import enrich as enrich_forecast
     enrich_forecast(display,ledger)
     forecast=display.pop('forecast_100',None)
@@ -58,3 +71,46 @@ def enrich(context,ledger,display,query,run):
     from .today_average_rates import tables
     context['today_average_rates']=tables(ledger)
     context.update(today_forecast=forecast,today_forecast_note=forecast_note,today_goals=goals,today_department=department,today_author=query.getlist('author')[0])
+
+
+def plan_window(code, original_rules):
+    from .shareholder_personal_targets import COVERAGE
+    if original_rules:
+        return COVERAGE[code]
+    return {'2': ('1', '2'), '5': ('4',)}.get(code, (code,))
+
+
+def employee_plans(rows, code, original_rules):
+    """Use quarter inputs only, without adding overlapping execution windows."""
+    from collections import defaultdict
+    from .report_basis import archive_inputs
+    from .today_average_rates import GROUPS, group
+    from .reports import ratio
+    from .plan_execution import inputs
+
+    window = plan_window(code, original_rules)
+    grouped = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        if period_code(row['КварталМотивации']) in window:
+            key = row['Подразделение'], str(row['Год'])
+            grouped[key][group(row.get('ГруппаПлановПродаж'))].append(row)
+
+    def amounts(items):
+        if not items:
+            return {}
+        plan = sum((r['PlanUSD'] for r in items), ZERO) if all(r['PlanUSD'] is not None for r in items) else None
+        fact = sum((r['FactUSD'] for r in items), ZERO) if all(r['FactUSD'] is not None for r in items) else None
+        if plan is None or fact is None:
+            return {'plan': plan, 'fact': fact, 'ratio': None, 'remaining': None}
+        plan, fact = inputs(plan, fact)
+        return dict(plan=plan, fact=fact, ratio=ratio(fact, plan, True), remaining=max(ZERO, plan-fact))
+
+    result = {}
+    for key, families in grouped.items():
+        by_family = {name: archive_inputs(families[name])[0] for name in GROUPS}
+        all_rows = [item for items in by_family.values() for item in items]
+        if {str(item['Code']) for item in all_rows} != set(window):
+            continue
+        result[key] = dict(employee=amounts(all_rows),
+                           families=[dict(label=name, **amounts(items)) for name, items in by_family.items()])
+    return result

@@ -57,7 +57,7 @@ class TodayReportTests(TestCase):
                 self.assertNotContains(today,'data-today-tab=')
                 self.assertNotContains(today,'id="today-forecast"')
                 self.assertNotContains(today,'nr-personal-horizontal')
-                self.assertContains(today,'shareholder_today.css?v=period-minimum-v10')
+                self.assertContains(today,'shareholder_today.css?v=plan-details-v1')
                 self.assertNotContains(today,'Сделки учитываются по исходным авторам')
                 self.assertNotContains(today,'Фильтры применяются к показу и Excel')
                 self.assertContains(today,'20.11.2026')
@@ -112,6 +112,18 @@ class TodayReportTests(TestCase):
             self.assertNotContains(response,'data-premium-period="all"')
             self.assertEqual(self.client.get(self.url('today'),{**query,'period':'invalid'}).status_code,400)
 
+    def test_plan_details_separate_department_and_person(self):
+        chunk=self.run.chunks.get(dataset='report_pol')
+        chunk.payload.append(dict(chunk.payload[0],АвторСделки='Другой',СуммаОтгрузокUSDКвартал=400))
+        chunk.save()
+        response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':'1','currency':'RUB'})
+        item,=response.context['today_plan_details']
+        self.assertEqual(item['department']['ratio'],D('.6'))
+        self.assertEqual(item['employee']['ratio'],D('.8'))
+        self.assertEqual(item['employee']['remaining'],200)
+        self.assertEqual(item['families'][0]['plan'],1000)
+        self.assertEqual(item['families'][0]['fact'],800)
+
     def test_type_plan_card_uses_complete_coefficient_basis(self):
         response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','subdivision':'Д-Москва','currency':'USD','period':'5'})
         ledger=response.context['ledger']
@@ -157,6 +169,17 @@ class TodayReportAccessTests(TestCase):
 
 
 class TodayProgressTests(SimpleTestCase):
+    def test_annual_families_use_quarters_once_and_cap_remaining(self):
+        from .services.shareholder_today import employee_plans
+        rows=[dict(Подразделение='A',Год=2026,КварталМотивации=str(q)+' квартал',
+                   ГруппаПлановПродаж=name,СуммаПланUSDКвартал=100,СуммаОтгрузокUSDКвартал=110)
+              for q,name in enumerate(('1. RAC','2. VRF','3. PROF','Другие'),1)]
+        rows.extend([rows[0],dict(rows[0],КварталМотивации='Год')])
+        item=employee_plans(rows,'5',True)['A','2026']
+        self.assertEqual(item['employee']['plan'],400)
+        self.assertEqual(item['employee']['remaining'],0)
+        self.assertEqual([row['ratio'] for row in item['families']],[D('1.1')]*4)
+
     def test_general_department_values_cannot_replace_coefficient_basis(self):
         from types import SimpleNamespace
         from .services.shareholder_today import enrich

@@ -144,6 +144,12 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
     lifetime_total=ZERO
     family_pay=defaultdict(lambda: ZERO) if include_lifetime_total and include_family_pay else None
     missing_plan_requires_recalculation=False
+    show_plan_details = personal and include_family_pay
+    product_periods = periods
+    if show_plan_details:
+        from .shareholder_today import employee_plans, plan_window
+        plan_code = max(periods)
+        product_periods = set(periods).union(plan_window(plan_code, original_rules))
     for kind in kinds:
         tag=KINDS[kind]
         prepared = published_periods.ready(run, tag)
@@ -246,11 +252,16 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in periods])
 
         period_rows = filtered
+        plan_rows = selected
         if use_periods and (detailed or defer_detail):
-            # Product details need only the selected periods. The lifetime,
+            # Include the execution window for the popover only. The lifetime,
             # weights, threshold history and annual catch-up are already frozen.
             amounts = period_rows
-            products = records(run,'report_'+tag,query=query,periods=periods)
+            products = records(run,'report_'+tag,query=query,periods=product_periods)
+            if show_plan_details:
+                plan_rows = [r for r in products if matching(r) and
+                             (not search or search in str(r.get('АвторСделки') or '').casefold())]
+                products = (r for r in plan_rows if period_code(r['КварталМотивации']) in periods)
             filtered = multipliers.apply([dict(r,ТипКоэф=kind) for r in products if matching(r)
                                           and (not search or search in str(r.get('АвторСделки') or '').casefold())])
         if sql_metrics and not use_periods and filtered and not include_lifetime_total:
@@ -286,6 +297,8 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         else:
             data['coefficient_performance']=([dict(row) for row in selected_performance] if same_basis
                                              else coefficient_totals(basis,kind,periods,original_rules=original_rules))
+        if show_plan_details:
+            data['employee_plans'] = employee_plans(plan_rows, plan_code, original_rules)
         if include_lifetime_total:data['_average_rate_rows']=all_filtered
         data['motivation_performance']=perf;data['department_performance']=dept
         performance.extend(presentation_rows(perf,kind));department.extend(presentation_rows(dept,DEPARTMENT))

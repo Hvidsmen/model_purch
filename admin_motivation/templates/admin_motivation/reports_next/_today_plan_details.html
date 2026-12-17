@@ -1,0 +1,21 @@
+{% load report_format %}
+<aside id="today-plan-details" hidden aria-label="Выполнение плана" tabindex="0">
+  <header><strong>Выполнение плана · USD</strong><button type="button" aria-label="Закрыть">×</button></header>
+  {% for item in today_plan_details %}
+    <section>
+      <b>{{ item.department.branch }} · {{ item.department.kind }} · {{ item.period }}</b>
+      <div class="today-execution">
+        <div>Подразделение<strong>{{ item.department.ratio|report_percent }}</strong></div>
+        <div>Сотрудник<strong>{{ item.employee.ratio|report_percent }}</strong></div>
+        <div>До 100% плана<strong>{{ item.employee.remaining|report_cash }}</strong></div>
+      </div>
+      <table aria-label="План сотрудника по направлениям">
+        <thead><tr><th>Группа</th><th>План</th><th>Факт</th><th title="Выполнение плана">Вып., %</th><th>Остаток</th></tr></thead>
+        <tbody>{% for row in item.families %}
+          <tr><th scope="row">{{ row.label }}</th><td data-label="План">{{ row.plan|report_cash }}</td><td data-label="Факт">{{ row.fact|report_cash }}</td><td data-label="Выполнение">{{ row.ratio|report_percent }}</td><td data-label="Остаток">{{ row.remaining|report_cash }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </section>
+  {% empty %}<p>Нет данных за выбранный период.</p>{% endfor %}
+  <footer>Остаток — сколько сотруднику осталось до 100% плана. Прочерк означает, что данных нет.</footer>
+</aside>
