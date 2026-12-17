@@ -85,7 +85,13 @@ class PortalRoleFormMixin:
         effective_role = project_forms.motivation_role(self, data, effective_role, selected_groups)
         self._motivation_role = effective_role
         if effective_role in (DEPUTY_DIRECTOR, BRANCH_DIRECTOR):
-            if not report_groups or not any(group.subdivisions.exists() for group in report_groups):
+            leader = getattr(self, 'tree_leader', None)
+            if leader and leader[1] == effective_role:
+                if any({b.pk for b in scope.subdivisions.all()} != {leader[0]} for scope in report_groups):
+                    self.add_error('groups', 'Выберите группы только для подразделения из дерева.')
+                elif not report_groups:
+                    self.pending_leader_group = leader
+            elif not report_groups or not any(group.subdivisions.exists() for group in report_groups):
                 self.add_error('groups' if 'groups' in self.fields else None, 'Выберите группу доступа с разрешёнными подразделениями для этой роли.')
             data['report_author'] = ''
         if effective_role in PERSONAL_ROLES:

@@ -73,3 +73,42 @@ class TreeTests(TestCase):
         self.person.refresh_from_db()
         self.assertEqual(self.person.user_id, user.pk)
         self.assertTrue(UserProjectAccess.objects.filter(user=user, role=POLITICIAN).exists())
+
+    def test_leader_group_created_on_save_only_and_reused(self):
+        from .access import DEPUTY_DIRECTOR, role_for
+        from .report_access import politician_scope
+        director = m.DirectorEmployee.objects.create(full_name='Иванов Антон')
+        director.subdivisions.add(self.branch)
+        url = self.url + f'&person=director-{director.pk}&branch={self.branch.pk}'
+        self.assertContains(self.client.get(url), 'назначится автоматически')
+        self.assertEqual(self.client.post(url, {'motivation_role': BRANCH_DIRECTOR}).status_code, 200)
+        self.assertFalse(PortalReportGroup.objects.filter(subdivisions=self.branch).exists())
+        for login, role in [('one', BRANCH_DIRECTOR), ('two', BRANCH_DIRECTOR), ('three', DEPUTY_DIRECTOR)]:
+            if login != 'one':
+                url = self.url + f'&branch={self.branch.pk}&add_role={role}'
+            username = 'domain\\' + login
+            response = self.client.post(url, dict(username=username, first_name='Антон', last_name='Иванов',
+                                                   is_active='on', motivation_role=role))
+            self.assertEqual(response.status_code, 302)
+            user = User.objects.get(username=username)
+            self.assertEqual(user.groups.get().name, 'Д-Тест · ' + role)
+            self.assertEqual(role_for(user, 'motivation'), role)
+            self.assertIsNone(role_for(user, 'purchases'))
+            self.assertEqual(politician_scope(user)['subdivision'], ['Д-Тест'])
+        self.assertEqual(PortalReportGroup.objects.filter(subdivisions=self.branch).count(), 2)
+
+    def test_leader_group_never_expands_to_other_branches(self):
+        other = m.Subdivision.objects.create(subdivision_key='Д-Два', subdivision_name='Д-Два', chanel=self.branch.chanel)
+        group = Group.objects.create(name='Д-Тест · Директор')
+        scope = PortalReportGroup.objects.create(group=group, portal_role=BRANCH_DIRECTOR)
+        scope.subdivisions.add(self.branch, other)
+        url = self.url + f'&branch={self.branch.pk}&add_role={BRANCH_DIRECTOR}'
+        data = dict(username=r'domain\chief', is_active='on', motivation_role=BRANCH_DIRECTOR)
+        self.assertEqual(self.client.post(url, dict(data, groups=[group.pk])).status_code, 200)
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        user = User.objects.get(username=data['username'])
+        self.assertNotEqual(user.groups.get(), group)
+        self.assertEqual(list(user.groups.get().portal_scope.subdivisions.all()), [self.branch])
+        self.assertEqual(scope.subdivisions.count(), 2)
+        self.assertEqual(self.client.post(self.url, dict(data, username=r'domain\other')).status_code, 200)
+        self.assertFalse(User.objects.filter(username=r'domain\other').exists())
