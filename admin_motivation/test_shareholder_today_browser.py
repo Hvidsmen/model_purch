@@ -94,6 +94,7 @@ class TodayBrowserTests(TestCase):
                 for card in cards.all():
                     lines = card.locator(':scope > .nr-plan-minimum, :scope > .nr-plan-minimum + .nr-period-line')
                     expect(lines.first.locator('em')).to_have_text('100% плана')
+                    expect(lines.first.locator('em')).to_have_css('color', 'rgb(64, 64, 64)')
                     expect(lines.nth(1)).to_contain_text('Начислено до распределения')
                 expect(page.locator('[data-today-average-rates] .today-rate-card')).to_have_count(sum(len(g['rows']) for g in response.context['today_average_rates']))
                 expect(page.locator('[data-today-average-rates]')).to_contain_text('RAC')
