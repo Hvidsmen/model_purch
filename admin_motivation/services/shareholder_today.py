@@ -12,17 +12,14 @@ def progress(ratio):
 
 
 def enrich(context,ledger,display,query,run):
-    latest={}
-    for goal in display.get('goals',[]):
-        if all(goal.get(key) in (None,ZERO) for key in ('plan','fact','possible','calculated')):continue
-        key=(goal['kind'],goal.get('branch',''))
-        if key not in latest or period_code(goal['period'])>period_code(latest[key]['period']):latest[key]=goal
+    selected_codes={column['code'] for column in display['period_columns']} if 'period_columns' in display else {'1','2','3','4','5'}
     goals=[]
     minimum = lookup(ledger)
     config = getattr(run, 'configuration', {}) or {}
-    for goal in latest.values():
+    for goal in display.get('goals', []):
         code = period_code(goal['period'])
-        # The progress card represents one period, even with multiple tabs selected.
+        if code not in selected_codes or all(goal.get(k) in (None, ZERO) for k in ('plan','fact','possible','calculated')):
+            continue
         amount = minimum(row for row in ledger['rows']
                          if row['code'] == code and row['kind'] == goal['kind']
                          and (not goal.get('branch') or row['subdivision'] == goal['branch']))
@@ -36,16 +33,15 @@ def enrich(context,ledger,display,query,run):
             'bar':progress(goal.get('ratio')),'threshold_bar':progress(threshold) if threshold is not None else None})
     # Use the complete branch/type basis, not the general department base
     # or the selected employee's personal share.
-    latest_bases={}
-    selected_codes={column['code'] for column in display['period_columns']} if 'period_columns' in display else {'1','2','3','4','5'}
+    bases={}
     for section in ledger.get('sections',[]):
         for metric in section.get('data',{}).get('coefficient_performance',[]):
             code=period_code(metric.get('period'))
             if code not in selected_codes:continue
-            key=(section['kind'],metric['subdivision'],metric.get('year'))
-            if key not in latest_bases or code>latest_bases[key][0]:latest_bases[key]=(code,metric)
+            key=(code,section['kind'],metric['subdivision'],metric.get('year'))
+            bases[key]=metric
     department=[]
-    for (kind,branch,year),(code,metric) in latest_bases.items():
+    for (code,kind,branch,year),metric in sorted(bases.items(), key=lambda pair: pair[0][0]):
         threshold=period_value(ledger,year or ledger.get('payout_threshold_year',2026),code)
         department.append({**metric,'kind':kind,'branch':branch,'threshold':threshold,
             'first_quarter':code=='1','bar':progress(metric.get('ratio')),
@@ -57,12 +53,18 @@ def enrich(context,ledger,display,query,run):
     context['today_plan_details'] = []
     for metric in department:
         key = metric['branch'], str(metric.get('year'))
-        detail = plans[metric['kind']].get(key, {})
+        code = period_code(metric['period'])
+        detail = plans[metric['kind']].get(code, {}).get(key, {})
         context['today_plan_details'].append({
-            'period': labels.get(period_code(metric['period']), metric['period']) if ledger.get('original_rules') else metric['period'],
+            'period': labels.get(code, metric['period']) if ledger.get('original_rules') else metric['period'],
             'department': metric, 'employee': detail.get('employee', {}),
             'families': detail.get('families') or [{'label': name} for name in GROUPS],
         })
+    context['today_plan_periods'] = [
+        dict(label=label, goals=[g for g in goals if period_code(g['period']) == code],
+             department=[m for m in department if period_code(m['period']) == code])
+        for code, label in PERIODS if code in selected_codes
+    ]
     from .premium_forecast import enrich as enrich_forecast
     enrich_forecast(display,ledger)
     forecast=display.pop('forecast_100',None)
