@@ -61,7 +61,7 @@ class TodayBrowserTests(TestCase):
     def test_period_minimum_product_details_and_mobile_layout(self):
         from playwright.sync_api import sync_playwright,expect
         static=Path(settings.BASE_DIR)/'admin_motivation/static/admin_motivation'
-        css='\n'.join((static/name).read_text() for name in ('reports.css','reports_next.css','reports_performance.css','shareholders.css','shareholder_today.css'))
+        css='\n'.join((static/name).read_text() for name in ('../css/main.css','reports.css','reports_next.css','reports_performance.css','shareholders.css','shareholder_today.css'))
         from .models import ShareholderSnapshot
         from .test_plan_premium_forecast import plan, VERSION
         self.run.metadata['plan_forecast_version'] = VERSION
@@ -87,6 +87,9 @@ class TodayBrowserTests(TestCase):
                 expect(panel).to_be_visible()
                 self.assertLessEqual(panel.bounding_box()['x'] + panel.bounding_box()['width'], card.bounding_box()['x'])
                 expect(panel.locator('tbody th')).to_have_text(['RAC','VRF','PROF','Остальное'])
+                for label in panel.locator('tbody th').all():
+                    expect(label).to_be_visible()
+                    expect(label).to_have_css('color', 'rgb(85, 66, 126)')
                 panel.hover()
                 page.keyboard.press('Escape')
                 expect(panel).to_be_hidden()

@@ -34,6 +34,7 @@
 #today-plan-details table{width:100%;min-width:0;border-collapse:collapse;font-size:12px}
 #today-plan-details :is(th,td){border:0;border-bottom:1px solid #ebe8f1;background:white;text-align:right;padding:9px 4px;white-space:normal;overflow-wrap:anywhere}
 #today-plan-details th:first-child{text-align:left}
+#today-plan-details tbody th{color:#55427e;font-weight:600;text-transform:none;letter-spacing:normal}
 #today-plan-details thead th,#today-plan-details footer{font-size:11px;color:#606a80;font-weight:500}
 #today-plan-details footer{margin-top:12px}
 @media(max-width:600px){
@@ -44,6 +45,6 @@
  #today-plan-details thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  #today-plan-details tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;padding:8px 0;border-bottom:1px solid #ebe8f1}
  #today-plan-details :is(td,th){padding:0;border:0;text-align:left}
- #today-plan-details tbody th{grid-column:1/-1;color:#55427e}
+ #today-plan-details tbody th{grid-column:1/-1}
  #today-plan-details td:before{display:block;content:attr(data-label);font-size:10px;color:#606a80}
 }
