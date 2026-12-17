@@ -31,11 +31,11 @@ class LifetimeAssertions:
         original=reports.records
         def reads(lifetime):
             calls=[]
-            def tracked(run,dataset):
+            def tracked(run,dataset,**kwargs):
                 calls.append(dataset)
-                return original(run,dataset)
+                return original(run,dataset,**kwargs)
             with patch.object(reports,'records',side_effect=tracked):
-                reports.data_for(self.run,query,detailed=False,include_forecast=False,include_lifetime_total=lifetime)
+                reports.data_for(self.run,query,detailed=False,include_forecast=False,include_lifetime_total=lifetime,include_family_pay=lifetime)
             return calls
         self.assertEqual(reads(False),reads(True))
 
