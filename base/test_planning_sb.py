@@ -99,3 +99,34 @@ class PlanningPortalTests(TestCase):
         self.assertContains(page, 'Проверьте представление')
         self.assertNotContains(page, 'private')
         connect.return_value.close.assert_called_once()
+
+    @override_settings(PLANNING_DATA_SOURCE='dwh')
+    @patch('stock_age.store.payload', return_value=b'published')
+    def test_project_admin_reports_in_login_and_preview(self, payload):
+        from .preview import SESSION_KEY
+        grant = UserProjectAccess.objects.create(user=self.user, project='split_monitoring', role=ADMIN)
+        for preview in (False, True):
+            if preview:
+                actor = User.objects.create_superuser('preview-actor')
+                self.client.force_login(actor)
+                session = self.client.session
+                session[SESSION_KEY] = {'actor': str(actor.pk), 'target': self.user.pk}
+                session.save()
+            page = self.client.get(self.index)
+            self.assertNotContains(page, 'Нет доступа')
+            self.assertNotContains(page, reverse('portal_updates'))
+            self.assertEqual(self.client.get(reverse('portal_updates')).status_code, 403)
+            self.assertEqual(self.client.post(reverse('sb_check_data')).status_code, 403)
+            self.assertEqual(self.client.get('/planning/rac/history/').status_code, 200)
+            for code in ('vrf', 'prof'):
+                self.assertEqual(self.client.get(f'/planning/{code}/models.js').status_code, 200)
+            with patch('planning_portal.dwh.read', side_effect=ValueError) as read:
+                self.assertEqual(self.client.get('/reports/plan-fact/').status_code, 503)
+                read.assert_called_once_with('planfact')
+            url = '/split-monitoring/stock-age/?data=1'
+            self.assertEqual(self.client.get(url, HTTP_ACCEPT_ENCODING='gzip').status_code, 200)
+        self.assertFalse(self.user.groups.exists())
+        grant.role = ANALYST
+        grant.save()
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get('/planning/rac/history/').status_code, 403)
