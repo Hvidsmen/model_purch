@@ -57,7 +57,7 @@ class TodayReportTests(TestCase):
                 self.assertNotContains(today,'data-today-tab=')
                 self.assertNotContains(today,'id="today-forecast"')
                 self.assertNotContains(today,'nr-personal-horizontal')
-                self.assertContains(today,'shareholder_today.css?v=plan-details-v1')
+                self.assertContains(today,'shareholder_today.css?v=minimum-grey-v1')
                 self.assertNotContains(today,'Сделки учитываются по исходным авторам')
                 self.assertNotContains(today,'Фильтры применяются к показу и Excel')
                 self.assertContains(today,'20.11.2026')

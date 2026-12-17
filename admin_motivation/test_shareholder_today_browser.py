@@ -95,6 +95,8 @@ class TodayBrowserTests(TestCase):
                 panel.locator('button').click()
                 expect(panel).to_be_hidden()
                 expect(page.locator('.today-minimum').first).to_be_visible()
+                for tag in ('span', 'b', 'small'):
+                    expect(page.locator('.today-minimum').first.locator(tag)).to_have_css('color', 'rgb(146, 146, 146)')
                 expect(page.locator('.today-minimum').first).to_contain_text('Годовая часть · 20%')
                 expect(page.locator('.today-minimum').first).to_contain_text('200 000,00 USD')
                 expect(page.locator('.today-minimum').first).to_contain_text('Мин. премия при 100% плана')
