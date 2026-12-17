@@ -82,6 +82,13 @@ CREATE TABLE group_rules(Date_,Subdivision,TypeCoeff,PGSales,Formula,Missing,K0 
         sql=rules.for_curator(patched)
         self.assertIn("SELECT TOP(1) CASE WHEN gr.TypeCoeff=N'Кураторы' THEN N'Директора' ELSE gr.TypeCoeff END",sql)
 
+    def test_optimized_curator_minima_use_curator_rules_and_internal_director_rates(self):
+        from .services.group_rule_performance import materialize
+        source=rules.patch(';WITH fact AS ('+SOURCE.replace("N'Политики'","N'Директора'").rstrip(';')+') SELECT * FROM fact',optimized=True)
+        sql=rules.for_curator(materialize(source))
+        self.assertIn("r.TypeCoeff=CASE WHEN LTRIM(RTRIM(grc.TypeCoeff))=N'Директора' THEN N'Кураторы'",sql)
+        self.assertIn("COALESCE(TRIM(sc.TypeCoeff),CASE WHEN gr.TypeCoeff=N'Кураторы' THEN N'Директора'",sql)
+
     def test_curator_batch_remaps_group_rule_lookup_only(self):
         from .test_curators import CuratorSQLTests
         from .services.curator_sql import pair_batch
@@ -172,7 +179,7 @@ class GroupRuleVersionTests(TestCase):
         self.assertNotIn(rules.TABLE,private)
         self.assertIn('FROM #share_region_coefficients) grc',private)
 
-    def test_approved_rules_are_immutable_and_excluded_from_ordinary_compiler(self):
+    def test_approved_rules_are_immutable_and_used_by_ordinary_compiler(self):
         from django.db.models import QuerySet
         from .test_shareholder_regions import RegionalSQLTests
         self.version.planning_rules=[RULE];self.version.save()
@@ -182,8 +189,18 @@ class GroupRuleVersionTests(TestCase):
         for variant in ['main','all_2026','separate_2026']:
             with self.subTest(variant=variant):
                 compiled=RegionalSQLTests.compiled(self,variant)
-                self.assertNotIn('__PORTAL_GROUP_RULES__',compiled)
-                self.assertIn('__PORTAL_MAIN_GLOBAL_FORMULA__',compiled)
+                self.assertIn('__PORTAL_GROUP_RULES__',compiled)
+                self.assertNotIn('__PORTAL_MAIN_GLOBAL_FORMULA__',compiled)
+                self.assertIn('COALESCE(gr.Formula,COALESCE(sc.VariationCalculate,(SELECT TOP (1) NULLIF(fd.DefaultFormula',compiled)
+                self.assertIn('COALESCE(sc.K0,CASE gr.Missing',compiled)
+                self.assertIn(rules.TABLE,compiled)
+                if variant == 'all_2026':
+                    from .services.shareholder_sql import private_sql
+                    snapshot=private_sql(compiled,'combined','settings',original_rules=True,
+                                         regional_policy=True,planning_groups=True,missing_plan_actual=True)
+                    self.assertNotIn(rules.TABLE,snapshot)
+                    self.assertEqual(snapshot.count('INTO #share_group_minima'),1)
+                    self.assertEqual(snapshot.count('gr.Formula'),compiled.count('gr.Formula'))
 
 class BulkGroupRuleTests(TestCase):
     setUp = GroupRuleVersionTests.setUp

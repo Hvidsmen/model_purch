@@ -25,6 +25,10 @@ def for_curator(source):
     """
     pattern=r"\bgr\.TypeCoeff=(N?'[^']*'|[\w\[\].]+)(?=\s+AND\s+gr\.Subdivision)"
     source=re.sub(pattern,lambda m:"gr.TypeCoeff=CASE WHEN ("+m[1]+")=N'Директора' THEN N'Кураторы' ELSE ("+m[1]+") END",source,flags=re.I)
+    # Cached minima read #curator_coeff after its internal director rename.
+    source=source.replace('r.TypeCoeff=LTRIM(RTRIM(grc.TypeCoeff))',
+        "r.TypeCoeff=CASE WHEN LTRIM(RTRIM(grc.TypeCoeff))=N'Директора' THEN N'Кураторы' ELSE LTRIM(RTRIM(grc.TypeCoeff)) END")
+    source=source.replace('COALESCE(TRIM(sc.TypeCoeff),gr.TypeCoeff)',"COALESCE(TRIM(sc.TypeCoeff),CASE WHEN gr.TypeCoeff=N'Кураторы' THEN N'Директора' ELSE gr.TypeCoeff END)")
     return source.replace('SELECT TOP(1) gr.TypeCoeff',"SELECT TOP(1) CASE WHEN gr.TypeCoeff=N'Кураторы' THEN N'Директора' ELSE gr.TypeCoeff END")
 
 
@@ -185,7 +189,11 @@ def patch(source,table=TABLE,minimum_source='DataWH.motivation.vSubdivisionMotiv
             edits.append((start,stop+1,f"CASE WHEN {method} IN(N'minimum',N'fixed',N'error') THEN COALESCE({exact},{fallback}) ELSE COALESCE({exact},{native}) END"))
         previous=scope_end
     for start,end,value in sorted(edits,reverse=True):source=source[:start]+value+source[end:]
-    return '-- __PORTAL_GROUP_RULES__\n'+validate_missing_rates(source)
+    # SQL Server can discard comments before CREATE PROCEDURE in OBJECT_DEFINITION.
+    source=validate_missing_rates(source)
+    marker='-- __PORTAL_GROUP_RULES__\n'
+    guard='-- __PORTAL_GROUP_RATE_VALIDATION__'
+    return source.replace(guard,marker+guard,1) if guard in source else marker+source
 
 
 def validate_missing_rates(source):

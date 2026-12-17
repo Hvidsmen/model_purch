@@ -38,7 +38,7 @@ def started_before(alias,cutoff):
     return f'{alias}.EffectiveFrom IS NOT NULL AND {alias}.EffectiveFrom < {cutoff}'
 
 
-def pair_batch(definition,variant='all_2026',*,original_rules=False,group_table='motivation.PortalPlanningGroupRules',main_scope=False):
+def pair_batch(definition,variant='all_2026',*,original_rules=False,group_table='motivation.PortalPlanningGroupRules',planning_groups=False):
     source=strip(definition)
     if 'Директора' not in source or not re.search(r'Employee(?:Name|Code)',source,re.I):raise ValidationError('Нужна SQL-процедура с персональным расчётом директоров для подключения кураторов.')
     if variant=='main':
@@ -48,7 +48,7 @@ def pair_batch(definition,variant='all_2026',*,original_rules=False,group_table=
         source=source.replace('Separate2026','All2026').replace('PortalSeparateSubdivisions','PortalCalculationSubdivisions')
         # Undo the transition-only Moscow rate lookup for the curator's own rates.
         source=re.sub(r"COALESCE\(\(SELECT TOP \(1\) m.TargetName FROM DataWH.motivation.PortalSubdivisionMerge m WHERE m.SourceName=(\w+\.SubdivisionName)\),\1\)",r'\1',source,flags=re.I)
-    batch=private_sql(source,'combined',uuid4(),original_rules=original_rules,group_table=group_table,preserve_main_scope=main_scope,missing_plan_actual=True)
+    batch=private_sql(source,'combined',uuid4(),original_rules=original_rules,group_table=group_table,planning_groups=planning_groups,missing_plan_actual=True)
     from .planning_group_rules import for_curator
     batch=for_curator(batch)
     from .individual_rules import patch as patch_individual,TEMP as INDIVIDUAL_TEMP,TABLE as INDIVIDUAL_TABLE
@@ -103,7 +103,7 @@ def append_to_procedure(definition,variant):
     if START in definition:raise ValidationError('Кураторы уже подключены к процедуре.')
     if "Директора" not in definition or not re.search(r'Employee(?:Name|Code)',definition,re.I):
         raise ValidationError('Исходная SQL-процедура не содержит персонального расчёта директоров. Для подключения кураторов нужна совместимая версия процедуры.')
-    batch=pair_batch(definition,variant,main_scope=True)
+    batch=pair_batch(definition,variant)
     suffix={'main':'','all_2026':'All2026','separate_2026':'Separate2026'}[variant]
     for source,target in (('#share_report','ReportMotivationByDealAuthor'),('#share_annual','AnnualAccrual'),('#share_fact','Fact')):
         batch+=f'\nINSERT INTO DataWH.motivation.{target}{suffix} SELECT * FROM {source};'
@@ -175,7 +175,8 @@ def shareholder_snapshots(run,cursor,definition,save_query):
     pairs=cursor.fetchall()
     if not pairs:return 0
     from .shareholder_original_rules import enabled,performance_sql as original_performance_sql
-    batch=pair_batch(definition,original_rules=enabled(run),group_table='#share_group_rules')
+    batch=pair_batch(definition,original_rules=enabled(run),group_table='#share_group_rules',
+                     planning_groups=any(v['rules'] for v in run.configuration.get('planning_group_rules', [])))
     cursor.execute('CREATE TABLE #curator_request(EmployeeCode nvarchar(64) COLLATE DATABASE_DEFAULT,Subdivision nvarchar(255) COLLATE DATABASE_DEFAULT,FullName nvarchar(255) COLLATE DATABASE_DEFAULT);')
     from .manager_detail import grouped_sql
     from .motivation_performance import grouped_sql as performance_sql,department_sql

@@ -1,4 +1,4 @@
-"""Force ordinary formula projections; restore them for private shareholder SQL."""
+"""Decode legacy procedures that forced the global formula before the configured rules."""
 import re
 from django.core.exceptions import ValidationError
 from .pilot_formula import mask_sql,closing

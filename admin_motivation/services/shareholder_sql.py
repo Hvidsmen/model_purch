@@ -68,7 +68,7 @@ JOIN dbo.Subdivisions sub ON sub.SubdivisionKey=s.Subdivision;
 """
 
 
-def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=False,regional_gates=None,original_authors=False,planning_groups=False,group_table='#share_group_rules',preserve_main_scope=False,missing_plan_actual=False):
+def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=False,regional_gates=None,original_authors=False,planning_groups=False,group_table='#share_group_rules',missing_plan_actual=False):
     from .individual_rules import strip as strip_individual
     definition=strip_individual(definition) if definition else definition
     from .version_thresholds import unpatch
@@ -76,7 +76,7 @@ def private_sql(definition,mode,run_id,*,original_rules=False,regional_policy=Fa
     from .main_formula_scope import shareholder_source
     from .curator_sql import strip
     definition=strip(definition) if definition else definition
-    if not preserve_main_scope:definition=shareholder_source(definition)
+    definition=shareholder_source(definition)
     if mode not in ('combined','separate'):raise ValidationError('Неизвестный сценарий.')
     if not definition or MARKER not in definition:raise ValidationError('Сначала обновите существующее задание «Все кварталы 2026»: нужна процедура с подготовленным фактом.')
     suffix='All2026' if mode=='combined' else 'Separate2026'
