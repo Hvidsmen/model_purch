@@ -1,6 +1,25 @@
 (() => {
  document.querySelector('[data-user-groups-expand]')?.addEventListener('click', () => document.querySelectorAll('.user-catalog-group').forEach(group => group.open=true));
  document.querySelector('[data-user-groups-collapse]')?.addEventListener('click', () => document.querySelectorAll('.user-catalog-group').forEach(group => group.open=false));
+ document.querySelectorAll('select[name="sb_account"]').forEach(select => {
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.placeholder = 'Поиск по ФИО или логину';
+  search.setAttribute('aria-label', search.placeholder);
+  const options = Array.from(select.options).slice(1);
+  search.addEventListener('input', () => {
+   const query = search.value.trim().toLocaleLowerCase('ru');
+   const found = options.filter(option => option.text.toLocaleLowerCase('ru').includes(query));
+   select.replaceChildren(select.options[0], ...found);
+   select.selectedIndex = found.length === 1 ? 1 : 0;
+   select.options[0].text = found.length ? 'Выберите сотрудника' : 'Нет совпадений';
+  });
+  const label = document.createElement("label");
+  label.className = "access-field";
+  label.textContent = "Поиск";
+  label.append(search);
+  select.parentElement.before(label);
+ });
  const button = document.getElementById('ad-find');
  if (!button) return;
  const query = document.getElementById('ad-query'), status = document.getElementById('ad-status'), results = document.getElementById('ad-results');

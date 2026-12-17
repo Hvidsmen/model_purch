@@ -15,12 +15,15 @@ from django.views.decorators.http import require_safe, require_POST
 
 from portal.planning_sb import PREVIOUS
 from .access import can_access
+from .sb_access import level_for
 
 
 class StockPermission(BaseBackend):
     def has_perm(self, user_obj, perm, obj=None):
         return (obj is None and perm == settings.STOCK_AGE_PERMISSION
-                and can_access(user_obj, 'split_monitoring_admin'))
+                and (can_access(user_obj, 'split_monitoring_admin') or
+                     (can_access(user_obj, 'split_monitoring') and
+                      bool(level_for(set(user_obj.groups.values_list('name', flat=True)), 'age')))))
 
 
 PLANS = (
@@ -42,10 +45,43 @@ class PlanningAdmin(SimpleLazyObject):
         return Group.objects.filter(name__in=ADMIN_GROUPS)
 
 
+class Reader(SimpleLazyObject):
+    """Expose the upstream group only for a specific report request."""
+    def __init__(self, user, group):
+        super().__init__(lambda: user)
+        self.__dict__['_read_group'] = group
+
+    @property
+    def groups(self):
+        return Group.objects.filter(name=self._read_group)
+
+
 def planning_user(user):
     if can_access(user, 'split_monitoring_admin'):
         return PlanningAdmin(lambda: user)
     return user
+
+
+def protect_section(request, code):
+    from django.http import JsonResponse
+    user = request.user
+    if can_access(user, 'split_monitoring_admin'):
+        effective = PlanningAdmin(lambda: user)
+    else:
+        level = level_for(set(user.groups.values_list('name', flat=True)), code)
+        if level == 'viewers':
+            if request.method not in ('GET', 'HEAD', 'OPTIONS'):
+                return JsonResponse({'error': 'Доступно только чтение.'}, status=403)
+            request.sb_read_data = code in ('vrf', 'prof') and request.resolver_match.url_name == 'data'
+        if code == 'planfact' and level:
+            effective = Reader(user, 'planfact_viewers')
+        elif code != 'age' and level == 'viewers':
+            effective = Reader(user, code + '_editors')
+        else:
+            return
+    if code != 'age':
+        request._before_planning_user = user
+        request.user = effective
 
 
 @never_cache
@@ -93,19 +129,20 @@ def dashboard(request, checks=None):
                           url=url if not status else ''))
 
     add('planfact', 'План-факт', 'План и фактические показатели продаж', reverse('planfact_portal:report'),
-        user.is_superuser or 'planfact_viewers' in groups,
+        user.is_superuser or level_for(groups, 'planfact'),
         sql or (Path(settings.PLANFACT_BUNDLE_DIR) / 'index.html').is_file())
     add('age', 'Возраст товарных остатков', 'Сроки хранения и себестоимость товаров',
         reverse('stock_age:report'), user.has_perm(settings.STOCK_AGE_PERMISSION))
     for code, title, description in PLANS:
         add(code, title, description, reverse(code + '_plan:index'),
-            groups.intersection({code + '_editors', code + '_owners'}),
+            level_for(groups, code),
             sql or Path(getattr(settings, code.upper() + '_PLAN_FILE')).is_file())
     url = settings.PLANNING_STOCK_URL
-    add('stock', 'Распродажа остатков', 'Доступ проверяет центр планирования', url, True,
+    add('stock', 'Распродажа остатков', 'Доступ проверяет центр планирования', url,
+        can_access(request.user, 'split_monitoring_admin') or level_for(groups, 'stock'),
         re.fullmatch(r'https://[A-Za-z0-9.-]+(:[0-9]+)?/?', url))
     return render(request, 'base/planning_sb.html', {
         'sb_admin': can_access(request.user, 'split_monitoring_admin'),
         'cards': cards, 'revision': settings.PLANNING_REVISION[:12],
-        'sql_source': sql, 'upgrade_failed': settings.PLANNING_REVISION == PREVIOUS, 'sb_groups': GROUPS,
+        'sql_source': sql, 'upgrade_failed': settings.PLANNING_REVISION == PREVIOUS,
     })

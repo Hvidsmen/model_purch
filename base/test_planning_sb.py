@@ -28,7 +28,7 @@ class PlanningPortalTests(TestCase):
         self.grant()
         page = self.client.get(self.index)
         for label in ('План-факт', 'Возраст товарных остатков', 'RAC', 'VRF',
-                      'PROF и PROF ACC', 'https://stock.example.org'):
+                      'PROF и PROF ACC', 'Распродажа остатков'):
             self.assertContains(page, label)
         self.assertEqual(self.client.get('/planning/vrf/models.js').status_code, 200)
         for path in ('/planning/prof/data/', '/planning/rac/state/', '/reports/plan-fact/',
@@ -137,3 +137,79 @@ class PlanningPortalTests(TestCase):
         grant.save()
         self.assertEqual(self.client.get(url).status_code, 403)
         self.assertEqual(self.client.get('/planning/rac/history/').status_code, 403)
+
+    def assign(self, code, level, **extra):
+        self.client.force_login(self.actor)
+        result = self.client.post(self.tree_url, dict(sb_section=code, sb_level=level,
+                                                       sb_account=self.user.pk, **extra))
+        self.assertEqual(result.status_code, 302)
+        self.client.force_login(self.user)
+
+    @override_settings(PLANNING_DATA_SOURCE='dwh', PLANNING_STOCK_URL='https://stock.example.org')
+    def test_section_tree(self):
+        from .sb_access import SECTIONS
+        self.tree_url = reverse('portal_users') + '?project=split_monitoring'
+        self.actor = User.objects.create_superuser('tree-admin')
+        self.client.force_login(self.actor)
+        page = self.client.get(self.tree_url)
+        self.assertEqual(len(page.context['sb_sections']), 6)
+        for key in SECTIONS:
+            self.assertContains(page, f'id="sb-{key}"')
+        self.assertFalse(self.user.groups.exists())
+        self.assign('vrf', 'viewers')
+        self.assertEqual(self.client.get('/planning/vrf/models.js').status_code, 200)
+        self.assertEqual(self.client.post('/planning/vrf/data/').status_code, 403)
+        self.assertEqual(self.client.get('/planning/prof/models.js').status_code, 403)
+        self.assertNotContains(self.client.get(self.index), 'https://stock.example.org')
+        self.assertEqual(self.client.post(self.tree_url, {'sb_section':'age'}).status_code, 403)
+        self.assign('prof', 'viewers')
+        self.assign('rac', 'viewers')
+        self.assertEqual(self.client.post('/planning/prof/data/').status_code, 403)
+        self.assertEqual(self.client.post('/planning/rac/state/').status_code, 403)
+        self.assertEqual(self.client.get('/planning/rac/history/').status_code, 403)
+        self.assign('planfact', 'editors')
+        self.assertContains(self.client.get(self.index), '/reports/plan-fact/')
+        self.assign('age', 'viewers')
+        self.assertEqual(self.client.get('/split-monitoring/stock-age/').status_code, 200)
+        self.assign('stock', 'editors')
+        self.assertContains(self.client.get(self.index), 'https://stock.example.org')
+        self.assign('vrf', 'editors')
+        self.assertTrue(self.user.groups.filter(name='vrf_editors').exists())
+        self.assertFalse(self.user.groups.filter(name='sb_vrf_viewers').exists())
+        self.assign('vrf', 'remove', previous='editors')
+        self.assertEqual(self.client.get('/planning/vrf/models.js').status_code, 403)
+        self.assertEqual(self.client.get('/planning/prof/models.js').status_code, 200)
+        self.client.force_login(self.actor)
+        sections = self.client.get(self.tree_url).context['sb_sections']
+        self.assertEqual(sum(row['count'] for row in sections), 5)
+
+    def test_sb_reader_and_editor_api(self):
+        self.tree_url = reverse('portal_users') + '?project=split_monitoring'
+        self.actor = User.objects.create_superuser('rights-admin')
+        self.assign('vrf', 'viewers')
+        with patch('vrf_plan.service.load', return_value={'version':1, 'plan':'test'}), \
+                patch('vrf_plan.service.read_changes', return_value=(None, {}, None)), \
+                patch('vrf_plan.service.save', return_value={}) as save:
+            url = '/planning/vrf/data/'
+            self.assertFalse(self.client.get(url).json()['write'])
+            self.assertEqual(self.client.post(url, {}, content_type='application/json').status_code, 403)
+            save.assert_not_called()
+            self.assign('vrf', 'editors')
+            self.assertTrue(self.client.get(url).json()['write'])
+            self.assertEqual(self.client.post(url, {}, content_type='application/json').status_code, 200)
+            self.assertFalse(save.call_args.kwargs['owner'])
+            self.assign('vrf', 'viewers')
+            self.assertFalse(self.client.get(url).json()['write'])
+
+    def test_tree_preserves_explicit_deny_and_owner(self):
+        self.tree_url = reverse('portal_users') + '?project=split_monitoring'
+        self.actor = User.objects.create_superuser('rights-admin')
+        grant = UserProjectAccess.objects.create(user=self.user, project='split_monitoring', role='')
+        self.assign('age', 'editors')
+        self.assertFalse(self.user.groups.exists())
+        self.assertEqual(self.client.get(self.index).status_code, 403)
+        grant.role = ANALYST
+        grant.save()
+        self.user.groups.add(Group.objects.get(name='rac_owners'))
+        self.assign('rac', 'viewers')
+        self.assertEqual(self.client.get('/planning/rac/history/').status_code, 200)

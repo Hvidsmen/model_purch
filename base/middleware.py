@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -12,7 +13,15 @@ class PortalAccessMiddleware:
     def __call__(self, request):
         token = _report_access.set(None)
         try:
-            return self.get_response(request)
+            response = self.get_response(request)
+            if (getattr(request, 'sb_read_data', False) and response.status_code == 200
+                    and response.get('Content-Type', '').startswith('application/json')):
+                import json
+                data = json.loads(response.content)
+                data.update(write=False, locked=True)
+                response.content = JsonResponse(data).content
+                response['Content-Length'] = str(len(response.content))
+            return response
         finally:
             if hasattr(request, '_before_planning_user'):
                 request.user = request._before_planning_user
@@ -46,7 +55,6 @@ class PortalAccessMiddleware:
             if request.GET.get('excel') or request.GET.get('export') in ('xlsx', 'xls'):
                 return JsonResponse({'error': 'Роль «Политик» не позволяет скачивать отчёты в Excel.'}, status=403)
         if motivation_role in REPORT_ROLES:
-            from django.conf import settings
             from .report_access import politician_scope, report_kinds
             name = match.url_name if match else None
             account_pages = {'index_base', 'portal_login', 'portal_logout', 'portal_windows_login'}
@@ -71,12 +79,12 @@ class PortalAccessMiddleware:
             if json_request:
                 return JsonResponse({'error': 'Ваша роль не разрешает доступ к этому разделу.'}, status=403)
             return render(request, 'base/forbidden.html', status=403)
-        if project == 'split_monitoring' and getattr(match, 'app_name', '') in (
-            'rac_plan', 'vrf_plan', 'prof_plan', 'planfact_portal'
-        ):
-            from .planning_sb import planning_user
-            request._before_planning_user = request.user
-            request.user = planning_user(request.user)
+        if project == 'split_monitoring' and settings.PLANNING_SB_APPS:
+            from .sb_access import APPS
+            code = APPS.get(match.app_name)
+            if code:
+                from .planning_sb import protect_section
+                return protect_section(request, code)
         if project=='purchases' and role_for(request.user,'purchases')==ANALYST:
             from .purchases_access import read_request
             if not read_request(request):
