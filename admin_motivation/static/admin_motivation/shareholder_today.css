@@ -15,8 +15,8 @@
 
 .today-goal-head{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;color:var(--today-muted);font-size:12px;line-height:1.5}
 .today-goal-result{flex:1 1 100px;overflow-wrap:anywhere}
-.today-minimum{margin-left:auto;text-align:right;max-width:100%;overflow-wrap:anywhere}
-.today-minimum b{display:block;color:var(--today-ink);font-size:17px;font-variant-numeric:tabular-nums}
+.today-minimum{color:#929292;margin-left:auto;text-align:right;max-width:100%;overflow-wrap:anywhere}
+.today-minimum b{display:block;color:inherit;font-size:17px;font-variant-numeric:tabular-nums}
 .today-minimum small{font-size:11px}
 
 .today-catchup{cursor:pointer;position:relative}
