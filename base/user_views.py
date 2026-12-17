@@ -72,7 +72,10 @@ class UserForm(PortalRoleFormMixin, forms.ModelForm):
             user.set_password(self.cleaned_data['password1'])
         user.is_staff = self._effective_role == ADMIN
         user.save()
-        user.groups.set(self.cleaned_data['groups'])
+        groups = list(self.cleaned_data['groups'])
+        if hasattr(self, 'pending_leader_group'):
+            groups.append(motivation_tree.ensure_leader_group(*self.pending_leader_group))
+        user.groups.set(groups)
         if self.cleaned_data.get('portal_role'):
             user.groups.add(Group.objects.get_or_create(name=self.cleaned_data['portal_role'])[0])
         project_forms.save_assignments(self, user)

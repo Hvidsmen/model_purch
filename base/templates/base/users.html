@@ -30,7 +30,8 @@
 <button type="submit" class="access-button access-secondary">Открыть для привязки</button>
 </form>
 {% elif editing and tree_entry %}<p>При сохранении сотрудник будет привязан к этой записи. Проверьте роль и группы доступа.</p>{% endif %}
-{% if needs_group %}<p>Выберите группу доступа для этого подразделения.</p>{% endif %}
+{% if auto_group %}<p>При сохранении группа для роли «{{ tree_role }}» в подразделении «{{ tree_branch }}» назначится автоматически. Если подходящей группы нет, портал её создаст.</p>
+{% elif needs_group %}<p>Подразделение не указано. Выберите группу доступа вручную.</p>{% endif %}
 {% if tree_role == 'Бэк-офис' %}<p>У бэк-офиса нет отдельной роли. При необходимости назначьте доступ вручную.</p>{% endif %}
 </div>{% endif %}
 {% if not editing %}<details class="user-ad"><summary>Найти в Active Directory</summary><p class="user-hint">Введите от трёх букв фамилии или точный доменный логин. Фамилию на русском также ищем по латинице. Поиск через Windows, без LDAP/LDAPS. Пароль сотрудника не требуется.</p><label class="access-field">Домен<select id="ad-domain" data-url="{% url 'portal_directory_domains' %}"><option value="{{ ad_netbios_domain }}">{{ ad_netbios_domain }}</option></select></label><p id="ad-domain-status" class="user-hint" role="status"></p><div class="user-search"><input id="ad-query" class="access-search" type="search" placeholder="Минимум 3 символа" aria-label="Поиск в AD"><button class="access-button access-secondary" id="ad-find" type="button" data-url="{% url 'portal_directory_search' %}">Найти</button></div><p id="ad-status" role="status" class="user-hint"></p><div id="ad-results"></div></details>{% endif %}

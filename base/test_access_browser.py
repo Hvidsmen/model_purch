@@ -721,3 +721,33 @@ class PortalLoginBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(source.merged_into_id, target.pk)
         extra.refresh_from_db()
         self.assertEqual(extra.merged_into_id, target.pk)
+
+    def test_director_from_tree_without_manual_group(self):
+        from playwright.sync_api import sync_playwright, expect
+        from admin_motivation.models import Chanel, DirectorEmployee, Subdivision
+        from .report_access import politician_scope
+        actor = User.objects.create_superuser('tree-ui-admin', password='browser-test-password')
+        branch = Subdivision.objects.create(subdivision_key='Д-Филиал', subdivision_name='Д-Филиал',
+                                            chanel=Chanel.objects.create(chanel_name='Тест'))
+        director = DirectorEmployee.objects.create(full_name='Тестов Максим')
+        director.subdivisions.add(branch)
+        with sync_playwright() as driver:
+            browser = driver.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE'), headless=True)
+            try:
+                page = browser.new_page()
+                page.goto(self.live_server_url + '/accounts/login/')
+                page.fill('#id_username', actor.username)
+                page.fill('#id_password', 'browser-test-password')
+                page.get_by_role('button', name='Войти', exact=True).click()
+                page.goto(self.live_server_url + '/accounts/users/?project=motivation'
+                          + f'&person=director-{director.pk}&branch={branch.pk}')
+                expect(page.locator('#user-editor')).to_contain_text('назначится автоматически')
+                page.fill('#id_username', r'test\leader')
+                page.fill('#id_first_name', 'Максим')
+                page.fill('#id_last_name', 'Тестов')
+                page.get_by_role('button', name='Добавить пользователя', exact=True).click()
+                expect(page.locator('.access-notice').first).to_contain_text('сохранён')
+            finally:
+                browser.close()
+        user = User.objects.get(username=r'test\leader')
+        self.assertEqual(politician_scope(user)['subdivision'], ['Д-Филиал'])

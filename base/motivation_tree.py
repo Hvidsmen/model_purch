@@ -2,13 +2,13 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.http import Http404
 
 from admin_motivation import models as m
 from .access import (BRANCH_DIRECTOR, DEPUTY_DIRECTOR, POLITICIAN, SALES, CURATOR,
                      ROLES)
-from .models import PortalReportGroup
+from .models import GroupProjectAccess, PortalReportGroup
 from .project_catalog import group_roles
 
 OFFICE = 'Бэк-офис'
@@ -59,6 +59,41 @@ def directory():
     return result
 
 
+def leader_groups(branch, role):
+    """Only groups scoped to this branch with no additional privileges."""
+    scopes = PortalReportGroup.objects.filter(subdivisions=branch).select_related(
+        'group', 'group__portal_scope').prefetch_related(
+        'subdivisions', 'group__project_access', 'group__permissions').order_by('group_id')
+    return [s.group for s in scopes if s.group.name not in ROLES
+            and s.portal_role in ('', role) and group_roles(s.group) == {'motivation': role}
+            and len(s.subdivisions.all()) == 1 and not s.group.permissions.all()]
+
+
+def ensure_leader_group(branch, role):
+    # Called inside UserForm.save's transaction. Serialize concurrent additions.
+    subdivision = m.Subdivision.objects.select_for_update().filter(pk=branch).first()
+    if not subdivision:
+        raise Http404('Подразделение изменилось. Обновите страницу.')
+    choices = leader_groups(branch, role)
+    if choices:
+        return choices[0]
+    # An existing group with the same name may cover other branches or projects.
+    # Never repurpose it or grant its privileges based on a name match.
+    limit = Group._meta.get_field('name').max_length
+    number = 1
+    while True:
+        suffix = ' · ' + role + (f' ({number})' if number > 1 else '')
+        name = subdivision.subdivision_key[:limit - len(suffix)] + suffix
+        group, created = Group.objects.get_or_create(name=name)
+        if created:
+            break
+        number += 1
+    scope = PortalReportGroup.objects.create(group=group, portal_role='')
+    scope.subdivisions.add(subdivision)
+    GroupProjectAccess.objects.create(group=group, project='motivation', role=role)
+    return group
+
+
 def prepare_editor(request, form, entries, branches):
     params = request.GET
     token = params.get('person')
@@ -84,16 +119,11 @@ def prepare_editor(request, form, entries, branches):
         form.initial['report_subdivision'] = branch
     if entry and role in (SALES, POLITICIAN):
         form.initial['report_author'] = getattr(entry.person, 'deal_author', '') or entry.person.full_name
-    if role in LEADERS and branch:
-        # Never preselect a broader scope or a group carrying other permissions.
-        scopes = PortalReportGroup.objects.filter(subdivisions=branch).select_related(
-            'group', 'group__portal_scope').prefetch_related('subdivisions', 'group__project_access',
-                                                           'group__permissions')
-        choices = [s.group_id for s in scopes if s.group.name not in ROLES
-                   and s.portal_role in ('', role) and group_roles(s.group) == {'motivation': role}
-                   and len(s.subdivisions.all()) == 1 and not s.group.permissions.all()]
-        if len(choices) == 1 and not form.instance.pk:
-            form.initial['groups'] = choices
+    if role in LEADERS and branch and not form.instance.pk:
+        form.tree_leader = (branch, role)
+        choices = leader_groups(branch, role)
+        if choices:
+            form.initial['groups'] = [choices[0].pk]
     options = None
     if entry and entry.source != 'director':
         form.directory_entry = entry
@@ -101,7 +131,8 @@ def prepare_editor(request, form, entries, branches):
             used = type(entry.person).objects.exclude(user_id=None).values('user_id')
             options = User.objects.exclude(pk__in=used).exclude(pk=request.user.pk).order_by('last_name', 'username')
     return dict(tree_accounts=options, tree_token=token, tree_branch_id=branch, tree_entry=entry, tree_role=role, tree_branch=branches.get(branch),
-                needs_group=role in LEADERS and not form.initial.get('groups'))
+                auto_group=hasattr(form, 'tree_leader'),
+                needs_group=role in LEADERS and not branch)
 
 
 def tree(request, accounts, entries, branches, roles, selected):
