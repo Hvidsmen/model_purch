@@ -72,6 +72,9 @@ class TodayRateReportTests(TestCase):
         result=response.context['today_average_rates']
         self.assertEqual(len(result),1)
         self.assertEqual(result[0]['rows'][0]['rate'],D('.015'))
+        self.assertContains(response, 'class="today-rate-premium"', count=5)
+        self.assertEqual([card['premium'] for card in result[0]['rows']], [18000, 18000, 0, 0, 0])
+        self.assertContains(response, 'Премия <b>18\u00a0000,00 RUB</b>', count=2)
         year=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':'5'})
         mixed=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':['1','5']})
         self.assertEqual(result,year.context['today_average_rates'])
