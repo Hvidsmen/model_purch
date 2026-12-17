@@ -30,7 +30,8 @@ if settings.PLANNING_SB_APPS:
     from base import planning_sb
     sb_patterns = [
         path('split-monitoring/', planning_sb.index, name='split_monitoring_index'),
-        path('split-monitoring/updates/', planning_sb.index, name='split_monitoring_updates'),
+        path('split-monitoring/updates/', update_views.updates, name='split_monitoring_updates'),
+        path('split-monitoring/check-data/', planning_sb.check_data, name='sb_check_data'),
         path('', include('planning_portal.urls')),
     ]
 else:

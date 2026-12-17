@@ -5,7 +5,8 @@ import subprocess
 import sys
 import tempfile
 
-REVISION = '69ba99cfeccc92697b000213f8ead0ffe1614374'
+REVISION = 'c022d21972557a3de8e05c4c39b19c6f467157f0'
+PREVIOUS = '69ba99cfeccc92697b000213f8ead0ffe1614374'
 SOURCE = 'https://github.com/bse-sb/Planning.git'
 
 
@@ -46,8 +47,13 @@ def prepare(root):
               'Сохранён прежний раздел.', flush=True)
 
 
-def applications(root):
+def installed(root):
     folder = checkout(root)
+    return folder if folder.is_dir() else folder.parent / PREVIOUS
+
+
+def applications(root):
+    folder = installed(root)
     if not folder.is_dir():
         return []
     # Prefer the release over the legacy module of the same name.
