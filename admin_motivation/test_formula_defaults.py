@@ -12,6 +12,25 @@ from .services.versions import create_version
 from .services.coefficient_coverage import check, plan_rows, fact_rows, plan_warning
 
 
+class VersionFormDefaultsTests(TestCase):
+    def test_only_configured_version_can_preselect_global(self):
+        from django.test import RequestFactory
+        from .forms import GlobalCoeffVersionForm
+        from .services.version_context import version_context
+
+        request = RequestFactory().get('/')
+        request.user = authorize_admin(self.client)
+        request.session = {}
+        self.assertEqual(GlobalCoeffVersionForm()['fallback_variation'].value(), '')
+        for index, formula in enumerate(('', 'Подразделение', GLOBAL_SUBDIVISION, '')):
+            with self.subTest(formula=formula):
+                version = GlobalCoeffVersion.objects.create(
+                    effective_from=date(2030 + index, 1, 1), fallback_variation=formula)
+                form = version_context(request)['version_form']
+                self.assertEqual(form['source_version'].value(), version.pk)
+                self.assertEqual(form['fallback_variation'].value(), formula)
+
+
 class FormulaDefaultTests(TestCase):
     def setUp(self):
         from .test_sales_plans import SalesPlanTests
