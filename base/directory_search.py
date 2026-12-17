@@ -78,6 +78,42 @@ def directory_server(domain):
         os.environ.get('PORTAL_AD_DIRECTORY_SERVER','').strip() if domain.casefold()==settings.AD_NETBIOS_DOMAIN.casefold() else '')
 
 
+_LATIN = str.maketrans(dict(zip(
+    'абвгдежзийклмнопрстуфхцчшщъыьэюя',
+    ('a', 'b', 'v', 'g', 'd', 'e', 'zh', 'z', 'i', 'y', 'k', 'l', 'm', 'n', 'o', 'p',
+     'r', 's', 't', 'u', 'f', 'kh', 'ts', 'ch', 'sh', 'shch', '', 'y', '', 'e', 'yu', 'ya'),
+    strict=True)))
+
+
+def _normalize(text):
+    return text.casefold().replace('ё', 'е')
+
+
+def _matches(catalog, query, *, suggest=False):
+    terms = _normalize(query).split()
+    if not terms or not any(c.isalnum() for c in query):
+        return []
+    variants = [(word, word.translate(_LATIN)) for word in terms]
+    direct, latin, similar = [], [], []
+    # Only offer clearly labelled suggestions for a single misspelled Russian prefix.
+    prefix = terms[0] if suggest and len(terms) == 1 and re.fullmatch('[а-я]{3,}', terms[0]) else ''
+    for row in catalog:
+        name = _normalize(row['full_name'] or '')
+        login = _normalize(row['username'].rsplit('\\', 1)[-1])
+        fields = name + ' ' + login
+        if all(word in fields for word in terms):
+            direct.append(row)
+            if len(direct) == 50:
+                break
+        elif len(latin) < 50 and all(word in fields or (alt and alt in fields) for word, alt in variants):
+            latin.append({**row, 'match': 'latin'})
+        elif prefix and len(similar) < 10 and any(
+                word.startswith(prefix[0]) and len(word) >= len(prefix)
+                and sum(a != b for a, b in zip(prefix, word)) == 1 for word in name.split()):
+            similar.append({**row, 'match': 'similar'})
+    return (direct + latin)[:50] or similar
+
+
 def search_accounts(query, *, background=False, domain=None):
     if os.name != 'nt':
         raise RuntimeError('Поиск AD доступен на Windows-сервере, включённом в домен.')
@@ -90,6 +126,9 @@ def search_accounts(query, *, background=False, domain=None):
         exact, suffix = exact.rsplit('@', 1)
         domains = domain_map(background=background)
         requested = next((name for name, dns in domains.items() if dns == suffix.casefold()), '')
+    term = exact.strip()
+    if not term:
+        return []
     dns_domain = ""
     if requested.casefold() != settings.AD_NETBIOS_DOMAIN.casefold():
         domains = domain_map(background=background)
@@ -119,9 +158,12 @@ def search_accounts(query, *, background=False, domain=None):
                 catalog = _load_catalog(domain, server, exact, key, dns_domain)
         finally:
             _catalog_lock.release()
-    normalize = lambda text: text.casefold().replace('ё', 'е')
-    needle = normalize(exact or query)
-    return [row for row in catalog if needle in normalize(row['username'] + ' ' + row['full_name'])][:50]
+    if exact:
+        # Keep qualified lookups exact, including for the Windows diagnostics command.
+        return [row for row in catalog if row['username'].casefold() == (domain + '\\' + exact).casefold()][:1]
+    if not catalog:
+        raise RuntimeError('Windows не вернула активных сотрудников. Проверьте домен и права службы портала на чтение каталога.')
+    return _matches(catalog, term, suggest=background and '\\' not in query and '@' not in query)
 
 
 def _rediscover_controller(api, domain, dns_domain):
