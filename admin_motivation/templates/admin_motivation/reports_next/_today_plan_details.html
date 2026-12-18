@@ -10,9 +10,9 @@
         <div>До 100% плана<strong>{{ item.employee.remaining|report_cash }}</strong></div>
       </div>
       <table aria-label="План сотрудника по направлениям">
-        <thead><tr><th>Группа</th><th>План</th><th>Факт</th><th title="Выполнение плана">Вып., %</th><th>Остаток</th></tr></thead>
+        <thead><tr><th>Группа</th><th>План</th><th>Факт</th><th title="Выполнение плана">Вып., %</th><th>Остаток</th><th scope="col">+ к годовой премии, {{ ledger.currency }}</th></tr></thead>
         <tbody>{% for row in item.families %}
-          <tr><th scope="row">{{ row.label }}</th><td data-label="План">{{ row.plan|report_cash }}</td><td data-label="Факт">{{ row.fact|report_cash }}</td><td data-label="Выполнение">{{ row.ratio|report_percent }}</td><td data-label="Остаток">{{ row.remaining|report_cash }}</td></tr>
+          <tr><th scope="row">{{ row.label }}</th><td data-label="План">{{ row.plan|report_cash }}</td><td data-label="Факт">{{ row.fact|report_cash }}</td><td data-label="Выполнение">{{ row.ratio|report_percent }}</td><td data-label="Остаток">{{ row.remaining|report_cash }}</td><td data-label="+ к годовой премии, {{ ledger.currency }}">{{ row.potential_bonus|report_cash }}</td></tr>
         {% endfor %}</tbody>
       </table>
     </section>

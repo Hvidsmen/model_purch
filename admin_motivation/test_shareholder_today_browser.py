@@ -88,6 +88,8 @@ class TodayBrowserTests(TestCase):
                 self.assertLessEqual(panel.bounding_box()['x'] + panel.bounding_box()['width'], card.bounding_box()['x'])
                 expect(panel.locator('section')).to_have_count(2)
                 for section in panel.locator('section').all():
+                    expect(section.locator('thead th').last).to_have_text('+ к годовой премии, USD')
+                    expect(section.locator('tbody td:last-child')).to_have_count(3)
                     expect(section.locator('tbody th')).to_have_text(['RAC','VRF','PROF'])
                 for label in panel.locator('tbody th').all():
                     expect(label).to_be_visible()

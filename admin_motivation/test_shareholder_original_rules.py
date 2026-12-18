@@ -139,6 +139,34 @@ class OriginalSnapshotTests(TestCase):
         self.assertEqual(cards.count('+ к годовой при вып. плана'),2)
         self.assertEqual(cards.count('300,00 USD'),2)
 
+    def test_family_catchup_uses_selected_period_and_currency(self):
+        query = {'author':'Иванов', 'type':'Политики', 'subdivision':'Д-Москва'}
+        for currency, amount in [('USD', 300), ('RUB', 27000)]:
+            for periods, expected in [(['3','4'], [amount, 0]), (['5'], [amount])]:
+                page = self.client.get(self.url('today'), {**query, 'currency':currency, 'period':periods})
+                self.assertContains(page, '+ к годовой премии, ' + currency)
+                details = page.context['today_plan_details']
+                self.assertEqual([[r['potential_bonus'] for r in d['families']] for d in details],
+                                 [[value, None, None] for value in expected])
+                self.assertEqual(page.context['presentation']['potential_bonus'], amount)
+
+    def test_today_splits_potential_by_planning_family(self):
+        products = self.run.chunks.get(dataset='report_pol')
+        gates = self.run.chunks.get(dataset='eligibility_pol')
+        for label, amount in [('2. VRF', 60), ('3. PROF', 25), ('3. PROF ACC', 15)]:
+            quarter = dict(row('3', amount, 0), ГруппаПлановПродаж=label)
+            year = dict(row('5', 10, 10), ГруппаПлановПродаж=label)
+            products.payload.extend([quarter, year])
+            gates.payload.append(gate(year, False))
+        products.save()
+        gates.save()
+        page = self.client.get(self.url('today'), {'author':'Иванов','type':'Политики',
+                                                    'period':'3','currency':'USD'})
+        detail, = page.context['today_plan_details']
+        amounts = {r['label']:r['potential_bonus'] for r in detail['families']}
+        self.assertEqual(amounts, {'RAC':300, 'VRF':60, 'PROF':40})
+        self.assertEqual(sum(amounts.values()), page.context['presentation']['potential_bonus'])
+
     def test_worker_requires_and_saves_year_gates_before_publication(self):
         from uuid import uuid4
         from .services import shareholder_runner as runner
