@@ -22,6 +22,11 @@ from .models import MotivationReportAccess
 from .directory_search import search_accounts, DirectoryPending, search_terms
 
 
+class AccessGroupsField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        return sb_access.group_label(obj.name)
+
+
 class UserForm(PortalRoleFormMixin, forms.ModelForm):
     username = PortalRoleFormMixin.username
     motivation_role = project_forms.project_field('motivation')
@@ -35,7 +40,7 @@ class UserForm(PortalRoleFormMixin, forms.ModelForm):
     report_author = PortalRoleFormMixin.report_author
     password1 = forms.CharField(label='Пароль', required=False, widget=forms.PasswordInput(render_value=False))
     password2 = forms.CharField(label='Повтор пароля', required=False, widget=forms.PasswordInput(render_value=False))
-    groups = forms.ModelMultipleChoiceField(label='Группы доступа', queryset=Group.objects.exclude(name__in=ROLES).order_by('name'), required=False, widget=forms.CheckboxSelectMultiple)
+    groups = AccessGroupsField(label='Группы доступа', queryset=Group.objects.exclude(name__in=ROLES).order_by('name'), required=False, widget=forms.CheckboxSelectMultiple)
 
     class Meta:
         model = User
@@ -113,7 +118,7 @@ class UserFilters(forms.Form):
         if project == 'motivation':
             self.fields['role'].choices.append((motivation_tree.OFFICE, motivation_tree.OFFICE))
         self.catalog_groups = [group for group in Group.objects.exclude(name__in=ROLES).select_related('portal_scope').prefetch_related('project_access').order_by('name') if not project or project in group_roles(group)]
-        self.fields['group'].choices = [(str(group.pk), group.name) for group in self.catalog_groups] + [('none', 'Без группы')]
+        self.fields['group'].choices = [(str(group.pk), sb_access.group_label(group.name)) for group in self.catalog_groups] + [('none', 'Без группы')]
 
 
 @require_http_methods(['GET', 'POST'])
@@ -207,6 +212,8 @@ def users(request):
     for row in catalog:
         row.portal_role_label = ' · '.join(PROJECT_LABELS[key] + ': ' + role for key, role in row.catalog_assignments.items() if not project or key == project) or 'Без доступа'
         row.catalog_groups = [group for group in row.groups.all() if group.name not in ROLES and (not project or project in group_roles(group))]
+        for group in row.catalog_groups:
+            group.display_name = sb_access.group_label(group.name)
         row.catalog_branches=[]
         motivation=row.catalog_assignments.get('motivation')
         from .access import REPORT_ROLES, PROJECT_ROLES
@@ -236,7 +243,7 @@ def users(request):
         memberships = row.catalog_groups
         if selected:
             memberships = [group for group in memberships if str(group.pk) in selected]
-        destinations = [(f'group-{group.pk}', group.name) for group in memberships]
+        destinations = [(f'group-{group.pk}', group.display_name) for group in memberships]
         if not destinations:
             label = row.catalog_assignments.get(project) if project else role_for(row)
             destinations = [('role-' + (label or 'none'), label or 'Без группы')]

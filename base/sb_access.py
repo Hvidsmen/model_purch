@@ -32,6 +32,19 @@ def group_name(code, level):
     return f'sb_{code}_{level}'
 
 
+OWNER_LABEL = 'Владелец'
+GROUP_LABELS = {
+    group_name(code, level): f'Портал SB · {section} · {title}'
+    for code, section in SECTIONS.items() for level, title in LEVELS.items()
+}
+GROUP_LABELS.update({f'{code}_owners': f'Портал SB · {SECTIONS[code]} · {OWNER_LABEL}' for code in PLANS})
+GROUP_LABELS['Split. Планирование'] = 'Портал SB · Планирование'
+
+
+def group_label(name):
+    return GROUP_LABELS.get(name, name)
+
+
 def level_for(names, code):
     if code in PLANS and code + '_owners' in names:
         return 'owners'
@@ -56,7 +69,7 @@ def tree(catalog):
         for code, section in sections.items():
             level = level_for(names, code)
             if level == 'owners':
-                section['levels'].setdefault('owners', dict(key='owners', title='Владелец', users=[]))
+                section['levels'].setdefault('owners', dict(key='owners', title=OWNER_LABEL, users=[]))
             if level:
                 section['levels'][level]['users'].append(user)
                 section['count'] += 1

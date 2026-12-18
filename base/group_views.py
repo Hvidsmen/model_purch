@@ -1,3 +1,4 @@
+from .sb_access import group_label
 from .project_catalog import selector, group_roles
 from . import project_access_forms as project_forms
 from django import forms
@@ -43,7 +44,7 @@ class ReportGroupForm(forms.Form):
         super().__init__(*args, **kwargs)
         project_forms.initialize(self, group, group=True)
         if group:
-            self.initial['name'] = group.name
+            self.initial['name'] = group_label(group.name)
             self.initial['members'] = group.user_set.values_list('pk', flat=True)
             scope = getattr(group, 'portal_scope', None)
             if scope:
@@ -58,6 +59,8 @@ class ReportGroupForm(forms.Form):
 
     def clean_name(self):
         name = self.cleaned_data['name'].strip()
+        if self.group and name == group_label(self.group.name):
+            name = self.group.name
         duplicate = Group.objects.filter(name__iexact=name)
         if self.group:
             duplicate = duplicate.exclude(pk=self.group.pk)
@@ -136,12 +139,13 @@ def groups(request):
     form = ReportGroupForm(request.POST if request.method == 'POST' else None, group=group, actor=request.user)
     if request.method == 'POST' and form.is_valid():
         saved = form.save()
-        messages.success(request, f'Группа «{saved.name}» сохранена. Доступ участников обновлён. Персональные назначения сохраняют приоритет. Участники увидят изменения при следующем открытии страницы.')
+        messages.success(request, f'Группа «{group_label(saved.name)}» сохранена. Доступ участников обновлён. Персональные назначения сохраняют приоритет. Участники увидят изменения при следующем открытии страницы.')
         from django.urls import reverse
         return redirect(reverse('portal_user_groups') + project_context['project_query'])
     catalog = list(Group.objects.exclude(name__in=ROLES).select_related('portal_scope__employee_type').prefetch_related('project_access', 'user_set', 'portal_scope__subdivisions__merged_into').order_by('name'))
     catalog = [row for row in catalog if not project or project in group_roles(row)]
     for row in catalog:
+        row.display_name = group_label(row.name)
         row.planning_sales_groups=sorted({value for grant in row.project_access.all() if grant.project=='sales_planning' and grant.role=='Планировщик' for value in grant.sales_plan_groups})
         scope = getattr(row, 'portal_scope', None)
         from .access import PROJECT_ROLES, PROJECT_LABELS, legacy_project_role
