@@ -1,5 +1,5 @@
 """Frozen regional policy rates and annual post-redistribution plan shares."""
-from datetime import date,timedelta
+from datetime import timedelta
 from decimal import Decimal
 import re
 from django.core.exceptions import ValidationError
@@ -46,15 +46,16 @@ def approved_rates():
     for item in grouped.values():
         if any('K'+str(i) not in item for i in range(5)):raise ValidationError('Заполните K0–K4: '+item['Subdivision']+' · '+item['PGSales'])
         result.append(item)
-    timelines={}
+    # Each approved version replaces the entire matrix. A removed product
+    # must stop matching even if it never appears in another version.
+    ends={v.effective_from.isoformat():(following.effective_from-timedelta(days=1)).isoformat()
+          for v,following in zip(versions,versions[1:])}
+    seen=set()
     for item in result:
-        key=tuple(item[k] for k in ('Subdivision','PGSales','Group_','Brand'))
-        timelines.setdefault(key,[]).append(item)
-    for items in timelines.values():
-        items.sort(key=lambda row:row['DateFrom'])
-        for previous,current in zip(items,items[1:]):
-            if previous['DateFrom']==current['DateFrom']:raise ValidationError('Повтор настройки региона для одной товарной группы и даты.')
-            previous['DateTo']=(date.fromisoformat(current['DateFrom'])-timedelta(days=1)).isoformat()
+        key=tuple(item[k] for k in ('DateFrom','Subdivision','PGSales','Group_','Brand'))
+        if key in seen:raise ValidationError('Повтор настройки региона для одной товарной группы и даты.')
+        seen.add(key)
+        item['DateTo']=ends.get(item['DateFrom'],'9999-12-31')
     return {'key_format':KEY_FORMAT,'versions':[{'id':v.pk,'from':v.effective_from.isoformat(),'revision':v.revision,'fallback_variation':v.fallback_variation} for v in versions],
             'defaults':[{'Date_':v.effective_from.isoformat(),'DefaultFormula':v.fallback_variation or None} for v in versions],
             'coefficients':sorted(result,key=lambda x:tuple(x[k] for k in ('DateFrom','Subdivision','PGSales','Group_','Brand')))}

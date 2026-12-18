@@ -16,6 +16,8 @@ class Command(BaseCommand):
     def add_arguments(self,parser):
         parser.add_argument('--run',help='UUID запуска; по умолчанию последний завершённый запуск.')
         parser.add_argument('--subdivision',default='Д-Питер')
+        parser.add_argument('--author',help='Точное ФИО сотрудника в сохранённом отчёте.')
+        parser.add_argument('--empty-product',action='store_true',help='Показать строки без группы планов, товарной группы и марки.')
         parser.add_argument('--kind',choices=list(reports.KINDS),default='Политики')
         parser.add_argument('--planning',default='1. RAC')
         parser.add_argument('--goods',default='Мобильные кондиционеры')
@@ -28,6 +30,8 @@ class Command(BaseCommand):
             raise CommandError('Завершённый запуск не найден: '+str(options['run'])) from error
         if run is None:raise CommandError('Нет завершённых акционерских запусков.')
         branch,kind,planning,goods=(options[k] for k in ('subdivision','kind','planning','goods'))
+        if options['empty_product']:
+            planning=goods=''
         def same(a,b):return str(a or '').strip().casefold()==str(b or '').strip().casefold()
         def relevant(row):
             return (same(row.get('Subdivision'),branch) and same(row.get('PGSales'),planning)
@@ -40,6 +44,12 @@ class Command(BaseCommand):
                 'frozen_raw_coefficients':[row for row in rates.get('coefficients',[]) if relevant(row)],
                 'saved_sql_coefficients':[row for row in reports.records(run,'policy_rates') if relevant(row)],
                 'saved_sql_defaults':list(reports.records(run,'policy_defaults'))}
+        result['author']=options['author']
+        result['frozen_group_rules']=[
+            dict(date=version['date'],rules=[rule for rule in version['rules']
+                if same(rule.get('planning'),planning) and same(rule.get('kind'),kind)
+                and (not rule.get('subdivision') or same(rule['subdivision'],branch))])
+            for version in run.configuration.get('planning_group_rules',[])]
         # Current portal settings are a comparison, never substituted into the
         # immutable result. Keep version dates so a later edit is distinguishable.
         current=SubdivisionCoeff.objects.filter(version__status='approved',subdivision__subdivision_key=branch,
@@ -49,6 +59,8 @@ class Command(BaseCommand):
             'segment__segment_name','variation_calculate__variation_name','motivation_coeff'))
         grouped=defaultdict(lambda:{'rows':0,'possible_USD':Decimal(0),'paid_USD':Decimal(0)})
         for row in reports.records(run,'report_'+reports.KINDS[kind]):
+            if options['author'] and not same(row.get('АвторСделки'),options['author']):continue
+            if options['empty_product'] and not same(row.get('Марка'),''):continue
             if not all(same(row.get(field),value) for field,value in [('Подразделение',branch),('ГруппаПлановПродаж',planning),('ГруппаТоваров',goods)]):continue
             key=tuple(str(row.get(field) or '') for field in ('КварталМотивации','Марка','VariationCalculate'))
             item=grouped[key];item['rows']+=1
