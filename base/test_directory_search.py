@@ -88,18 +88,28 @@ class DirectorySearchTests(SimpleTestCase):
             result = SimpleNamespace(stdout=json.dumps([row, other]).encode())
             with patch('base.directory_surname.subprocess.run', return_value=result) as run:
                 job.set_result(fn(*args))
-                self.assertEqual(run.call_args.kwargs['input'].decode().splitlines(),
-                                 ['DAICHI', 'dc.example.test', 'Румянцев'])
+                request = json.loads(run.call_args.kwargs['input'].decode('ascii'))
+                self.assertEqual(request['domain'], 'DAICHI')
+                self.assertEqual(request['server'], 'dc.example.test')
+                self.assertIn('(sAMAccountName=*rumyantsev*)', request['filter'])
                 self.assertNotIn('Румянцев', str(run.call_args.args))
             self.assertEqual(search_accounts('РУМЯНЦЕВ', background=True), [row])
             submit.assert_called_once()
+
+    def test_fragment_search_checks_display_name_and_partial_login(self):
+        from .directory_surname import _name_filter
+        query = _name_filter('Толма')
+        for part in ('(sn=*толма*)', '(displayName=*толма*)', '(cn=*толма*)', '(sAMAccountName=*tolma*)'):
+            self.assertIn(part, query)
+        self.assertEqual(_name_filter('Толма*)(cn=*'), '')
+        self.assertNotIn('(sAMAccountName=**)', _name_filter('ььь'))
 
     def test_surname_error_is_not_an_empty_result(self):
         from .directory_surname import surname_accounts
         with patch('base.directory_surname.subprocess.run', side_effect=subprocess.TimeoutExpired('AD', 12)) as run:
             self.assertEqual(surname_accounts('DAICHI', '', 'Рум*'), [])
             run.assert_not_called()
-            with self.assertRaisesRegex(RuntimeError, 'проверить фамилию'):
+            with self.assertRaisesRegex(RuntimeError, 'проверить ФИО'):
                 surname_accounts('DAICHI', '', 'Румянцев')
 
     def test_timeout_returns_actionable_message_and_releases_lock(self):

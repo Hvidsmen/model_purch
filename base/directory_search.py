@@ -25,9 +25,9 @@ class DirectoryPending(RuntimeError):
 
 
 def _load_catalog(domain, server, exact, key, dns_domain=""):
-    if key.startswith('portal-surname:'):
+    if key.startswith('portal-surname:v2:'):
         from .directory_surname import surname_accounts
-        catalog = surname_accounts(domain, server, exact)
+        catalog = surname_accounts(domain, server or dns_domain, exact)
         cache.set(key, catalog, timeout=300)
         return catalog
     command = [sys.executable, '-m', 'base.windows_domains', server, exact] if domain == '__forest__' else [sys.executable, '-m', 'base.directory_search', domain, server, exact]
@@ -174,8 +174,8 @@ def search_accounts(query, *, background=False, domain=None):
                 return matches
         if re.fullmatch('[а-яё]{3,}(?:-[а-яё]+)*', term.casefold()):
             digest = hashlib.sha256(term.casefold().encode()).hexdigest()
-            surname_key = 'portal-surname:' + domain.casefold() + ':' + server.casefold() + ':' + digest
-            rows = _catalog(domain, server, term, surname_key, '', background)
+            surname_key = 'portal-surname:v2:' + domain.casefold() + ':' + server.casefold() + ':' + digest
+            rows = _catalog(domain, server, term, surname_key, dns_domain, background)
             if rows:
                 return rows
     if not catalog:
