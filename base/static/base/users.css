@@ -35,3 +35,10 @@
 .list-invite .success{color:#176847}
 .list-invite .error,.list-invite .warning{color:#993716}
 .org-actions{max-width:100%}
+
+.user-catalog-group[id^="sb-"][open]{overflow:visible}
+.sb-picker{position:relative;flex:1 1 190px;min-width:0}
+.sb-picker input{width:100%;box-sizing:border-box}
+.sb-results{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:10;max-height:min(260px,40vh);overflow:auto;background:white;color:#243452;border:1px solid #d7ddef;border-radius:8px;box-shadow:0 6px 18px #25335820;padding:5px;font-size:13px;overflow-wrap:anywhere}
+.sb-results [role=option]{padding:8px;cursor:pointer;border-radius:5px}
+.sb-results [role=option]:hover,.sb-results [aria-selected=true]{background:#eeeaff;color:#463499}

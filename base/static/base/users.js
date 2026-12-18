@@ -2,23 +2,95 @@
  document.querySelector('[data-user-groups-expand]')?.addEventListener('click', () => document.querySelectorAll('.user-catalog-group').forEach(group => group.open=true));
  document.querySelector('[data-user-groups-collapse]')?.addEventListener('click', () => document.querySelectorAll('.user-catalog-group').forEach(group => group.open=false));
  document.querySelectorAll('select[name="sb_account"]').forEach(select => {
+  const section = select.closest('details');
+  const label = select.parentElement;
   const search = document.createElement('input');
+  const list = document.createElement('div');
+  list.id = section.id + '-employees';
+  list.className = 'sb-results';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', 'Сотрудники');
+  list.hidden = true;
   search.type = 'search';
   search.placeholder = 'Поиск по ФИО или логину';
-  search.setAttribute('aria-label', search.placeholder);
-  const options = Array.from(select.options).slice(1);
+  search.autocomplete = 'off';
+  search.required = true;
+  search.setAttribute('role', 'combobox');
+  search.setAttribute('aria-autocomplete', 'list');
+  search.setAttribute('aria-controls', list.id);
+  search.setAttribute('aria-expanded', 'false');
+  const normalize = value => value.toLowerCase().replaceAll('ё', 'е');
+  const accounts = Array.from(select.options).slice(1).map(option => ({
+   option, key: normalize(option.text)
+  }));
+  let active = -1;
+  function close() {
+   list.hidden = true;
+   search.setAttribute('aria-expanded', 'false');
+   search.removeAttribute('aria-activedescendant');
+   active = -1;
+  }
+  function choose(option) {
+   select.value = option.value;
+   search.value = option.text;
+   search.setCustomValidity('');
+   close();
+  }
+  function show() {
+   const words = select.value ? [] : normalize(search.value.trim()).split(/\s+/);
+   const matches = accounts.filter(({key}) => words.every(word => key.includes(word)));
+   close();
+   list.replaceChildren(...matches.map(({option}) => {
+    const row = document.createElement('div');
+    row.id = list.id + '-' + option.value;
+    row.setAttribute('role', 'option');
+    row.textContent = option.text;
+    row.addEventListener('mousedown', event => event.preventDefault());
+    row.addEventListener('click', () => choose(option));
+    return row;
+   }));
+   if (!matches.length) list.textContent = 'Нет совпадений';
+   list.hidden = false;
+   search.setAttribute('aria-expanded', 'true');
+  }
+  search.addEventListener('focus', () => { search.select(); show(); });
+  search.addEventListener('click', () => { if (list.hidden) show(); });
+  search.addEventListener('blur', close);
   search.addEventListener('input', () => {
-   const query = search.value.trim().toLocaleLowerCase('ru');
-   const found = options.filter(option => option.text.toLocaleLowerCase('ru').includes(query));
-   select.replaceChildren(select.options[0], ...found);
-   select.selectedIndex = found.length === 1 ? 1 : 0;
-   select.options[0].text = found.length ? 'Выберите сотрудника' : 'Нет совпадений';
+   select.value = '';
+   search.setCustomValidity('Выберите сотрудника из списка');
+   show();
   });
-  const label = document.createElement("label");
-  label.className = "access-field";
-  label.textContent = "Поиск";
-  label.append(search);
-  select.parentElement.before(label);
+  search.addEventListener('keydown', event => {
+   if (event.key === 'Escape' && !list.hidden) {
+    event.preventDefault();
+    close();
+   } else if (event.key === 'Enter') {
+    event.preventDefault();
+    if (!list.hidden && (active >= 0 || list.childElementCount === 1))
+     list.children[Math.max(0, active)].click();
+   } else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+    event.preventDefault();
+    if (list.hidden) show();
+    const rows = list.children;
+    if (!rows.length) return;
+    if (active >= 0) rows[active].setAttribute('aria-selected', 'false');
+    active = event.key === 'ArrowDown' ? (active + 1) % rows.length : (active <= 0 ? rows.length : active) - 1;
+    rows[active].setAttribute('aria-selected', 'true');
+    search.setAttribute('aria-activedescendant', rows[active].id);
+    rows[active].scrollIntoView({block:'nearest'});
+   }
+  });
+  select.required = false;
+  select.hidden = true;
+  select.style.display = 'none';
+  select.before(search);
+  label.htmlFor = search.id = section.id + '-search';
+  const wrapper = document.createElement('div');
+  wrapper.className = 'sb-picker';
+  label.before(wrapper);
+  wrapper.append(label, list);
+  if (select.value) choose(select.selectedOptions[0]);
  });
  const mailButton = document.getElementById('ad-email');
  const login = document.getElementById('id_username');
