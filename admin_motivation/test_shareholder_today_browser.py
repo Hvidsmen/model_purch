@@ -88,6 +88,7 @@ class TodayBrowserTests(TestCase):
                 self.assertLessEqual(panel.bounding_box()['x'] + panel.bounding_box()['width'], card.bounding_box()['x'])
                 expect(panel.locator('section')).to_have_count(2)
                 for section in panel.locator('section').all():
+                    expect(section.locator('.today-execution > div').last).to_contain_text('До 100% плана сотрудника')
                     expect(section.locator('thead th').last).to_have_text('+ к годовой премии, USD')
                     expect(section.locator('tbody td:last-child')).to_have_count(4)
                     expect(section.locator('tbody th')).to_have_text(['RAC','VRF','PROF','Остальное'])
