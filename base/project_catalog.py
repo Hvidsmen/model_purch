@@ -2,6 +2,7 @@
 from copy import copy
 from urllib.parse import urlencode
 from django.urls import reverse
+from . import sb_access
 from .access import PROJECT_LABELS, PROJECT_ROLES, ADMIN, role_for, legacy_project_role
 
 
@@ -13,6 +14,11 @@ def group_roles(group):
         return {project: ADMIN for project in PROJECT_ROLES}
     return {project: role for project, allowed in PROJECT_ROLES.items()
             if (role := assignments.get(project, legacy_project_role(legacy,project))) in allowed}
+
+
+def group_in_project(group, project):
+    return (not project or project in group_roles(group)
+            or (project == sb_access.PROJECT and group.name in sb_access.GROUP_LABELS))
 
 
 def assigned_roles(user, *, full_groups=False):
