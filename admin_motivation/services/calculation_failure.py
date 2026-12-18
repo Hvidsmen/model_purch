@@ -54,11 +54,35 @@ def sql_reason(message):
     return REASONS.get(code or state[1], 'Ошибка SQL Server.') + ' ' + label
 
 
+def _nearby_update(run):
+    from datetime import datetime
+    from scripts.portal_update_state import history
+    checkpoint = run.metadata.get('progress_at')
+    if not isinstance(checkpoint, int):
+        return ''
+    try:
+        for record in history(settings.BASE_DIR, limit=100):
+            for event in record.get('events', []):
+                if event.get('stage') != 'stop':
+                    continue
+                delta = int(datetime.fromisoformat(event['at']).timestamp()) - checkpoint
+                if 0 <= delta <= 60:
+                    project = 'SB' if record.get('sb_only') else 'DA'
+                    return f'Через {delta} с после последнего прогресса обновление {project} запросило остановку портала.'
+    except (OSError, KeyError, ValueError, TypeError):
+        pass
+    return ''
+
+
 def diagnostic(run):
     result = [f'Запуск {run.pk}', run.stage]
     ref = re.search(r'Код: ([a-f0-9]{12})$', run.error)
     missing = 'Запись не найдена в журнале этого сервера.'
     if not ref:
+        if run.stage.startswith('Расчёт прерван'):
+            result.append('Процесс не оставил итогового статуса.')
+            result.append(_nearby_update(run) or 'Совпадение с остановкой портала не установлено.')
+            return '\n'.join(result)
         return '\n'.join(result + [missing])
     result.append('Код: ' + ref[1])
     path = Path(settings.BASE_DIR) / '.local' / 'shareholder-runs' / f'{run.pk}.log'

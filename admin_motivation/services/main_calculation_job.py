@@ -60,7 +60,27 @@ def save(form,user):
     return current
 
 
-def start(user=None,trigger=None):
+def start(user=None, trigger=None):
+    from contextlib import ExitStack
+    from base import portal_updates
+    from scripts import portal_update_state as protocol
+    # Hold the same lock as the updater until the queued run is committed.
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(protocol.lock(protocol.directory(portal_updates.root()) / 'dispatch.lock'))
+            busy = portal_updates.update_in_progress()
+        except OSError as error:
+            if user is None:
+                return None
+            raise ValidationError('Не удалось проверить запуск обновления портала. Повторите позже.') from error
+        if busy:
+            if user is None:
+                return None  # The scheduler will retry without consuming the trigger.
+            raise ValidationError('Идёт обновление портала. Запустите расчёт после его завершения.')
+        return _start(user, trigger)
+
+
+def _start(user, trigger):
     with transaction.atomic():
         job=MainCalculationJob.objects.select_for_update().select_related('source_job','owner','last_run').get(pk=1)
         validate(job)
