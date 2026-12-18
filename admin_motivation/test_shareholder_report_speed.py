@@ -150,3 +150,46 @@ class ShareholderReportSpeedTests(TestCase):
         self.assertEqual(aggregate.call_count,1)
         self.assertEqual(ledger['coefficient_plan_fact'],ledger['sections'][0]['data']['coefficient_performance'])
         self.assertEqual(ledger['total'],1250)
+
+    def test_team_reuses_scoped_inputs_but_refreshes_distributions_and_corrections(self):
+        from django.utils import timezone
+        from decimal import Decimal
+        from .services import distribution_reporting, closing_coefficient
+        self.run.completed_at = timezone.now()
+        self.run.save(update_fields=['completed_at'])
+        query = {'type':'Политики', 'currency':'USD'}
+        with patch.object(reports,'filtered_performance',side_effect=AssertionError('unused formula windows')):
+            first = self.client.get(self.url('team'),query)
+        self.assertEqual(first.context['ledger']['total'],1250)
+        with patch.object(reports,'records',side_effect=AssertionError('second snapshot scan')), patch.object(
+                distribution_reporting,'apply',wraps=distribution_reporting.apply) as live:
+            second = self.client.get(self.url('team'),dict(query,page_policies='1'))
+            live.assert_called_once()
+        self.assertEqual(first.context['ledger']['rows'],second.context['ledger']['rows'])
+        self.assertEqual(first.context['ledger']['department_slice_plan_fact'],second.context['ledger']['department_slice_plan_fact'])
+        with patch.object(reports,'_collect',wraps=reports._collect) as collect:
+            other = self.client.get(self.url('team'),dict(query,period='3'))
+            self.assertEqual(other.context['ledger']['total'],0)
+            collect.assert_called_once()
+        def changed(factors):
+            factors.mode='period-unified-v1'
+            factors.values={('д-москва','2026','1'):Decimal('.5')}
+        with patch.object(closing_coefficient.ReportMultipliers,'load',changed):
+            adjusted = self.client.get(self.url('team'),query)
+        self.assertEqual(adjusted.context['ledger']['total'],1200)
+
+    def test_team_cache_respects_current_access_even_for_same_login(self):
+        from django.utils import timezone
+        from .services import team_snapshot, shareholder_scope
+        from .services.closing_coefficient import ReportMultipliers
+        self.run.completed_at = timezone.now()
+        scope = Mock()
+        build = Mock(side_effect=['full','restricted'])
+        token = shareholder_scope.current.set(scope)
+        try:
+            for rights,expected in [('all','full'),('all','full'),('one','restricted')]:
+                scope.cache_identity.return_value=rights
+                self.assertEqual(team_snapshot.read(self.run,QueryDict(),1,ReportMultipliers(physical=True,mode='legacy'),build),expected)
+        finally:
+            shareholder_scope.current.reset(token)
+        self.assertEqual(build.call_count,2)

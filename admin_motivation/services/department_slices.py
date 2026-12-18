@@ -39,15 +39,19 @@ def read(run,query,periods,kinds,rows):
         return []
     codes={key[2] for key in contexts}
     found={}
+    from django.http import QueryDict
+    branches = QueryDict(mutable=True)
+    branches.setlist('subdivision', sorted({key[0] for key in contexts if key[0]}))
+    filters = [(column, set(query.getlist(field))) for field,column in PRODUCTS if query.getlist(field)]
     for kind in kinds:
         for name,label in SLICES:
             grouped=defaultdict(list);present={}
             # Keep every product for the presence check even with a product filter.
-            for row in records(run,'dept_'+name+'_'+KINDS[kind],periods=codes):
+            for row in records(run,'dept_'+name+'_'+KINDS[kind],query=branches,periods=codes):
                 key=(row['Подразделение'],str(row['Год']),period_code(row['КварталМотивации']))
                 if key not in contexts:continue
                 present[key]=present.get(key,False) or (row.get('Plan_') is not None and row.get('Fact_') is not None)
-                if all(not query.getlist(field) or row.get(column) in query.getlist(field) for field,column in PRODUCTS):grouped[key].append(row)
+                if not filters or all(row.get(column) in values for column,values in filters):grouped[key].append(row)
             for key in present:
                 values=[]
                 for field in ('Plan_','Fact_'):

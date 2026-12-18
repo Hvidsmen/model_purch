@@ -128,11 +128,63 @@ def filtered_performance(source,stored):
     return result
 
 
-def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False,minimum_summary=False,include_products=True,include_lifetime_total=False,include_family_pay=False):
+def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,include_forecast=True,personal=False,include_minimum=False,include_slices=False,minimum_summary=False,include_products=True,include_lifetime_total=False,include_family_pay=False,team_user_id=None):
     if run.state!='completed':raise ValidationError('Результаты доступны только после успешного завершения всего задания.')
     periods,kinds=selection(run,query);currency=query.get('currency','USD')
     from .closing_coefficient import ReportMultipliers
     multipliers=ReportMultipliers(physical=True,mode=run.metadata.get('manager_correction_mode','legacy'))
+    team_overview = (team_user_id is not None and not query.get('export') and not detailed
+                     and not defer_detail and not personal and not include_lifetime_total
+                     and include_minimum and minimum_summary and not include_forecast)
+
+    if team_overview:
+        # Page selection belongs to the view. All pages share the same totals
+        # and employee detail links should not carry the team pagination.
+        query = query.copy()
+        for key in list(query):
+            if key == 'page' or key.startswith('page_'):
+                query.pop(key)
+
+    def build():
+        return _collect(run, query, periods, kinds, currency, multipliers, detailed, defer_detail,
+                        personal, include_minimum, include_products, include_lifetime_total,
+                        include_family_pay, team_overview)
+
+    if team_overview:
+        from .team_snapshot import read
+        inputs = read(run, query, team_user_id, multipliers, build)
+    else:
+        inputs = build()
+    (sections, rows, performance, department, coefficient_performance, lifetime_total,
+     family_pay, missing_plan_requires_recalculation, original_rules) = inputs
+    from .distribution_reporting import apply as apply_distribution
+    from .distribution_sources import main_execution
+    for kind in kinds:
+        apply_distribution(rows,main_execution(run),kind,{'Currency':currency,'Subdivision':query.getlist('subdivision'),'DealAuthor':query.getlist('author')},periods,product_filtered=any(query.getlist(f) for f in ('planning','goods','brand')),shareholder_run=run)
+    from .plan_premium_forecast import load as load_forecast,VERSION as FORECAST_VERSION
+    forecast_rows=load_forecast(run,query,periods,kinds,audit=forecast_audit,cache_result=personal) if include_forecast else []
+    from .plan_premium_forecast import load_minimum
+    minimum_rows=load_minimum(run,query,periods,kinds,cache_result=True,compact=minimum_summary) if include_minimum else []
+    from .department_slices import read as read_slices,VERSION as SLICE_VERSION
+    slices = []
+    if include_slices:
+        def load_slices():
+            return read_slices(run, query, periods, kinds, rows)
+        if team_overview:
+            # Distribution can add people and therefore new branch/period pairs.
+            contexts = tuple(dict.fromkeys((r['subdivision'], r['code'], r['period']) for r in rows))
+            slices = read(run, query, team_user_id, multipliers, load_slices, slice_contexts=contexts)
+        else:
+            slices = load_slices()
+    return {'missing_plan_requires_recalculation':missing_plan_requires_recalculation,'family_pay':family_pay,'lifetime_total':lifetime_total if include_lifetime_total else None,'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('forecast_materialized_version')=='sql-plan-forecast-v1',
+        'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
+        'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
+        'currency':currency,'payout_threshold_year':2026,'payout_threshold_as_of':str(run.as_of),'payout_threshold_timeline':run.configuration.get('payout_threshold_timeline',[]),'payout_threshold':for_date(run.configuration.get('payout_threshold_timeline',[]),run.as_of,run.configuration['payout_threshold'])}
+
+
+def _collect(run, query, periods, kinds, currency, multipliers, detailed, defer_detail,
+             personal, include_minimum, include_products, include_lifetime_total,
+             include_family_pay, team_overview):
     from .shareholder_original_rules import enabled,attach
     original_rules=enabled(run)
     from . import report_metrics, published_periods
@@ -268,9 +320,8 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         if detailed and not defer_detail:
             data=manager_detail_report(filtered,currency,performance_rows=source,include_products=include_products,summary_rows=amounts)
         else:
-            from .first_quarter_inputs import normalize
             from .manager_detail import period_motivation_summary
-            data={'period_summary':period_motivation_summary(amounts if amounts is not None else normalize(filtered),currency),'currency':currency}
+            data={'period_summary':period_motivation_summary(amounts if amounts is not None else filtered,currency,people_only=team_overview),'currency':currency}
             if defer_detail:
                 data.update(_source_rows=filtered,_performance_rows=source,_deferred_detail=True)
         from .shareholder_regions import enabled as regional_enabled,REGIONS
@@ -284,7 +335,8 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         # Execution figures are already computed for each period. Keep the
         # full premium, basis and annual history for catch-up calculations.
         performance_reader = published_periods.windows if use_periods else filtered_performance
-        perf=performance_reader(period_rows,records(run,'perf_'+tag,query=query,author=False,products=False,periods=periods))
+        # Team cards use coefficient totals, not per-product formula windows.
+        perf=[] if team_overview else performance_reader(period_rows,records(run,'perf_'+tag,query=query,author=False,products=False,periods=periods))
         if not filtered:
             dept=[]
         else:
@@ -307,7 +359,11 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         if annual_source is None:
             annual_source = [row for row in records(run,'annual_'+tag,query=query) if matching(row)]
         annual_source = multipliers.apply(annual_source)
-        if include_minimum:data['_annual_rows']=annual_source
+        if team_overview:
+            from .team_premium_rules import annual_totals
+            data['_annual_totals'] = annual_totals(annual_source, currency)
+        elif include_minimum:
+            data['_annual_rows']=annual_source
         for row in annual_source:
             annual[(row.get('Подразделение') or '—',row.get('АвторСделки') or '—',str(row['Квартал']))]+=Decimal(str(row.get('AnnualRUB' if currency=='RUB' else 'AnnualUSD') or 0))
         potential=defaultdict(lambda:ZERO)
@@ -339,20 +395,8 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
                     'possible':item.get('possible_values',[None]*len(summary['columns']))[index],
                     'annual_accrual':annual[(item['subdivision'],item['author'],code)] if code in '1234' else sum((annual[(item['subdivision'],item['author'],quarter)] for quarter in '1234'),ZERO),
                     'detail_url':reverse('motivation_shareholder_report',args=[run.pk,'detail'])+'?'+target.urlencode()})
-    from .distribution_reporting import apply as apply_distribution
-    from .distribution_sources import main_execution
-    for kind in kinds:
-        apply_distribution(rows,main_execution(run),kind,{'Currency':currency,'Subdivision':query.getlist('subdivision'),'DealAuthor':query.getlist('author')},periods,product_filtered=any(query.getlist(f) for f in ('planning','goods','brand')),shareholder_run=run)
-    from .plan_premium_forecast import load as load_forecast,VERSION as FORECAST_VERSION
-    forecast_rows=load_forecast(run,query,periods,kinds,audit=forecast_audit,cache_result=personal) if include_forecast else []
-    from .plan_premium_forecast import load_minimum
-    minimum_rows=load_minimum(run,query,periods,kinds,cache_result=True,compact=minimum_summary) if include_minimum else []
-    from .department_slices import read as read_slices,VERSION as SLICE_VERSION
-    slices=read_slices(run,query,periods,kinds,rows) if include_slices else []
-    return {'missing_plan_requires_recalculation':missing_plan_requires_recalculation,'family_pay':family_pay,'lifetime_total':lifetime_total if include_lifetime_total else None,'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('forecast_materialized_version')=='sql-plan-forecast-v1',
-        'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
-        'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
-        'currency':currency,'payout_threshold_year':2026,'payout_threshold_as_of':str(run.as_of),'payout_threshold_timeline':run.configuration.get('payout_threshold_timeline',[]),'payout_threshold':for_date(run.configuration.get('payout_threshold_timeline',[]),run.as_of,run.configuration['payout_threshold'])}
+    return (sections, rows, performance, department, coefficient_performance, lifetime_total,
+            family_pay, missing_plan_requires_recalculation, original_rules)
 
 
 def macro_rows(ledger,periods):

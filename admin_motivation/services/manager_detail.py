@@ -65,7 +65,7 @@ def metrics(rows, currency='USD', overall=False, coefficients=True):
             paid, bonus, paid + bonus]
 
 
-def period_motivation_summary(rows, currency='USD', pilot=False):
+def period_motivation_summary(rows, currency='USD', pilot=False, *, people_only=False):
     period_keys={}
     def period_key(row):
         year = str(row['Год']) if row.get('Год') is not None else 'Без года'
@@ -114,6 +114,8 @@ def period_motivation_summary(rows, currency='USD', pilot=False):
         authors[row.get('Подразделение') or '—', row.get('АвторСделки') or '—'].append(row)
     details = [{'subdivision': sub, 'author': author, 'unallocated': unallocated_author(author), **summary(subset)}
                for (sub, author), subset in sorted(authors.items())]
+    if people_only:
+        return {'columns': columns, 'rows': details, 'currency': currency}
     subdivisions = defaultdict(list)
     for row in rows:
         subdivisions[row.get('Подразделение') or '—'].append(row)
