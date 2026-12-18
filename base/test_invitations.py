@@ -46,6 +46,44 @@ class InvitationTests(TestCase):
         self.account.refresh_from_db()
         self.assertTrue(self.account.is_active)
 
+    def test_invitation_without_projects_escapes_name(self):
+        self.account.first_name = 'Анна <test>'
+        self.account.save()
+        self.client.post(self.url, self.data)
+        message, = mail.outbox
+        html, kind = message.alternatives[0]
+        self.assertEqual(kind, 'text/html')
+        self.assertIn('Анна &lt;test&gt;', html)
+        self.assertIn('Пока нет доступных проектов', html)
+        self.assertNotIn('Портал SB', html)
+
+    @skipUnless(settings.PLANNING_SB_APPS, 'Requires Planning')
+    @override_settings(PLANNING_DATA_SOURCE='dwh', PLANNING_STOCK_URL='')
+    def test_project_tree_uses_recipient_grants(self):
+        from django.contrib.auth.models import Group
+        from .models import UserProjectAccess, GroupProjectAccess
+        from .access import ANALYST, PLANNER
+        from urllib.parse import urlencode
+        group = Group.objects.get_or_create(name='vrf_editors')[0]
+        self.account.groups.add(group, Group.objects.get_or_create(name='sb_rac_viewers')[0])
+        for project in ('split_monitoring', 'dashboards'):
+            GroupProjectAccess.objects.create(group=group, project=project, role=ANALYST)
+        UserProjectAccess.objects.create(user=self.account, project='dashboards', role='')
+        UserProjectAccess.objects.create(user=self.account, project='sales_planning', role=PLANNER,
+                                         sales_plan_groups=['Тестовая группа'])
+        self.client.post(self.url, self.data)
+        message, = mail.outbox
+        html, kind = message.alternatives[0]
+        for text in (html, message.body):
+            for label in ('Портал SB', 'Аналитик', 'VRF', 'Изменение', 'RAC', 'Чтение', 'Тестовая группа'):
+                self.assertIn(label, text)
+            for label in ('Дашборды', 'Мотивация', 'PROF', 'vrf_editors', 'Администратор'):
+                self.assertNotIn(label, text)
+        for route in ('split_monitoring_index', 'vrf_plan:index', 'rac_plan:index', 'sales_planning_index'):
+            url = 'https://portal.example.com/accounts/login/?' + urlencode({'next': reverse(route)})
+            self.assertIn(f'href="{url}"', html)
+            self.assertIn(url, message.body)
+
     def test_opt_in_create_only(self):
         data = dict(username='local', email='local@example.com', is_active='on',
                     password1='Test-local-1721!', password2='Test-local-1721!')
