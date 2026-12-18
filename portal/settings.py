@@ -241,6 +241,7 @@ SPLIT_MONITORING_CONFIG = Path(os.environ.get('SPLIT_MONITORING_CONFIG', str(BAS
 # Temporary presentation masking remains active until explicitly removed.
 MASK_MOTIVATION_BRANCH = True
 
+PORTAL_PUBLIC_URL = site_value('PORTAL_PUBLIC_URL', 'https://da-dev.daichi.ru')
 # Resolve the current credential when opening each SMTP connection.
 EMAIL_HOST = os.environ.get('PORTAL_SMTP_HOST', '10.10.5.186')
 EMAIL_PORT = 25

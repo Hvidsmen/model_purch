@@ -1,4 +1,6 @@
 from . import motivation_tree, sb_access
+from .invitations import invite
+from django.urls import reverse
 from django.conf import settings
 from .project_catalog import selector, assigned_roles, group_roles
 from . import project_access_forms as project_forms
@@ -46,6 +48,11 @@ class UserForm(PortalRoleFormMixin, forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        if not self.instance.pk and self.data.get('invite_new') == 'yes':
+            if not data.get('email'):
+                self.add_error('email', 'Для приглашения укажите электронную почту.')
+            if not data.get('is_active'):
+                self.add_error('is_active', 'Приглашение доступно только для активной учётной записи.')
         password = data.get('password1', '')
         if '\\' in data.get('username', ''):
             if password or data.get('password2'):
@@ -120,6 +127,18 @@ def users(request):
     if identifier and not identifier.isdigit():
         raise Http404
     editing = get_object_or_404(User, pk=identifier) if identifier and identifier.isdigit() else None
+    def editor_url(account):
+        params = project_context['project_query']
+        return reverse('portal_users') + (params + '&' if params else '?') + f'edit={account.pk}#user-editor'
+
+    if request.method == 'POST' and request.POST.get('action') == 'invite':
+        if not editing:
+            raise Http404
+        if request.POST.get('recipient') != editing.email:
+            messages.error(request, 'Адрес изменился. Проверьте получателя и повторите отправку.')
+        else:
+            invite(request, editing)
+        return redirect(editor_url(editing))
     form = UserForm(request.POST if request.method == 'POST' else None, actor=request.user, instance=editing, initial={'is_active': True} if not editing else None)
     tree_mode = project == 'motivation'
     if tree_mode:
@@ -133,8 +152,9 @@ def users(request):
     if request.method == 'POST' and form.is_valid():
         saved = form.save()
         messages.success(request, f'Пользователь «{saved.username}» сохранён. Права применятся при следующем открытии страницы сотрудником.')
-        from django.urls import reverse
-        return redirect(reverse('portal_users') + (project_context['project_query'] + '&' if project_context['project_query'] else '?') + f'edit={saved.pk}#user-editor')
+        if not editing and request.POST.get('invite_new') == 'yes':
+            invite(request, saved)
+        return redirect(editor_url(saved))
     query = request.GET.get('q', '').strip()[:150]
     catalog = User.objects.select_related('motivation_report_access__subdivision__merged_into').prefetch_related('groups__project_access', 'groups__portal_scope__subdivisions__merged_into', 'project_access').order_by('username')
     if query and not tree_mode:
