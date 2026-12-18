@@ -1,0 +1,16 @@
+{% if account.is_active and not request.portal_preview_user %}
+  {% if account.email %}
+    <form class="list-invite" method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="invite">
+      <input type="hidden" name="source" value="list">
+      <input type="hidden" name="user" value="{{ account.pk }}">
+      <input type="hidden" name="recipient" value="{{ account.email }}">
+      <button class="user-text-button" type="submit" title="{{ account.email }}">Отправить приглашение</button>
+      <small>{{ account.email }}</small>
+      <span role="status"></span>
+    </form>
+  {% else %}
+    <a href="{% if edit_url %}{{ edit_url }}{% else %}?{{ filter_query }}&amp;edit={{ account.pk }}#id_email{% endif %}">Указать почту</a>
+  {% endif %}
+{% endif %}

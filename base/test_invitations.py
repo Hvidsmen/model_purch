@@ -21,6 +21,17 @@ class InvitationTests(TestCase):
         cache.clear()
         self.addCleanup(cache.clear)
 
+    def test_list_invite_keeps_filters_and_checks_recipient(self):
+        url = self.url + '?q=user&role=none'
+        data = dict(self.data, source='list')
+        response = self.client.post(url, dict(data, recipient='other@example.org'), HTTP_ACCEPT='application/json')
+        self.assertEqual(response.json()['level'], 'error')
+        self.assertFalse(mail.outbox)
+        self.assertRedirects(self.client.post(url, data), url)
+        self.assertEqual(mail.outbox[0].to, [self.account.email])
+        self.assertEqual(self.client.post(url, data, HTTP_ACCEPT='application/json').json()['level'], 'warning')
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_one_invitation_to_saved_email_only(self):
         self.assertContains(self.client.get(self.url, {'edit': self.account.pk}), 'Отправить приглашение')
         self.client.post(self.url, dict(self.data, recipient='other@example.com'))
@@ -77,6 +88,30 @@ class InvitationTests(TestCase):
 @skipUnless(os.environ.get('RUN_BROWSER_TESTS') == '1', 'Optional Chromium check')
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class InviteBrowserTests(StaticLiveServerTestCase):
+    def test_send_from_filtered_list(self):
+        from playwright.sync_api import sync_playwright, expect
+        self.client.force_login(User.objects.create_superuser('admin'))
+        target = User.objects.create(username='invite-test', email='test@example.org')
+        cache.clear()
+        self.addCleanup(cache.clear)
+        with sync_playwright() as driver:
+            browser = driver.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE'))
+            page = browser.new_page()
+            page.context.add_cookies([{'name': settings.SESSION_COOKIE_NAME, 'value': self.client.cookies[settings.SESSION_COOKIE_NAME].value, 'url': self.live_server_url}])
+            url = self.live_server_url + reverse('portal_users') + '?q=invite-test'
+            page.goto(url)
+            page.fill('#id_first_name', 'Черновик')
+            card = page.locator('.user-card')
+            expect(card).to_contain_text(target.email)
+            card.get_by_role('button', name='Отправить приглашение').click()
+            expect(card.locator('[role=status]')).to_contain_text('Приглашение отправлено')
+            expect(page).to_have_url(url)
+            expect(page.locator('#id_first_name')).to_have_value('Черновик')
+            page.set_viewport_size({'width':390,'height':844})
+            self.assertTrue(card.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+            self.assertEqual(mail.outbox[0].to, [target.email])
+            browser.close()
+
     def test_send_from_editor(self):
         from playwright.sync_api import sync_playwright, expect
         self.client.force_login(User.objects.create_superuser('admin'))
