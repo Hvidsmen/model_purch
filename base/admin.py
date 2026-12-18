@@ -29,7 +29,8 @@ class PortalRoleFormMixin:
         duplicate = User.objects.filter(username__iexact=username)
         if self.instance.pk:
             duplicate = duplicate.exclude(pk=self.instance.pk)
-        if duplicate.exists():
+        self.duplicate_user_id = duplicate.values_list('pk', flat=True).first()
+        if self.duplicate_user_id:
             raise forms.ValidationError('Пользователь с таким логином уже существует.')
         return username
 

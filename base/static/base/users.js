@@ -125,6 +125,21 @@
 
     const item = document.createElement('button'); item.type = 'button'; item.className = 'user-ad-result'; item.textContent = user.full_name || user.username;
     const login = document.createElement('small'); login.textContent = user.username; item.append(login);
+    if (user.portal_id) {
+     const hint = document.createElement('small');
+     hint.textContent = 'Уже на портале · Открыть карточку →';
+     item.append(hint);
+     item.addEventListener('click', () => {
+      cancel();
+      const url = new URL(location.href);
+      url.searchParams.set('edit', user.portal_id);
+      url.searchParams.delete('person');
+      url.hash = 'user-editor';
+      location.assign(url);
+     });
+     results.append(item);
+     return;
+    }
     if (user.match) {
      const hint = document.createElement('small');
      hint.textContent = user.match === 'latin' ? 'Совпадение по латинице' : 'Похожее ФИО';

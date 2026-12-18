@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from .access import ADMIN, ROLES, role_for, can_access, PROJECT_LABELS
 from .admin import PortalRoleFormMixin
 from .models import MotivationReportAccess
-from .directory_search import search_accounts, DirectoryPending
+from .directory_search import search_accounts, DirectoryPending, search_terms
 
 
 class UserForm(PortalRoleFormMixin, forms.ModelForm):
@@ -138,7 +138,14 @@ def users(request):
     query = request.GET.get('q', '').strip()[:150]
     catalog = User.objects.select_related('motivation_report_access__subdivision__merged_into').prefetch_related('groups__project_access', 'groups__portal_scope__subdivisions__merged_into', 'project_access').order_by('username')
     if query and not tree_mode:
-        catalog = catalog.filter(Q(username__icontains=query) | Q(first_name__icontains=query) | Q(last_name__icontains=query) | Q(email__icontains=query))
+        for raw, (word, latin) in zip(query.split(), search_terms(query)):
+            condition = Q()
+            for value in {raw, word, word.capitalize()}:
+                condition |= (Q(username__icontains=value) | Q(first_name__icontains=value)
+                              | Q(last_name__icontains=value) | Q(email__icontains=value))
+            if latin and latin != word:
+                condition |= Q(username__icontains=latin) | Q(email__icontains=latin)
+            catalog = catalog.filter(condition)
     filters = UserFilters(request.GET, project=project)
     if filters.is_valid():
         roles, groups = filters.cleaned_data['role'], filters.cleaned_data['group']
@@ -226,7 +233,19 @@ def directory(request):
         options = {'background': True}
         if request.GET.get('domain'):
             options['domain'] = request.GET['domain'][:150]
-        return JsonResponse({'users': search_accounts(query, **options)})
+        results = search_accounts(query, **options)
+        if not results:
+            return JsonResponse({'users': []})
+        names = Q()
+        for row in results:
+            names |= Q(username__iexact=row['username'])
+        existing = {name.casefold(): pk for name, pk in
+                    User.objects.filter(names).values_list('username', 'pk')}
+        users = []
+        for row in results:
+            pk = existing.get(row['username'].casefold())
+            users.append({**row, 'portal_id': pk} if pk else row)
+        return JsonResponse({'users': users})
     except DirectoryPending as error:
         return JsonResponse({'pending': True, 'message': str(error)}, status=202)
     except RuntimeError as error:
