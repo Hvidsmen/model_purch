@@ -219,7 +219,9 @@ def users(request):
     sections = sorted(sections.values(), key=lambda section: (section['name'] == 'Без группы', section['name'].casefold()))
     from .admin_ux import effective_access
     access_summary=effective_access(User.objects.get(pk=editing.pk)) if editing else []
-    return render(request, 'base/users.html', {**project_context, 'form': form, 'editing': editing, 'catalog': catalog, 'sections': sections, 'query': query, 'filters': filters, 'filter_query': request.GET.urlencode(), 'access_summary':access_summary})
+    filters_query = request.GET.copy()
+    filters_query.pop('edit', None)
+    return render(request, 'base/users.html', {**project_context, 'form': form, 'editing': editing, 'catalog': catalog, 'sections': sections, 'query': query, 'filters': filters, 'filter_query': filters_query.urlencode(), 'access_summary':access_summary})
 
 
 @require_GET

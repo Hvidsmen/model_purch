@@ -121,3 +121,27 @@ class ProjectPermissionsBrowserTests(StaticLiveServerTestCase):
             page.set_viewport_size({'width':390,'height':844})
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
             browser.close()
+
+    @skipUnless(settings.PLANNING_SB_APPS, 'Requires Planning')
+    def test_sb_employee_preview_buttons(self):
+        from django.contrib.auth.models import Group
+        from playwright.sync_api import sync_playwright, expect
+        from .models import UserProjectAccess
+        authorize_test_case(self)
+        employee = User.objects.create(username='vrf-employee')
+        employee.groups.add(Group.objects.get(name='vrf_editors'))
+        UserProjectAccess.objects.create(user=employee, project='split_monitoring', role=ANALYST)
+        with sync_playwright() as driver:
+            browser = driver.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE'))
+            page = browser.new_page()
+            page.context.add_cookies([{'name': settings.SESSION_COOKIE_NAME,
+                                       'value': self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+                                       'url': self.live_server_url}])
+            for selector in ('#sb-vrf', '#user-editor'):
+                page.goto(self.live_server_url + reverse('portal_users') +
+                          f'?project=split_monitoring&section=vrf&edit={employee.pk}')
+                page.locator(selector).get_by_text('Посмотреть как сотрудник', exact=True).click()
+                expect(page).to_have_url(self.live_server_url + reverse('split_monitoring_index'))
+                expect(page.get_by_text('Просмотр как vrf-employee', exact=False)).to_be_visible()
+                page.get_by_text('Вернуться к администратору', exact=True).click()
+            browser.close()
