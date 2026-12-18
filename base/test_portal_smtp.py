@@ -43,6 +43,19 @@ class PortalSmtpTests(SimpleTestCase):
                 call_command('check_portal_smtp')
         self.client_smtp.login.assert_not_called()
 
+    def test_missing_starttls_and_missing_auth_have_distinct_messages(self):
+        self.client_smtp.starttls.side_effect = smtplib.SMTPNotSupportedError('private')
+        with self.assertRaisesRegex(CommandError, 'не предлагает STARTTLS') as failure:
+            call_command('check_portal_smtp')
+        self.assertNotIn('private', str(failure.exception))
+        self.client_smtp.login.assert_not_called()
+        self.client_smtp.starttls.side_effect = None
+        self.client_smtp.login.side_effect = smtplib.SMTPNotSupportedError('private')
+        with self.assertRaisesRegex(CommandError, 'не предлагает SMTP AUTH') as failure:
+            call_command('check_portal_smtp')
+        self.assertNotIn('private', str(failure.exception))
+        self.client_smtp.sendmail.assert_not_called()
+
     def test_auth_failure_does_not_echo_response(self):
         self.client_smtp.login.side_effect = smtplib.SMTPAuthenticationError(535, b'test-secret')
         with self.assertRaises(CommandError) as failure:

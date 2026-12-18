@@ -244,7 +244,7 @@ MASK_MOTIVATION_BRANCH = True
 PORTAL_PUBLIC_URL = site_value('PORTAL_PUBLIC_URL', 'https://da-dev.daichi.ru')
 # Resolve the current credential when opening each SMTP connection.
 EMAIL_HOST = os.environ.get('PORTAL_SMTP_HOST', '10.10.5.186')
-EMAIL_PORT = 25
+EMAIL_PORT = int(os.environ.get('PORTAL_SMTP_PORT', '25'))
 EMAIL_USE_TLS = True
 EMAIL_TIMEOUT = 15
 EMAIL_HOST_USER = 'motivation@daichi-info.ru'
