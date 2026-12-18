@@ -145,3 +145,33 @@ class ProjectPermissionsBrowserTests(StaticLiveServerTestCase):
                 expect(page.get_by_text('Просмотр как vrf-employee', exact=False)).to_be_visible()
                 page.get_by_text('Вернуться к администратору', exact=True).click()
             browser.close()
+
+    def test_search_and_edit_without_leave_dialog(self):
+        from playwright.sync_api import sync_playwright, expect
+        authorize_test_case(self)
+        target = User.objects.create(username='search-user')
+        dialogs = []
+
+        def accept(dialog):
+            dialogs.append(dialog.type)
+            dialog.accept()
+
+        with sync_playwright() as driver:
+            browser = driver.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE'))
+            page = browser.new_page()
+            page.context.add_cookies([{'name': settings.SESSION_COOKIE_NAME,
+                                       'value': self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+                                       'url': self.live_server_url}])
+            page.on('dialog', accept)
+            page.goto(self.live_server_url + reverse('portal_users'))
+            page.fill('#id_username', 'draft-user')
+            page.fill('input[name=q]', target.username)
+            with page.expect_navigation():
+                page.press('input[name=q]', 'Enter')
+            page.fill('#id_first_name', 'Черновик')
+            page.locator('.user-card').get_by_text('Настроить →').click()
+            expect(page.locator('#user-editor h2')).to_have_text(target.username)
+            expect(page.locator('#id_first_name')).to_have_value('')
+            self.assertEqual(dialogs, [])
+            browser.close()
+        self.assertFalse(User.objects.filter(username='draft-user').exists())
