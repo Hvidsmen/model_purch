@@ -17,6 +17,33 @@ class UserPortalTests(TestCase):
         data.update(overrides)
         return data
 
+    def test_sb_group_labels_preserve_technical_names_and_assignments(self):
+        from .sb_access import SECTIONS, LEVELS, PLANS, group_name, group_label
+        for code, title in SECTIONS.items():
+            for level, label in LEVELS.items():
+                self.assertEqual(group_label(group_name(code, level)), f'Портал SB · {title} · {label}')
+            if code in PLANS:
+                self.assertEqual(group_label(code + '_owners'), f'Портал SB · {title} · Владелец')
+        names = ['planfact_viewers', 'prof_editors', 'prof_owners', 'rac_editors', 'Split. Планирование', 'Своя группа']
+        groups = [Group.objects.get_or_create(name=name)[0] for name in names]
+        user = User.objects.create_user('sb-member')
+        user.groups.set(groups)
+        page = self.client.get(reverse('portal_users'), {'edit': user.pk})
+        for name in names:
+            self.assertContains(page, group_label(name))
+            if name != 'Своя группа':
+                self.assertNotContains(page, name)
+        self.assertEqual(self.client.get(reverse('portal_users'), {'group': groups[0].pk}).context['catalog'], [user])
+        for group in groups:
+            url = reverse('portal_user_groups')
+            edit = self.client.get(url, {'edit':group.pk})
+            self.assertEqual(edit.context['form']['name'].value(), group_label(group.name))
+        from .group_views import ReportGroupForm
+        form = ReportGroupForm({'name':group_label('prof_editors'), 'portal_role':''}, group=groups[1], actor=self.admin)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['name'], 'prof_editors')
+        self.assertEqual(set(user.groups.values_list('name', flat=True)), set(names))
+
     def test_create_local_and_edit_without_resetting_password(self):
         response = self.client.post(reverse('portal_users'), self.local_data())
         user = User.objects.get(username='local-test')

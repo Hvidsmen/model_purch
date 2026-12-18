@@ -1,4 +1,5 @@
 """Read-only explanations of the same access rules used by report views."""
+from .sb_access import group_label
 from .access import role_for, legacy_role_for, PROJECT_LABELS, REPORT_ROLES, ADMIN
 from .models import UserProjectAccess, GroupProjectAccess
 
@@ -15,7 +16,7 @@ def effective_access(user):
         if not user.is_active:source='Учётная запись отключена'
         elif legacy_role_for(user)==ADMIN:source='Общий администратор портала'
         elif project in personal:source='Персональное назначение' if personal[project] else 'Персональный запрет'
-        elif inherited:source='Группы: '+', '.join(sorted({grant.group.name for grant in inherited}))
+        elif inherited:source='Группы: '+', '.join(sorted({group_label(grant.group.name) for grant in inherited}))
         else:source='Прежняя роль / наследование' if role else 'Нет назначения'
         description='Доступ к проекту отсутствует.' if not role else 'Работа в проекте в рамках назначенной роли.'
         branches=[];author='';warning=''
