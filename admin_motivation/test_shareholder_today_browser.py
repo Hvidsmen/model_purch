@@ -88,7 +88,7 @@ class TodayBrowserTests(TestCase):
                 self.assertLessEqual(panel.bounding_box()['x'] + panel.bounding_box()['width'], card.bounding_box()['x'])
                 expect(panel.locator('section')).to_have_count(2)
                 for section in panel.locator('section').all():
-                    expect(section.locator('tbody th')).to_have_text(['RAC','VRF','PROF','Остальное'])
+                    expect(section.locator('tbody th')).to_have_text(['RAC','VRF','PROF'])
                 for label in panel.locator('tbody th').all():
                     expect(label).to_be_visible()
                     expect(label).to_have_css('color', 'rgb(85, 66, 126)')
