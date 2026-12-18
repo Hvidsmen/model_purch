@@ -492,6 +492,48 @@ class PortalLoginBrowserTests(StaticLiveServerTestCase):
                     browser.close()
         self.assertEqual(search.call_count, 3)
 
+    def test_ad_all_domains(self):
+        from playwright.sync_api import sync_playwright, expect
+        from unittest.mock import patch
+        ensure_roles()
+        actor = User.objects.create_user('forest-admin', password='browser-test-password', is_staff=True)
+        actor.groups.add(Group.objects.get(name=ADMIN))
+
+        def lookup(query, *, domain, background):
+            if domain == 'OFFLINE':
+                raise RuntimeError('RPC недоступен')
+            if domain == 'TT':
+                return [{'username': r'tt\askorobogatko', 'full_name': 'Скоробогатько Иван'}]
+            return []
+
+        domains = {'daichi':'daichi.local', 'tt':'tt.daichi.local', 'offline':'offline.local'}
+        with patch('base.windows_domains.domain_map', return_value=domains), patch('base.user_views.search_accounts', side_effect=lookup):
+            with sync_playwright() as driver:
+                browser = driver.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE'), headless=True)
+                try:
+                    page = browser.new_page()
+                    page.goto(self.live_server_url + '/accounts/login/')
+                    page.fill('#id_username', actor.username)
+                    page.fill('#id_password', 'browser-test-password')
+                    page.get_by_role('button', name='Войти', exact=True).click()
+                    page.goto(self.live_server_url + '/accounts/users/')
+                    page.get_by_text('Найти в Active Directory', exact=True).click()
+                    expect(page.locator('#ad-domain option')).to_have_count(3)
+                    page.select_option('#ad-domain', 'DAICHI')
+                    page.fill('#ad-query', 'Скоро')
+                    page.locator('#ad-find').click()
+                    expect(page.locator('#ad-status')).to_contain_text('Совпадений нет')
+                    page.locator('#ad-all').click()
+                    expect(page.locator('#ad-status')).to_contain_text('3 из 3')
+                    expect(page.locator('#ad-status')).to_contain_text('OFFLINE')
+                    page.locator('.user-ad-result').click()
+                    expect(page.locator('#id_username')).to_have_value(r'tt\askorobogatko')
+                    page.fill('#ad-query', r'TT\askorobogatko')
+                    expect(page.locator('#ad-all')).to_be_hidden()
+                    expect(page.locator('.user-ad-result')).to_have_count(0)
+                finally:
+                    browser.close()
+
     def test_ad_forest_domain_selector_sends_selected_domain_and_keeps_identity(self):
         from playwright.sync_api import sync_playwright, expect
         from unittest.mock import patch
