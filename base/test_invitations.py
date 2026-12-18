@@ -1,0 +1,99 @@
+import os
+from unittest import skipUnless
+from unittest.mock import patch
+
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+
+@override_settings(PORTAL_PUBLIC_URL='https://portal.example.com', EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class InvitationTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin'))
+        self.url = reverse('portal_users')
+        self.account = User.objects.create(username=r'domain\user', email='employee@example.com')
+        self.data = dict(action='invite', user=self.account.pk, recipient=self.account.email)
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_one_invitation_to_saved_email_only(self):
+        self.assertContains(self.client.get(self.url, {'edit': self.account.pk}), 'Отправить приглашение')
+        self.client.post(self.url, dict(self.data, recipient='other@example.com'))
+        self.assertFalse(mail.outbox)
+        self.client.post(self.url, self.data)
+        self.client.post(self.url, self.data)
+        message, = mail.outbox
+        self.assertEqual(message.to, [self.account.email])
+        self.assertIn('https://portal.example.com/accounts/login/', message.body)
+        self.assertIn(self.account.username, message.body)
+        self.assertIn('Windows', message.body)
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.is_active)
+
+    def test_opt_in_create_only(self):
+        data = dict(username='local', email='local@example.com', is_active='on',
+                    password1='Test-local-1721!', password2='Test-local-1721!')
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        self.assertFalse(mail.outbox)
+        self.client.post(self.url, dict(data, username='newlocal', email='', invite_new='yes'))
+        self.assertFalse(User.objects.filter(username='newlocal').exists())
+        self.assertEqual(self.client.post(self.url, dict(data, username='newlocal', invite_new='yes')).status_code, 302)
+        message, = mail.outbox
+        self.assertIn('newlocal', message.body)
+        self.assertNotIn(data['password1'], message.body)
+        self.assertNotIn('Windows', message.body)
+
+    def test_disabled_preview_and_non_admin_denied(self):
+        self.account.is_active = False
+        self.account.save()
+        self.client.post(self.url, self.data)
+        self.account.is_active = True
+        self.account.save()
+        self.client.post(reverse('portal_user_preview'), {'user': self.account.pk})
+        self.assertEqual(self.client.post(self.url, self.data).status_code, 403)
+        self.client.force_login(self.account)
+        self.assertEqual(self.client.post(self.url, self.data).status_code, 403)
+        self.assertFalse(mail.outbox)
+
+    def test_smtp_failure_allows_retry(self):
+        with patch('base.invitations.send_mail', side_effect=OSError('sensitive')):
+            response = self.client.post(self.url, self.data, follow=True)
+            self.assertContains(response, 'Приглашение не отправлено')
+            self.assertNotContains(response, 'sensitive')
+        self.client.post(self.url, self.data)
+        self.assertEqual(len(mail.outbox), 1)
+
+    @override_settings(PORTAL_SQLSERVER_TRIAL=True)
+    def test_trial(self):
+        self.client.post(self.url, self.data)
+        self.assertFalse(mail.outbox)
+
+
+@skipUnless(os.environ.get('RUN_BROWSER_TESTS') == '1', 'Optional Chromium check')
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class InviteBrowserTests(StaticLiveServerTestCase):
+    def test_send_from_editor(self):
+        from playwright.sync_api import sync_playwright, expect
+        self.client.force_login(User.objects.create_superuser('admin'))
+        target = User.objects.create(username='invite-test', email='test@example.org')
+        cache.clear()
+        self.addCleanup(cache.clear)
+        with sync_playwright() as driver:
+            browser = driver.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE'))
+            page = browser.new_page()
+            page.context.add_cookies([{'name': settings.SESSION_COOKIE_NAME, 'value': self.client.cookies[settings.SESSION_COOKIE_NAME].value, 'url': self.live_server_url}])
+            page.goto(self.live_server_url + reverse('portal_users') + f'?edit={target.pk}')
+            button = page.locator('#portal-invite button')
+            page.fill('#id_email', 'changed@example.org')
+            expect(button).to_be_disabled()
+            page.fill('#id_email', target.email)
+            expect(button).to_be_enabled()
+            button.click()
+            expect(page.get_by_text('Приглашение отправлено на test@example.org.')).to_be_in_viewport()
+            self.assertEqual(len(mail.outbox), 1)
+            browser.close()
