@@ -91,11 +91,17 @@ def _normalize(text):
     return text.casefold().replace('ё', 'е')
 
 
+def search_terms(query):
+    for word in query.split():
+        normalized = _normalize(word)
+        yield normalized, normalized.translate(_LATIN)
+
+
 def _matches(catalog, query, *, suggest=False):
     terms = _normalize(query).split()
     if not terms or not any(c.isalnum() for c in query):
         return []
-    variants = [(word, word.translate(_LATIN)) for word in terms]
+    variants = list(search_terms(query))
     direct, latin, similar = [], [], []
     # Only offer clearly labelled suggestions for a single misspelled Russian prefix.
     prefix = terms[0] if suggest and len(terms) == 1 and re.fullmatch('[а-я]{3,}', terms[0]) else ''

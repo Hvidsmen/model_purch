@@ -499,7 +499,11 @@ class PortalLoginBrowserTests(StaticLiveServerTestCase):
         actor = User.objects.create_user('forest-admin', password='browser-test-password', is_staff=True)
         actor.groups.add(Group.objects.get(name=ADMIN))
 
+        account = User.objects.create(username=r'tt\existing')
+
         def lookup(query, *, domain, background):
+            if query == r'TT\existing':
+                return [{'username': account.username, 'full_name': 'Действующий пользователь'}]
             if domain == 'OFFLINE':
                 raise RuntimeError('RPC недоступен')
             if domain == 'TT':
@@ -528,9 +532,13 @@ class PortalLoginBrowserTests(StaticLiveServerTestCase):
                     expect(page.locator('#ad-status')).to_contain_text('OFFLINE')
                     page.locator('.user-ad-result').click()
                     expect(page.locator('#id_username')).to_have_value(r'tt\askorobogatko')
-                    page.fill('#ad-query', r'TT\askorobogatko')
+                    page.fill('#ad-query', r'TT\existing')
                     expect(page.locator('#ad-all')).to_be_hidden()
                     expect(page.locator('.user-ad-result')).to_have_count(0)
+                    page.locator('#ad-find').click()
+                    expect(page.locator('.user-ad-result')).to_contain_text('Уже на портале')
+                    page.locator('.user-ad-result').click()
+                    expect(page.locator('#user-editor h2')).to_have_text(account.username)
                 finally:
                     browser.close()
 

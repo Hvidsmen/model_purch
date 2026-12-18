@@ -56,6 +56,28 @@ class UserPortalTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn('__all__', form.errors)
 
+    def test_portal_finds_domain_login_without_saved_name_and_links_duplicate(self):
+        account = User.objects.create(username=r'daichi\askorobagatko')
+        url = reverse('portal_users')
+        for q in ('Скоро', 'скоро', 'Skoro', r'DAICHI\ASkorobagatko'):
+            self.assertEqual(list(self.client.get(url, {'q': q}).context['catalog']), [account])
+        posted = self.local_data(username=r'DAICHI\ASkorobagatko', password1='', password2='')
+        response = self.client.post(url + '?q=unrelated', posted)
+        self.assertContains(response, f'href="{url}?edit={account.pk}#user-editor"')
+        self.assertContains(response, 'Открыть существующую карточку')
+        account.refresh_from_db()
+        self.assertEqual(account.last_name, '')
+        self.assertEqual(User.objects.filter(username__iexact=account.username).count(), 1)
+
+    def test_directory_marks_existing_account_in_correct_domain_only(self):
+        account = User.objects.create(username=r'DAICHI\ASkorobagatko')
+        rows = [{'username': domain + r'\askorobagatko', 'full_name': 'Скоробагатько Алёна'}
+                for domain in ('daichi', 'tt')]
+        with patch('base.user_views.search_accounts', return_value=rows):
+            response = self.client.get(reverse('portal_directory_search'), {'q':'Скоро'})
+        self.assertEqual(response.json()['users'], [dict(rows[0], portal_id=account.pk), rows[1]])
+        self.assertNotIn('portal_id', rows[0])
+
     def test_search_and_directory_access(self):
         User.objects.create(username='needle-user', first_name='Нужный')
         response = self.client.get(reverse('portal_users'), {'q': 'Нужный'})

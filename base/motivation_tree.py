@@ -10,6 +10,7 @@ from .access import (BRANCH_DIRECTOR, DEPUTY_DIRECTOR, POLITICIAN, SALES, CURATO
                      ROLES)
 from .models import GroupProjectAccess, PortalReportGroup
 from .project_catalog import group_roles
+from .directory_search import search_terms
 
 OFFICE = 'Бэк-офис'
 LEADERS = (BRANCH_DIRECTOR, DEPUTY_DIRECTOR)
@@ -138,6 +139,7 @@ def prepare_editor(request, form, entries, branches):
 def tree(request, accounts, entries, branches, roles, selected):
     by_role = request.GET.get('view') == 'roles'
     query = normalized(request.GET.get('q', '')[:150])
+    terms = list(search_terms(query))
     params = request.GET.copy()
     for key in ('edit', 'person', 'branch', 'add_role'):
         params.pop(key, None)
@@ -165,7 +167,9 @@ def tree(request, accounts, entries, branches, roles, selected):
         search = [title, role, label]
         if user:
             search.extend((user.username, user.email, user.get_full_name(), user.last_name+' '+user.first_name))
-        if query and not all(word in normalized(' '.join(search)) for word in query.split()):
+        text = normalized(' '.join(search))
+        login = normalized(user.username + ' ' + user.email) if user else ''
+        if query and not all(word in text or (latin and latin in login) for word, latin in terms):
             return
         identity = user.pk if user else token
         visible.add(identity)
