@@ -208,6 +208,28 @@ class TodayProgressTests(SimpleTestCase):
         self.assertEqual(context['today_department'][0]['fact'],100)
         self.assertEqual(context['today_department'][0]['ratio'],D(2)/3)
 
+    def test_branch_highlight_uses_period_threshold_and_skips_first_quarter(self):
+        from types import SimpleNamespace
+        from django.template.loader import render_to_string
+        from .services.shareholder_today import enrich
+        for period,ratio,threshold,low in [
+            ('3 квартал',D('.6337'),D('.8'),True),
+            ('3 квартал',D('.85'),D('.9'),True),
+            ('3 квартал',D('.8'),D('.8'),False),
+            ('1 квартал',D('.5'),D('.8'),False),
+            ('Год',None,D('.8'),False),
+            ('Год',D('.5'),None,False),
+        ]:
+            with self.subTest(period=period,ratio=ratio,threshold=threshold):
+                metric=dict(subdivision='A',year=2026,period=period,ratio=ratio)
+                ledger=dict(rows=[],payout_threshold=threshold,sections=[
+                    dict(kind='Политики',data=dict(coefficient_performance=[metric]))])
+                context={"presentation":{"total":D(0),"possible":D(0)},"ledger":ledger}
+                enrich(context,ledger,{'goals':[],'period_cards':[]},QueryDict('author=One'),SimpleNamespace())
+                html=render_to_string('admin_motivation/reports_next/_shareholder_today.html',context)
+                self.assertIn('<span>Политики · A</span>',html)
+                self.assertEqual('class="today-plan today-low"' in html,low)
+
     def test_progress_is_bounded_and_missing_values_stay_empty(self):
         self.assertEqual(progress(None),0)
         self.assertEqual(progress(D(-1)),0)
