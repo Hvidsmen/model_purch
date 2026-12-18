@@ -178,7 +178,7 @@
    const response = await fetch(url, {credentials: 'same-origin', signal});
    const data = await response.json();
    if (!response.ok) throw new Error(data.error || 'Поиск недоступен.');
-   if (!data.pending) return data.users;
+   if (!data.pending) return data;
    progress(data.message + ' Ожидание: ' + Math.floor((Date.now() - started) / 1000) + ' с.');
    await new Promise(resolve => setTimeout(resolve, 1500));
   }
@@ -208,11 +208,12 @@
     controller.signal.addEventListener('abort', abort);
     const timer = setTimeout(abort, 150000);
     try {
-     const users = await lookup(name, term, timeout.signal, message => {
+     const result = await lookup(name, term, timeout.signal, message => {
       if (total === 1 && pending === controller) status.textContent = message;
      });
      if (pending !== controller) return;
-     if (!users) throw new Error('Время ожидания истекло.');
+     if (!result) throw new Error('Время ожидания истекло.');
+     const users = result.users;
      for (const user of users) {
       if (seen.has(user.username)) continue;
       seen.add(user.username);
@@ -220,7 +221,7 @@
      }
      if (total === 1) {
       status.textContent = !users.length
-       ? 'Совпадений нет. ' + (allDomainsAvailable() ? 'Попробуйте поиск во всех доменах.' : 'Проверьте фамилию или логин.')
+       ? 'Совпадений нет. ' + (result.checked ? result.checked + ' ' : '') + (allDomainsAvailable() ? 'Попробуйте поиск во всех доменах.' : 'Проверьте фамилию или логин.')
        : users.some(user => user.match === 'similar')
         ? 'Похожие ФИО показаны ниже. Сверьте имя и логин перед выбором.'
         : 'Выберите сотрудника, затем назначьте роль и сохраните карточку.';

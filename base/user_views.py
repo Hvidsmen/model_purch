@@ -276,6 +276,7 @@ def directory_email(request):
         return JsonResponse({'error': 'Не удалось прочитать почту из AD. Проверьте доступ к домену.'}, status=503)
 
 
+@never_cache
 @require_GET
 def directory(request):
     if not can_access(request.user, 'admin'):
@@ -289,6 +290,11 @@ def directory(request):
             options['domain'] = request.GET['domain'][:150]
         results = search_accounts(query, **options)
         if not results:
+            from .directory_surname import _name_filter
+            if _name_filter(query):
+                _, latin = next(search_terms(query))
+                login_hint = f' и логин «{latin}»' if len(latin) >= 3 else ''
+                return JsonResponse({'users': [], 'checked': f'Проверены ФИО «{query}»{login_hint}.'})
             return JsonResponse({'users': []})
         names = Q()
         for row in results:

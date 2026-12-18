@@ -527,6 +527,7 @@ class PortalLoginBrowserTests(StaticLiveServerTestCase):
                     page.fill('#ad-query', 'Скоро')
                     page.locator('#ad-find').click()
                     expect(page.locator('#ad-status')).to_contain_text('Совпадений нет')
+                    expect(page.locator('#ad-status')).to_contain_text('логин «skoro»')
                     page.locator('#ad-all').click()
                     expect(page.locator('#ad-status')).to_contain_text('3 из 3')
                     expect(page.locator('#ad-status')).to_contain_text('OFFLINE')
