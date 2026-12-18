@@ -55,10 +55,11 @@ def enrich(context,ledger,display,query,run):
         key = metric['branch'], str(metric.get('year'))
         code = period_code(metric['period'])
         detail = plans[metric['kind']].get(code, {}).get(key, {})
+        families = detail.get('families') or [{'label': name} for name in GROUPS]
         context['today_plan_details'].append({
             'period': labels.get(code, metric['period']) if ledger.get('original_rules') else metric['period'],
             'department': metric, 'employee': detail.get('employee', {}),
-            'families': detail.get('families') or [{'label': name} for name in GROUPS],
+            'families': [row for row in families if row['label'] != 'Остальное'],
         })
     context['today_plan_periods'] = [
         dict(label=label, goals=[g for g in goals if period_code(g['period']) == code],
