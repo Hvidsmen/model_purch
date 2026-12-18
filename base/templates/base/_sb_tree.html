@@ -29,6 +29,7 @@
     {% for item in level.users %}
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px;gap:8px">
       <a href="?{{ filter_query }}&amp;edit={{ item.pk }}#user-editor">{{ item.get_full_name|default:item.username }}{% if item.get_full_name %} · {{ item.username }}{% endif %}{% if not item.is_active %} · Отключён{% endif %}</a>
+      {% include 'base/_list_invite.html' with account=item %}
       {% include 'base/_employee_preview.html' %}
       {% if level.key != 'owners' %}
       <form method="post">{% csrf_token %}

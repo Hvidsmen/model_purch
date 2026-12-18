@@ -140,6 +140,11 @@ def users(request):
             messages.error(request, 'Адрес изменился. Проверьте получателя и повторите отправку.')
         else:
             invite(request, editing)
+        if request.POST.get('source') == 'list':
+            if request.headers.get('Accept') == 'application/json':
+                result = list(messages.get_messages(request))[-1]
+                return JsonResponse({'message': str(result), 'level': result.level_tag})
+            return redirect(request.get_full_path())
         return redirect(editor_url(editing))
     form = UserForm(request.POST if request.method == 'POST' else None, actor=request.user, instance=editing, initial={'is_active': True} if not editing else None)
     tree_mode = project == 'motivation'

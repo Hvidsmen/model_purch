@@ -26,3 +26,12 @@
 .org-actions{font-size:11px;text-align:right}
 .org-tree .user-hint{padding-left:22px}
 .org-tree a:hover{text-decoration:underline}
+
+.user-card footer{flex-wrap:wrap;max-width:100%}
+.list-invite{display:grid;max-width:min(100%,210px);min-width:0;gap:2px;font-size:12px;overflow-wrap:anywhere}
+.list-invite small{font-size:11px;color:#64728a}
+.list-invite .user-text-button{text-align:inherit}
+.list-invite [role=status]:empty{display:none}
+.list-invite .success{color:#176847}
+.list-invite .error,.list-invite .warning{color:#993716}
+.org-actions{max-width:100%}

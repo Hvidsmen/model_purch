@@ -17,3 +17,29 @@
  };
  form.addEventListener('input',refresh);form.addEventListener('change',refresh);
 })();
+
+document.querySelectorAll('.list-invite').forEach(form => {
+ form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = form.querySelector('button');
+  if (button.disabled) return;
+  const status = form.querySelector('[role=status]');
+  button.disabled = true;
+  status.className = '';
+  status.textContent = 'Отправляем…';
+  try {
+   const response = await fetch(window.location.href, {
+    method: 'POST', body: new FormData(form), headers: {Accept: 'application/json'}
+   });
+   if (!response.ok) throw new Error();
+   const data = await response.json();
+   status.className = data.level;
+   status.textContent = data.message;
+  } catch {
+   status.className = 'error';
+   status.textContent = 'Не удалось подтвердить отправку. Проверьте соединение.';
+  } finally {
+   button.disabled = false;
+  }
+ });
+});

@@ -7,6 +7,7 @@
   </div>
   <div class="org-actions">
     <a href="{{ item.url }}">{% if item.user %}Настроить →{% elif item.role == 'Бэк-офис' %}Создать учётную запись{% else %}Предоставить доступ{% endif %}</a>
+    {% include 'base/_list_invite.html' with account=item.user edit_url=item.url %}
     {% if item.user.is_active and item.user.pk != request.user.pk %}
     <form method="post" action="{% url 'portal_user_preview' %}">{% csrf_token %}<input type="hidden" name="user" value="{{ item.user.pk }}"><button type="submit" class="user-text-button">Посмотреть как сотрудник</button></form>
     {% endif %}
