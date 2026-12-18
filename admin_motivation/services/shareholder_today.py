@@ -77,7 +77,7 @@ def enrich(context,ledger,display,query,run):
             'period': labels.get(code, metric['period']) if ledger.get('original_rules') else metric['period'],
             'department': metric, 'employee': detail.get('employee', {}),
             'families': [dict(row, potential_bonus=bonuses.get((metric['kind'], *key, code, row['label'])))
-                         for row in families if row['label'] != 'Остальное'],
+                         for row in families],
         })
     context['today_plan_periods'] = [
         dict(label=label, goals=[g for g in goals if period_code(g['period']) == code],

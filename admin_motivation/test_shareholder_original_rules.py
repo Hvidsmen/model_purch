@@ -147,13 +147,13 @@ class OriginalSnapshotTests(TestCase):
                 self.assertContains(page, '+ к годовой премии, ' + currency)
                 details = page.context['today_plan_details']
                 self.assertEqual([[r['potential_bonus'] for r in d['families']] for d in details],
-                                 [[value, None, None] for value in expected])
+                                 [[value, None, None, None] for value in expected])
                 self.assertEqual(page.context['presentation']['potential_bonus'], amount)
 
     def test_today_splits_potential_by_planning_family(self):
         products = self.run.chunks.get(dataset='report_pol')
         gates = self.run.chunks.get(dataset='eligibility_pol')
-        for label, amount in [('2. VRF', 60), ('3. PROF', 25), ('3. PROF ACC', 15)]:
+        for label, amount in [('2. VRF', 60), ('3. PROF', 25), ('3. PROF ACC', 15), ('Другие', 12)]:
             quarter = dict(row('3', amount, 0), ГруппаПлановПродаж=label)
             year = dict(row('5', 10, 10), ГруппаПлановПродаж=label)
             products.payload.extend([quarter, year])
@@ -164,7 +164,7 @@ class OriginalSnapshotTests(TestCase):
                                                     'period':'3','currency':'USD'})
         detail, = page.context['today_plan_details']
         amounts = {r['label']:r['potential_bonus'] for r in detail['families']}
-        self.assertEqual(amounts, {'RAC':300, 'VRF':60, 'PROF':40})
+        self.assertEqual(amounts, {'RAC':300, 'VRF':60, 'PROF':40, 'Остальное':12})
         self.assertEqual(sum(amounts.values()), page.context['presentation']['potential_bonus'])
 
     def test_worker_requires_and_saves_year_gates_before_publication(self):

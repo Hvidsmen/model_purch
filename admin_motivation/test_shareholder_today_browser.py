@@ -89,8 +89,11 @@ class TodayBrowserTests(TestCase):
                 expect(panel.locator('section')).to_have_count(2)
                 for section in panel.locator('section').all():
                     expect(section.locator('thead th').last).to_have_text('+ к годовой премии, USD')
-                    expect(section.locator('tbody td:last-child')).to_have_count(3)
-                    expect(section.locator('tbody th')).to_have_text(['RAC','VRF','PROF'])
+                    expect(section.locator('tbody td:last-child')).to_have_count(4)
+                    expect(section.locator('tbody th')).to_have_text(['RAC','VRF','PROF','Остальное'])
+                    other = section.locator('tbody tr').last
+                    expect(other.locator('td')).to_have_count(1)
+                    expect(other.locator('td')).to_have_attribute('data-label', '+ к годовой премии, USD')
                 for label in panel.locator('tbody th').all():
                     expect(label).to_be_visible()
                     expect(label).to_have_css('color', 'rgb(85, 66, 126)')
