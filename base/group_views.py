@@ -1,5 +1,5 @@
-from .sb_access import group_label
-from .project_catalog import selector, group_roles
+from .sb_access import GROUP_LABELS, group_label
+from .project_catalog import selector, group_roles, group_in_project
 from . import project_access_forms as project_forms
 from django import forms
 from django.contrib.auth.models import Group, User
@@ -143,7 +143,7 @@ def groups(request):
         from django.urls import reverse
         return redirect(reverse('portal_user_groups') + project_context['project_query'])
     catalog = list(Group.objects.exclude(name__in=ROLES).select_related('portal_scope__employee_type').prefetch_related('project_access', 'user_set', 'portal_scope__subdivisions__merged_into').order_by('name'))
-    catalog = [row for row in catalog if not project or project in group_roles(row)]
+    catalog = [row for row in catalog if group_in_project(row, project)]
     for row in catalog:
         row.display_name = group_label(row.name)
         row.planning_sales_groups=sorted({value for grant in row.project_access.all() if grant.project=='sales_planning' and grant.role=='Планировщик' for value in grant.sales_plan_groups})
@@ -153,8 +153,11 @@ def groups(request):
         legacy = scope.portal_role if scope else ''
         row.project_access_configured = scope is not None or bool(overrides)
         row.project_access_label = ' · '.join(PROJECT_LABELS[project] + ': ' + role for project, allowed in PROJECT_ROLES.items() if (role := overrides.get(project, legacy_project_role(legacy,project) or ''))) or 'Нет доступа'
-        if project:
-            row.project_access_label = PROJECT_LABELS[project] + ': ' + group_roles(row)[project]
+        if project and (role := group_roles(row).get(project)):
+            row.project_access_label = PROJECT_LABELS[project] + ': ' + role
+        elif row.name in GROUP_LABELS and (project or not row.project_access_configured):
+            row.project_access_configured = True
+            row.project_access_label = 'Для входа нужен доступ к проекту «Портал SB»'
         row.reporting_branches = sorted({(branch.merged_into or branch).subdivision_key for branch in scope.subdivisions.all()}) if scope else []
     configured = sum(row.project_access_configured for row in catalog)
     return render(request, 'base/user_groups.html', {**project_context, 'form': form, 'editing': group, 'catalog': catalog, 'configured': configured})

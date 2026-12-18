@@ -17,6 +17,20 @@ class UserPortalTests(TestCase):
         data.update(overrides)
         return data
 
+    def test_domain_admin_can_save_own_email_without_losing_session(self):
+        actor = User.objects.create_user(r'daichi\admin-test')
+        actor.groups.add(Group.objects.get_or_create(name=ADMIN)[0])
+        self.client.force_login(actor)
+        url = reverse('portal_users') + f'?edit={actor.pk}'
+        response = self.client.post(url, {
+            'user': actor.pk, 'email': 'admin@example.org', 'is_active': 'on', 'portal_role': ADMIN,
+        }, follow=True)
+        self.assertEqual(response.status_code, 200)
+        actor.refresh_from_db()
+        self.assertEqual(actor.email, 'admin@example.org')
+        self.assertEqual(self.client.session['_auth_user_id'], str(actor.pk))
+        self.assertFalse(actor.has_usable_password())
+
     def test_sb_group_labels_preserve_technical_names_and_assignments(self):
         from .sb_access import SECTIONS, LEVELS, PLANS, group_name, group_label
         for code, title in SECTIONS.items():
@@ -38,6 +52,14 @@ class UserPortalTests(TestCase):
             url = reverse('portal_user_groups')
             edit = self.client.get(url, {'edit':group.pk})
             self.assertEqual(edit.context['form']['name'].value(), group_label(group.name))
+        params = {'project': 'split_monitoring'}
+        choices = dict(self.client.get(reverse('portal_users'), params).context['filters'].fields['group'].choices)
+        directory = self.client.get(reverse('portal_user_groups'), params)
+        for group in groups[:-1]:
+            self.assertEqual(choices[str(group.pk)], group_label(group.name))
+            self.assertContains(directory, group_label(group.name))
+        self.assertNotIn(str(groups[-1].pk), choices)
+        self.assertNotContains(directory, 'Своя группа')
         from .group_views import ReportGroupForm
         form = ReportGroupForm({'name':group_label('prof_editors'), 'portal_role':''}, group=groups[1], actor=self.admin)
         self.assertTrue(form.is_valid(), form.errors)
