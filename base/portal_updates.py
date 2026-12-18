@@ -24,10 +24,32 @@ def availability():
     return True, ''
 
 
+CALCULATION_BUSY = ('Обновление не запущено. Сейчас выполняется или ожидает запуска основной расчёт '
+                    'мотивации. После его завершения повторите обновление.')
+
+
+def calculation_busy():
+    from admin_motivation.models import MainCalculationJob
+    return MainCalculationJob.objects.filter(pk=1, last_run__state__in=('queued', 'running')).exists()
+
+
+def update_in_progress():
+    """Called under dispatch.lock. A browser reservation alone cannot stop the portal."""
+    current = protocol.observe(root(), protocol.active(root()))
+    if not current:
+        return False
+    if current['status'] == 'queued':
+        request = protocol.read(protocol.run_directory(root(), current['id']) / 'request.json', {})
+        return bool(request.get('armed'))
+    return current['status'] == 'running' or bool(current.get('maintenance'))
+
+
 def create(actor, *, sb_only=False):
     available, reason = availability()
     if not available:
         raise ValueError(reason)
+    if calculation_busy():
+        raise ValueError(CALCULATION_BUSY)
     return protocol.create(root(), actor.pk, actor.get_full_name().strip() or actor.get_username(), sb_only=sb_only)
 
 
@@ -39,6 +61,11 @@ def launch(run_id):
             raise ValueError('Этот запуск уже заменён другим обновлением.')
         if current['status'] != 'queued':
             return current  # Idempotent retries never restart a running update.
+        # A calculation can start between browser reservation and Windows dispatch.
+        if calculation_busy():
+            protocol.update(root(), run_id, status='failed', error=CALCULATION_BUSY,
+                            detail=CALCULATION_BUSY, finished_at=protocol.utcnow())
+            raise ValueError(CALCULATION_BUSY)
         request_path = protocol.run_directory(root(), run_id) / 'request.json'
         protocol.write(request_path, {**protocol.read(request_path, {}), 'armed': True})
         try:

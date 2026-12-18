@@ -124,6 +124,73 @@ class MainJobTests(TestCase):
         run.refresh_from_db()
         self.assertEqual(run.state, 'failed')
 
+    def test_da_and_sb_updates_cannot_interrupt_a_calculation(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from base import portal_updates
+        from scripts import portal_update_state as protocol
+        with TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)), patch.object(
+                portal_updates, 'windows_supported', return_value=True), patch.object(
+                portal_updates.subprocess, 'run') as command:
+            protocol.write(Path(folder) / '.local' / 'browser-updates.json',
+                           dict(root=folder, task_name='update', portal_task_name='portal'))
+            for sb_only in (False, True):
+                update, _, _ = portal_updates.create(self.user, sb_only=sb_only)
+                run = service.start(self.user)
+                with self.assertRaisesMessage(ValueError, 'основной расчёт'):
+                    portal_updates.launch(update['id'])
+                self.assertEqual(protocol.active(folder)['status'], 'failed')
+                run.state = 'running'
+                run.save()
+                with self.assertRaisesMessage(ValueError, 'основной расчёт'):
+                    portal_updates.create(self.user, sb_only=sb_only)
+                self.terminal(run)
+            command.assert_not_called()
+
+    def test_update_defers_daily_run_without_losing_trigger(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts import portal_update_state as protocol
+        self.job.mode = 'daily'
+        self.job.enabled = True
+        self.job.save()
+        with TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)), patch.object(
+                service, 'prepared_token', return_value='daily-1'):
+            protocol.write(Path(folder) / '.local' / 'browser-updates.json',
+                           dict(root=folder, task_name='update', portal_task_name='portal'))
+            update, _, _ = protocol.create(folder, self.user.pk, 'Admin')
+            protocol.write(protocol.run_directory(folder, update['id']) / 'request.json', {'armed':True})
+            self.assertIsNone(service.tick())
+            protocol.update(folder, update['id'], status='running')
+            self.assertIsNone(service.tick())
+            with self.assertRaisesMessage(ValidationError, 'обновление портала'):
+                service.start(self.user)
+            self.job.refresh_from_db()
+            self.assertFalse(self.job.last_trigger)
+            protocol.update(folder, update['id'], status='completed')
+            run = service.tick()
+            self.assertIsNotNone(run)
+            self.terminal(run)
+            self.assertIsNone(service.tick())
+
+    def test_interrupted_run_correlates_only_nearby_stop_without_actor_data(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts import portal_update_state as protocol
+        from .services.calculation_failure import diagnostic
+        run = self.stale_run()
+        run.stage = 'Расчёт прерван · ' + run.stage
+        run.metadata['progress_at'] = 1800000000
+        with TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)):
+            path = protocol.run_directory(folder, 'a'*32) / 'status.json'
+            moment = timezone.datetime.fromtimestamp(1800000008, tz=timezone.get_current_timezone())
+            protocol.write(path, dict(started_at='test', actor='private', events=[
+                dict(stage='stop', at=moment.isoformat())]))
+            self.assertIn('Через 8 с', diagnostic(run))
+            self.assertNotIn('private', diagnostic(run))
+            run.metadata['progress_at'] -= 3600
+            self.assertNotIn('запросило остановку', diagnostic(run))
+
     def test_center_shows_both_independent_jobs_and_settings(self):
         page=self.client.get(reverse('motivation_main_calculations'))
         self.assertContains(page,'Основной расчёт · 2026')
