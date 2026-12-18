@@ -25,7 +25,9 @@ class DirectoryPending(RuntimeError):
 
 def _load_catalog(domain, server, exact, key, dns_domain=""):
     command = [sys.executable, '-m', 'base.windows_domains', server, exact] if domain == '__forest__' else [sys.executable, '-m', 'base.directory_search', domain, server, exact]
-    if dns_domain:
+    if key.startswith('portal-display-users:'):
+        command.extend([dns_domain, 'display'])
+    elif dns_domain:
         command.append(dns_domain)
     try:
         process = subprocess.run(command, capture_output=True, timeout=15 if domain == '__forest__' else 120, check=False)
@@ -36,7 +38,7 @@ def _load_catalog(domain, server, exact, key, dns_domain=""):
     if process.returncode:
         try:
             detail = json.loads(getattr(process, 'stdout', b'').decode('utf-8')).get('error', {})
-            if detail.get('stage') in {'LookupAccountNameW', 'LookupAccountSidW', 'NetGetDCName', 'NetUserEnum', 'DsEnumerateDomainTrustsW'} and isinstance(detail.get('code'), int):
+            if detail.get('stage') in {'LookupAccountNameW', 'LookupAccountSidW', 'NetGetDCName', 'NetUserEnum', 'NetQueryDisplayInformation', 'DsEnumerateDomainTrustsW'} and isinstance(detail.get('code'), int):
                 raise WindowsDirectoryError(detail['stage'], detail['code'])
         except (ValueError, AttributeError):
             pass
@@ -148,9 +150,17 @@ def search_accounts(query, *, background=False, domain=None):
         if hits or not background or '\\' in query or '@' in query or not re.fullmatch('[a-zA-Z]{3,}', term):
             return hits
     catalog = _catalog(domain, server, '', key, '' if server else dns_domain, background)
+    interactive = background and '\\' not in query and '@' not in query
+    hits = _matches(catalog, term, suggest=interactive)
+    if interactive and (not hits or hits[0].get('match') == 'similar'):
+        # The Windows display list can include names missing from NetUserEnum.
+        display_key = 'portal-display-users:' + domain.casefold() + ':' + server.casefold()
+        display = _catalog(domain, server, '', display_key, '' if server else dns_domain, background)
+        if display:
+            return _matches(display, term) or hits
     if not catalog:
         raise RuntimeError('Windows не вернула активных сотрудников. Проверьте домен и права службы портала на чтение каталога.')
-    return _matches(catalog, term, suggest=background and '\\' not in query and '@' not in query)
+    return hits
 
 
 def _catalog(domain, server, exact, key, dns_domain, background):
@@ -191,13 +201,14 @@ def _rediscover_controller(api, domain, dns_domain):
             api.NetApiBufferFree(info)
 
 
-def _read_windows_accounts(domain, configured_server='', exact='', dns_domain=''):
+def _read_windows_accounts(domain, configured_server='', exact='', dns_domain='', source=''):
     if exact:
         return lookup_account(domain, exact)
     api = ctypes.WinDLL('Netapi32.dll')
     api.NetApiBufferFree.argtypes = [ctypes.c_void_p]
+    reader = _display_users if source == 'display' else _enumerate_users
     if configured_server:
-        return _enumerate_users(api, domain, '\\\\' + configured_server.lstrip('\\'))
+        return reader(api, domain, '\\\\' + configured_server.lstrip('\\'))
     buffer = ctypes.c_void_p()
     api.NetGetDCName.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
     api.NetGetDCName.restype = wintypes.DWORD
@@ -210,14 +221,50 @@ def _read_windows_accounts(domain, configured_server='', exact='', dns_domain=''
             server = ctypes.wstring_at(buffer)
         finally:
             api.NetApiBufferFree(buffer)
-        return _enumerate_users(api, domain, server)
+        return reader(api, domain, server)
     except WindowsDirectoryError as error:
         if error.code not in (53, 1311, 1355, 1722):
             raise
         alternate = _rediscover_controller(api, domain, dns_domain)
         if not alternate or alternate.casefold() == (server or '').casefold():
             raise
-        return _enumerate_users(api, domain, alternate)
+        return reader(api, domain, alternate)
+
+
+def _display_users(api, domain, server):
+    class DisplayUser(ctypes.Structure):
+        _fields_ = [('name', wintypes.LPWSTR), ('comment', wintypes.LPWSTR),
+                    ('flags', wintypes.DWORD), ('full_name', wintypes.LPWSTR),
+                    ('user_id', wintypes.DWORD), ('next_index', wintypes.DWORD)]
+
+    query = api.NetQueryDisplayInformation
+    query.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+                      wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(ctypes.c_void_p)]
+    query.restype = wintypes.DWORD
+    index = scanned = 0
+    results = []
+    while True:
+        read, buffer = wintypes.DWORD(), ctypes.c_void_p()
+        status = query(server, 1, index, 1000, 262144, ctypes.byref(read), ctypes.byref(buffer))
+        try:
+            if status not in (0, 234):  # ERROR_MORE_DATA
+                raise WindowsDirectoryError('NetQueryDisplayInformation', status)
+            rows = ctypes.cast(buffer, ctypes.POINTER(DisplayUser))
+            for i in range(read.value):
+                user = rows[i]
+                # UF_NORMAL_ACCOUNT, excluding UF_ACCOUNTDISABLE.
+                if user.name and user.flags & 0x200 and not user.flags & 2:
+                    results.append({'username': (domain + '\\' + user.name).casefold(),
+                                    'full_name': user.full_name or ''})
+            if status == 0:
+                return results
+            scanned += read.value
+            if not read.value or scanned >= 50000 or rows[read.value - 1].next_index == index:
+                raise RuntimeError('Не удалось дочитать список пользователей Windows.')
+            index = rows[read.value - 1].next_index
+        finally:
+            if buffer:
+                api.NetApiBufferFree(buffer)
 
 
 def _enumerate_users(api, domain, server):

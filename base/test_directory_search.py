@@ -36,6 +36,7 @@ class DirectorySearchTests(SimpleTestCase):
                   [{'username': r'daichi\abolshov', 'full_name': ''}])
         self.assertEqual(search_accounts('Бол', domain='DAICHI', background=True)[0]['match'], 'latin')
         cache.set('portal-domain-users:daichi:dc.example.test', [])
+        cache.set('portal-display-users:daichi:dc.example.test', [])
         with self.assertRaisesRegex(RuntimeError, 'не вернула активных'):
             search_accounts('Бол', domain='DAICHI', background=True)
 
@@ -48,6 +49,27 @@ class DirectorySearchTests(SimpleTestCase):
         self.assertEqual(search_accounts('Skoro', background=True), [row])
         self.assertEqual(search_accounts(r'DAICHI\Skoro', background=True), [])
         self.assertEqual(search_accounts('Skoro'), [])
+
+    def test_partial_name_uses_second_windows_list_when_login_missing_from_catalog(self):
+        from .directory_search import DirectoryPending, _jobs
+        from concurrent.futures import Future
+        row = {'username': r'daichi\askorobagatko', 'full_name': 'Скоробагатько Алёна'}
+        key = 'portal-domain-users:daichi:dc.example.test'
+        cache.set(key, [{'username': r'daichi\auser', 'full_name': 'Другой'}])
+        cache.set(key + ':login:askorobagatko', [row])
+        self.assertEqual(search_accounts(r'DAICHI\ASkorobagatko', background=True), [row])
+        job = Future()
+        self.addCleanup(_jobs.clear)
+        with patch('base.directory_search._workers.submit', return_value=job) as submit:
+            with self.assertRaises(DirectoryPending):
+                search_accounts('скоро', background=True)
+            fn, *args = submit.call_args.args
+            response = SimpleNamespace(returncode=0, stdout=json.dumps([row]).encode())
+            with patch('base.directory_search.subprocess.run', return_value=response) as run:
+                job.set_result(fn(*args))
+                self.assertEqual(run.call_args.args[0][-5:], ['DAICHI', 'dc.example.test', '', '', 'display'])
+            self.assertEqual(search_accounts('скоро', background=True), [row])
+            submit.assert_called_once()
 
     def test_timeout_returns_actionable_message_and_releases_lock(self):
         with patch('base.directory_search.subprocess.run', side_effect=subprocess.TimeoutExpired('worker', 10)):
@@ -208,6 +230,31 @@ class ControllerRetryTests(SimpleTestCase):
         dll = patch('base.directory_search.ctypes.WinDLL', return_value=self.api, create=True)
         dll.start()
         self.addCleanup(dll.stop)
+
+    def test_display_pages_follow_windows_index_and_skip_disabled_accounts(self):
+        import ctypes
+        from ctypes import wintypes
+        from .directory_search import _read_windows_accounts
+
+        class Row(ctypes.Structure):
+            _fields_ = [('name', wintypes.LPWSTR), ('comment', wintypes.LPWSTR),
+                        ('flags', wintypes.DWORD), ('full_name', wintypes.LPWSTR),
+                        ('user_id', wintypes.DWORD), ('next_index', wintypes.DWORD)]
+
+        pages = {0: Row('disabled', '', 0x202, 'Отключён', 1, 7),
+                 7: Row('machine$', '', 0x1000, '', 2, 20),
+                 20: Row('ASkorobagatko', '', 0x200, 'Скоробагатько Алёна', 3, 0)}
+
+        def read(server, level, index, limit, size, count, buffer):
+            self.assertEqual((server, level), (r'\\PDC', 1))
+            count._obj.value = 1
+            buffer._obj.value = ctypes.addressof(pages[index])
+            return 234 if index != 20 else 0
+
+        self.api.NetQueryDisplayInformation.side_effect = read
+        self.assertEqual(_read_windows_accounts('DAICHI', 'PDC', source='display'),
+                         [{'username': r'daichi\askorobagatko', 'full_name': 'Скоробагатько Алёна'}])
+        self.assertEqual(self.api.NetApiBufferFree.call_count, 3)
 
     def test_rpc_failure_rediscovers_dns_controller_once_and_frees_buffers(self):
         from .directory_search import _read_windows_accounts
