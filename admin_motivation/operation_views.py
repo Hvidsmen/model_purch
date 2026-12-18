@@ -105,6 +105,15 @@ def calculations(request):
     main_job=MainCalculationJob.objects.select_related('source_job','last_run').filter(pk=1).first() or MainCalculationJob(pk=1)
     main_form=MainJobForm(instance=main_job,auto_id="main_job_%s")
     main_action=request.POST.get('action','')
+    if request.method == 'POST' and main_action == 'recover_main_job':
+        from .services.main_worker import recover
+        if not can_access(request.user, 'motivation_admin'):
+            raise PermissionDenied
+        if main_job.last_run_id and request.POST.get('run_id') == str(main_job.last_run_id) and recover(main_job.last_run, legacy=True):
+            messages.success(request, 'Процесс отсутствует. Запуск отмечен прерванным. Можно запустить расчёт заново.')
+        else:
+            messages.warning(request, 'Отсутствие процесса не подтверждено или запуск изменился. Статус сохранён.')
+        return redirect(reverse('motivation_main_calculations')+'?year=2026')
     if request.method=='POST' and main_action in ('save_main_job','run_main_job'):
         try:
             if main_action=='run_main_job':
@@ -433,7 +442,13 @@ def main_job_monitor(request):
         checkpoint = run.metadata.get('progress_at')
         if isinstance(checkpoint, int):
             idle = max(0, int(now.timestamp()) - checkpoint)
-    return JsonResponse({'elapsed_seconds': elapsed, 'progress_age_seconds': idle,
+    from .services.main_worker import stale, worker_alive
+    check = allowed and stale(run)
+    return JsonResponse({'recover_id': str(run.pk) if check else None,
+        'worker_alive': worker_alive(run) if check else None,
+        'worker_pid': run.metadata.get('worker_pid') if check else None,
+        'sql_session_id': run.metadata.get('sql_session_id') if check else None,
+        'elapsed_seconds': elapsed, 'progress_age_seconds': idle,
         'checked_at': timezone.localtime(now, ZoneInfo('Europe/Moscow')).strftime('%H:%M:%S'),
         'state':run.state if run else 'unconfigured' if not job.owner_id else 'ready',
         'stage':run.stage if run else 'Настройте задание' if not job.owner_id else 'Готов к запуску',

@@ -68,6 +68,62 @@ class MainJobTests(TestCase):
     def terminal(self,run):
         ShareholderCalculation.objects.filter(pk=run.pk).update(state='completed',stage='Готово')
 
+    def stale_run(self):
+        from .services.main_worker import identity
+        import os
+        run = service.start(self.user)
+        run.state = 'running'
+        run.stage = 'Прогноз · Политики · сохранено строк: 421 000'
+        run.started_at = timezone.now() - timedelta(hours=23)
+        run.metadata = dict(identity(os.getpid()), progress_at=int(run.started_at.timestamp()))
+        run.save()
+        return run
+
+    def test_scheduler_releases_only_confirmed_missing_worker(self):
+        from .services import main_worker
+        run = self.stale_run()
+        self.assertTrue(main_worker.worker_alive(run))
+        for alive in (True, None):
+            with patch.object(main_worker, '_alive', return_value=alive):
+                service.tick()
+                run.refresh_from_db()
+                self.assertEqual(run.state, 'running')
+        with patch.object(main_worker, '_alive', return_value=False):
+            service.tick()
+        run.refresh_from_db()
+        self.assertEqual(run.state, 'failed')
+        self.assertIn('421 000', run.stage)
+        self.assertIsNotNone(run.completed_at)
+        self.assertNotEqual(service.start(self.user).pk, run.pk)
+
+    def test_stale_recovery_never_overwrites_new_progress_or_completion(self):
+        from .services import main_worker
+        run = self.stale_run()
+        with patch.object(main_worker, '_alive', return_value=False):
+            service.runner.progress(run, run.stage)
+            self.assertFalse(main_worker.recover(run))
+            self.terminal(run)
+            self.assertFalse(main_worker.recover(run))
+        run.refresh_from_db()
+        self.assertEqual(run.state, 'completed')
+
+    def test_legacy_recovery_requires_post_and_matching_run(self):
+        from .services import main_worker
+        run = self.stale_run()
+        run.metadata = {}
+        run.save()
+        url = reverse('motivation_main_calculations')
+        with patch.object(main_worker, '_legacy_alive', return_value=False) as check:
+            service.tick()
+            data = self.client.get(reverse('motivation_main_job_monitor')).json()
+            self.assertEqual(data['recover_id'], str(run.pk))
+            self.client.post(url, {'action':'recover_main_job', 'run_id':'other'})
+            check.assert_not_called()
+            self.client.post(url, {'action':'recover_main_job', 'run_id':str(run.pk)})
+            check.assert_called_once()
+        run.refresh_from_db()
+        self.assertEqual(run.state, 'failed')
+
     def test_center_shows_both_independent_jobs_and_settings(self):
         page=self.client.get(reverse('motivation_main_calculations'))
         self.assertContains(page,'Основной расчёт · 2026')

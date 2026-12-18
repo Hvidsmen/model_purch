@@ -13,6 +13,7 @@ from ..models import ShareholderCalculation,ShareholderSnapshot
 from .shareholder_allocation import author_weights
 from .shareholder_sql import private_sql,temporary_tables,fingerprint
 from . import shareholder_regions as regions
+from .main_worker import identity
 
 logger=logging.getLogger(__name__)
 from .shareholder_original_rules import RULE,enabled,performance_sql as original_performance_sql
@@ -50,10 +51,14 @@ def launch(run):
     try:
         directory.mkdir(parents=True,exist_ok=True)
         with (directory/(str(run.pk)+'.log')).open('ab') as log:
-            subprocess.Popen([sys.executable,str(Path(settings.BASE_DIR)/'manage.py'),'run_shareholder_calculation','--run',str(run.pk)],cwd=settings.BASE_DIR,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,close_fds=True,**kwargs)
+            process = subprocess.Popen([sys.executable,'-X','faulthandler',str(Path(settings.BASE_DIR)/'manage.py'),'run_shareholder_calculation','--run',str(run.pk)],cwd=settings.BASE_DIR,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,close_fds=True,**kwargs)
     except Exception:
         logger.exception('Shareholder worker launch failed: %s',run.pk)
         ShareholderCalculation.objects.filter(pk=run.pk,state='queued').update(state='failed',error='Не удалось запустить отдельный процесс расчёта.',stage='Ошибка запуска',completed_at=timezone.now())
+        return
+    if run.main_job_id:
+        ShareholderCalculation.objects.filter(pk=run.pk, state='queued').update(
+            metadata={**run.metadata, **identity(process.pid)})
 
 
 def progress(run,text):
@@ -184,8 +189,11 @@ def execute(run,connector=None):
     try:
         progress(run,'Подключение и проверка общего подготовленного факта')
         connection,cursor=(connector or connect_database)('vm-dwh','DataWH');connection.autocommit=True;connection.timeout=1800
-        cursor.execute("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'PortalMotivationCalculation',@LockMode=N'Shared',@LockOwner=N'Session',@LockTimeout=0;SELECT @r;")
-        if cursor.fetchone()[0]<0:raise ValidationError('Сейчас идёт подготовка факта или общий расчёт. Повторите отдельное задание позже.')
+        cursor.execute("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'PortalMotivationCalculation',@LockMode=N'Shared',@LockOwner=N'Session',@LockTimeout=0;SELECT @r, @@SPID;")
+        session = cursor.fetchone()
+        if run.main_job_id and len(session) > 1:
+            run.metadata['sql_session_id'] = int(session[1])
+        if session[0]<0:raise ValidationError('Сейчас идёт подготовка факта или общий расчёт. Повторите отдельное задание позже.')
         locked=True
         cursor.execute("SELECT r.RunId,r.CompletedAt,r.RowCount_ FROM motivation.PortalPreparedSalesActive a JOIN motivation.PortalPreparedSalesRun r ON r.RunId=a.RunId WHERE a.Id=1 AND r.State_=N'completed'")
         ready=cursor.fetchone()
@@ -353,7 +361,10 @@ def run_calculation(pk,connector=None):
     with transaction.atomic():
         run=ShareholderCalculation.objects.select_for_update().get(pk=pk)
         if run.state!='queued':raise ValidationError('Этот запуск уже принят в работу. Создайте новый расчёт.')
-        run.state='running';run.started_at=timezone.now();run.stage='Запуск';run.save(update_fields=['state','started_at','stage'])
+        run.state='running';run.started_at=timezone.now();run.stage='Запуск'
+        if run.main_job_id:
+            run.metadata.update(identity(os.getpid()), progress_at=int(run.started_at.timestamp()))
+        run.save(update_fields=['state','started_at','stage','metadata'])
     try:execute(run,connector)
     except Exception as error:
         reference=uuid4().hex[:12]
