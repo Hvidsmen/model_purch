@@ -4,6 +4,7 @@ from decimal import Decimal
 import re
 from urllib.parse import urlsplit
 from django.http import QueryDict
+from .version_thresholds import below_threshold, period_value
 
 ZERO = Decimal(0)
 
@@ -134,9 +135,13 @@ def present(kind, data, ledger=None, period='all'):
                           ('По коэффициентам', result.get('performance_matrix', {}))]:
         for row in matrix.get('rows', []):
             targets = []
-            for column, cell in zip(matrix['columns'], row['cells']):
+            for index, (column, cell) in enumerate(zip(matrix['columns'], row['cells'])):
                 if cell is None:
                     continue
+                if kind == 'team':
+                    threshold = period_value(ledger, row['year'], column['code'])
+                    low = below_threshold(column['code'], cell.get('ratio'), threshold)
+                    row['cells'][index] = cell = dict(cell, under_threshold=low)
                 plan, fact = cell.get('plan'), cell.get('fact')
                 targets.append({**cell, 'label': column['label'], 'code': column['code'],
                     'remaining': max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None else None})
@@ -278,14 +283,13 @@ def personal_details(ledger, query, *, period_codes=None):
             personal_target=data.get('personal_plan_targets',{}).get(period_code(label))
             if personal_target:plan,fact,ratio=(personal_target[key] for key in ('plan','fact','ratio'))
             remaining = max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None else None
-            from .version_thresholds import period_value
             threshold=period_value(ledger,query.get('year',ledger.get('payout_threshold_year')),period_code(label))
             first_quarter = period_code(label) == '1'
             goals.append({'period': display_period(label), 'kind': kind, 'branch':section.get('branch',''), 'plan': plan, 'fact': fact, 'ratio': ratio,
                 'remaining': remaining, 'first_quarter': first_quarter,
                 'threshold_remaining': max(plan * threshold - fact, ZERO) if not first_quarter and plan is not None and plan > 0 and fact is not None and threshold is not None else None,
                 'personal_plan':bool(personal_target),'global_scope':False if personal_target else data.get('global_subdivision_mode', False), 'threshold': threshold,
-                'under_threshold': not first_quarter and ratio is not None and threshold is not None and ratio < threshold,
+                'under_threshold': below_threshold(period_code(label), ratio, threshold),
                 'progress': min(max(ratio * 100, ZERO), Decimal(100)) if ratio is not None else ZERO,
                 'possible': block[13], 'calculated': block[17], 'bonus': block[18], 'reward_at_target': None,
                 'reward_reason': 'Выполнение считается по всему подразделению, а личная премия зависит от будущих личных отгрузок, товаров и ступеней скидки. Эти данные пока неизвестны.' if data.get('global_subdivision_mode') else 'В сохранённом расчёте нет отдельного прогноза премии при 100%. Для него нужно знать структуру будущих личных продаж и ставок.',

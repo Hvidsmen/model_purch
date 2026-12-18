@@ -2,7 +2,7 @@
 from decimal import Decimal
 from .reports_next import period_code
 from .minimum_plan_premium import lookup
-from .version_thresholds import period_value
+from .version_thresholds import below_threshold, period_value
 
 ZERO=Decimal(0)
 
@@ -62,7 +62,7 @@ def enrich(context,ledger,display,query,run):
         ratio=metric.get('ratio')
         department.append({**metric,'kind':kind,'branch':branch,'threshold':threshold,
             'first_quarter':code=='1','bar':progress(ratio),
-            'under_threshold':code!='1' and ratio is not None and threshold is not None and ratio<threshold,
+            'under_threshold':below_threshold(code, ratio, threshold),
             'threshold_bar':progress(threshold) if threshold is not None else None})
     from .today_average_rates import GROUPS
     from .premium_period_overview import PERIODS
