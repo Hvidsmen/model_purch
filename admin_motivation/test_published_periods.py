@@ -215,6 +215,9 @@ class PeriodTests(TestCase):
             with self.subTest(sql=active), patch.object(report_metrics, 'active', return_value=active):
                 data = reports.data_for(self.run, QueryDict('type=Политики&period=3'),
                                         personal=True, include_lifetime_total=True, include_family_pay=True)
+                from .services.shareholder_today import family_bonuses
+                self.assertEqual(family_bonuses(data)[('Политики','Д-Москва','2026','3','RAC')],
+                                 data['rows'][0]['potential_bonus'])
                 cards = tables(data)[0]['rows']
                 self.assertEqual([c['premium'] for c in cards], [1250, 1250, 0, 0, 0])
 

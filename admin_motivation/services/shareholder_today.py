@@ -11,6 +11,22 @@ def progress(ratio):
     return min(Decimal(120),max(ZERO,ratio*100))/Decimal('1.2') if ratio is not None else ZERO
 
 
+def family_bonuses(ledger):
+    """Use selected employee payments, independently of cumulative plan windows."""
+    from .today_average_rates import group
+    bonuses = {}
+    field = 'PotentialCatchup' + ledger.get('currency', 'RUB')
+    for section in ledger.get('sections', []):
+        for row in section['data'].get('_source_rows', []):
+            value = row.get(field)
+            if value is None:
+                continue
+            key = (section['kind'], row.get('Подразделение'), str(row.get('Год')),
+                   period_code(row['КварталМотивации']), group(row.get('ГруппаПлановПродаж')))
+            bonuses[key] = bonuses.get(key, ZERO) + Decimal(str(value))
+    return bonuses
+
+
 def enrich(context,ledger,display,query,run):
     selected_codes={column['code'] for column in display['period_columns']} if 'period_columns' in display else {'1','2','3','4','5'}
     goals=[]
@@ -50,6 +66,7 @@ def enrich(context,ledger,display,query,run):
     from .premium_period_overview import PERIODS
     labels = dict(PERIODS)
     plans = {section['kind']: section['data'].get('employee_plans', {}) for section in ledger.get('sections', [])}
+    bonuses = family_bonuses(ledger)
     context['today_plan_details'] = []
     for metric in department:
         key = metric['branch'], str(metric.get('year'))
@@ -59,7 +76,8 @@ def enrich(context,ledger,display,query,run):
         context['today_plan_details'].append({
             'period': labels.get(code, metric['period']) if ledger.get('original_rules') else metric['period'],
             'department': metric, 'employee': detail.get('employee', {}),
-            'families': [row for row in families if row['label'] != 'Остальное'],
+            'families': [dict(row, potential_bonus=bonuses.get((metric['kind'], *key, code, row['label'])))
+                         for row in families if row['label'] != 'Остальное'],
         })
     context['today_plan_periods'] = [
         dict(label=label, goals=[g for g in goals if period_code(g['period']) == code],
