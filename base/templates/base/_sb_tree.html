@@ -17,7 +17,7 @@
     {% csrf_token %}<input type="hidden" name="sb_section" value="{{ section.code }}">
     <label class="access-field" style="flex:1 1 190px;min-width:0">Сотрудник
       <select name="sb_account" required style="width:100%"><option value="">Выберите сотрудника</option>
-      {% for account in sb_accounts %}<option value="{{ account.pk }}">{{ account.last_name }} {{ account.first_name }} · {{ account.username }}</option>{% endfor %}
+      {% for account in sb_accounts %}<option value="{{ account.pk }}">{% if account.first_name or account.last_name %}{{ account.last_name }} {{ account.first_name }} · {% endif %}{{ account.username }}</option>{% endfor %}
       </select>
     </label>
     <label class="access-field">Доступ<select name="sb_level"><option value="viewers">Чтение</option><option value="editors">Изменение</option></select></label>

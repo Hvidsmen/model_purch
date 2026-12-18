@@ -2,7 +2,7 @@
 {% block title %}Пользователи · DA портал
 {% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'base/user_groups.css' %}?v=projects-20261024"><link rel="stylesheet" href="{% static 'base/users.css' %}?v=list-invite-1">
+<link rel="stylesheet" href="{% static 'base/user_groups.css' %}?v=projects-20261024"><link rel="stylesheet" href="{% static 'base/users.css' %}?v=sb-search-1">
 <section class="access-groups admin-user-list"><header class="access-groups-heading"><div><p class="access-eyebrow">Администрирование · Учётные записи</p><h1>Пользователи</h1><p>Одна учётная запись — отдельные права в каждом проекте.</p></div><a class="access-button access-secondary" href="{% url 'portal_user_groups' %}{{ project_query }}">Группы пользователей</a></header>
 {% include 'base/_project_catalog_tabs.html' %}
 {% if not editing %}{% for message in messages %}<p class="access-notice {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}{% endif %}
@@ -63,6 +63,6 @@
 {% if not editing and not request.portal_preview_user %}<label class="user-check"><input type="checkbox" name="invite_new" value="yes" {% if request.POST.invite_new == 'yes' %}checked{% endif %}> Отправить приглашение на эту почту после создания пользователя</label>{% endif %}
 {% elif field.name == 'is_active' %}<label class="user-check">{{ field }} {{ field.label }}</label>{{ field.errors }}{% else %}<label class="access-field">{{ field.label }}{{ field }}{{ field.errors }}{% if field.name == 'username' %}<small>Локальный логин или DOMAIN\login для Windows.</small>{% elif field.name == 'password1' %}<small>Для AD оставьте пустым.{% if editing %} Для локального пользователя пустое поле сохраняет текущий пароль.{% endif %}</small>{% elif field.name == 'report_author' %}<small>При выборе «Политик» заполняется ФИО пользователя. Можно исправить вручную.</small>{% endif %}</label>{% endif %}{% endfor %}
 <p class="access-explanation">Назначайте роль отдельно для каждого проекта. «Наследовать» использует группы или прежние права; персональное «Нет доступа» запрещает проект независимо от групп. Подразделения и автор сделки относятся только к Мотивации. Для «Планировщика» выберите группы планов продаж: они ограничивают доступ к номенклатуре и сценариям. При наследовании используются группы ответственности из групп доступа.</p><div class="access-form-footer admin-access-sticky"><button class="access-button" type="submit">{% if editing %}Сохранить изменения{% else %}Добавить пользователя{% endif %}</button>{% if editing %}<a href="{% url 'portal_users' %}{{ project_query }}">Отмена</a>{% endif %}</div></form></section></div></section>
-<script src="{% static 'base/user_groups.js' %}?v=20261021-auto-author" defer></script><script src="{% static 'base/admin_report_access.js' %}?v=project-roles-20261024" defer></script><script src="{% static 'base/users.js' %}?v=ad-mail-1" defer></script>
+<script src="{% static 'base/user_groups.js' %}?v=20261021-auto-author" defer></script><script src="{% static 'base/admin_report_access.js' %}?v=project-roles-20261024" defer></script><script src="{% static 'base/users.js' %}?v=sb-search-1" defer></script>
 <script src="{% static 'base/admin_ux.js' %}?v=list-invite-1" defer></script>
 {% endblock %}
