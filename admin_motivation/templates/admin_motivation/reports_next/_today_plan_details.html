@@ -7,7 +7,7 @@
       <div class="today-execution">
         <div>Подразделение<strong>{{ item.department.ratio|report_percent }}</strong></div>
         <div>Сотрудник<strong>{{ item.employee.ratio|report_percent }}</strong></div>
-        <div>До 100% плана<strong>{{ item.employee.remaining|report_cash }}</strong></div>
+        <div>До 100% плана сотрудника<strong>{{ item.employee.remaining|report_cash }}</strong></div>
       </div>
       <table aria-label="План сотрудника по направлениям">
         <thead><tr><th>Группа</th><th>План</th><th>Факт</th><th title="Выполнение плана">Вып., %</th><th>Остаток</th><th scope="col">+ к годовой премии, {{ ledger.currency }}</th></tr></thead>
