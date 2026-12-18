@@ -2,7 +2,7 @@ from . import motivation_tree, sb_access
 from .invitations import invite
 from django.urls import reverse
 from django.conf import settings
-from .project_catalog import selector, assigned_roles, group_roles
+from .project_catalog import selector, assigned_roles, group_in_project
 from . import project_access_forms as project_forms
 from django import forms
 from django.contrib import messages
@@ -117,7 +117,7 @@ class UserFilters(forms.Form):
             self.fields['role'].choices = [(role, role) for role in PROJECT_ROLES[project]]
         if project == 'motivation':
             self.fields['role'].choices.append((motivation_tree.OFFICE, motivation_tree.OFFICE))
-        self.catalog_groups = [group for group in Group.objects.exclude(name__in=ROLES).select_related('portal_scope').prefetch_related('project_access').order_by('name') if not project or project in group_roles(group)]
+        self.catalog_groups = [group for group in Group.objects.exclude(name__in=ROLES).select_related('portal_scope').prefetch_related('project_access').order_by('name') if group_in_project(group, project)]
         self.fields['group'].choices = [(str(group.pk), sb_access.group_label(group.name)) for group in self.catalog_groups] + [('none', 'Без группы')]
 
 
@@ -211,7 +211,7 @@ def users(request):
     branch_ids = {name: pk for pk, name in branches.items()} if tree_mode else {}
     for row in catalog:
         row.portal_role_label = ' · '.join(PROJECT_LABELS[key] + ': ' + role for key, role in row.catalog_assignments.items() if not project or key == project) or 'Без доступа'
-        row.catalog_groups = [group for group in row.groups.all() if group.name not in ROLES and (not project or project in group_roles(group))]
+        row.catalog_groups = [group for group in row.groups.all() if group.name not in ROLES and group_in_project(group, project)]
         for group in row.catalog_groups:
             group.display_name = sb_access.group_label(group.name)
         row.catalog_branches=[]

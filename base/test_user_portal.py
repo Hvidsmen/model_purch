@@ -38,6 +38,14 @@ class UserPortalTests(TestCase):
             url = reverse('portal_user_groups')
             edit = self.client.get(url, {'edit':group.pk})
             self.assertEqual(edit.context['form']['name'].value(), group_label(group.name))
+        params = {'project': 'split_monitoring'}
+        choices = dict(self.client.get(reverse('portal_users'), params).context['filters'].fields['group'].choices)
+        directory = self.client.get(reverse('portal_user_groups'), params)
+        for group in groups[:-1]:
+            self.assertEqual(choices[str(group.pk)], group_label(group.name))
+            self.assertContains(directory, group_label(group.name))
+        self.assertNotIn(str(groups[-1].pk), choices)
+        self.assertNotContains(directory, 'Своя группа')
         from .group_views import ReportGroupForm
         form = ReportGroupForm({'name':group_label('prof_editors'), 'portal_role':''}, group=groups[1], actor=self.admin)
         self.assertTrue(form.is_valid(), form.errors)
