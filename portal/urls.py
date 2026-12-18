@@ -68,6 +68,7 @@ urlpatterns = (sb_patterns + [
                    path('accounts/updates/credentials/<str:run_id>/', update_views.credentials, name='portal_update_credentials'),
                    path('accounts/updates/health/', update_views.health, name='portal_update_health'),
                    path('accounts/users/', user_views.users, name='portal_users'),
+                   path('accounts/directory/email/', user_views.directory_email, name='portal_directory_email'),
                    path('accounts/directory/domains/', user_views.directory_domains, name='portal_directory_domains'),
                    path('accounts/directory/', user_views.directory, name='portal_directory_search'),
                    path('accounts/groups/', group_views.groups, name='portal_user_groups'),

@@ -13,7 +13,9 @@ from django.db import transaction
 from django.db.models import Q, Count
 from django.http import JsonResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.cache import never_cache
+from .directory_email import account_email
 from .access import ADMIN, ROLES, role_for, can_access, PROJECT_LABELS
 from .admin import PortalRoleFormMixin
 from .models import MotivationReportAccess
@@ -242,6 +244,22 @@ def users(request):
     filters_query = request.GET.copy()
     filters_query.pop('edit', None)
     return render(request, 'base/users.html', {**project_context, 'form': form, 'editing': editing, 'catalog': catalog, 'sections': sections, 'query': query, 'filters': filters, 'filter_query': filters_query.urlencode(), 'access_summary':access_summary})
+
+
+@never_cache
+@require_POST
+def directory_email(request):
+    if not can_access(request.user, 'admin') or request.portal_preview_user:
+        raise PermissionDenied
+    username = request.POST.get('username', '').strip()
+    if not username or len(username) > 150:
+        return JsonResponse({'error': 'Проверьте логин.'}, status=400)
+    try:
+        return JsonResponse({'email': account_email(username)})
+    except ValueError as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+    except RuntimeError:
+        return JsonResponse({'error': 'Не удалось прочитать почту из AD. Проверьте доступ к домену.'}, status=503)
 
 
 @require_GET

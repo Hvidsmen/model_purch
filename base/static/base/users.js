@@ -20,6 +20,57 @@
   label.append(search);
   select.parentElement.before(label);
  });
+ const mailButton = document.getElementById('ad-email');
+ const login = document.getElementById('id_username');
+ const email = document.getElementById('id_email');
+ const mailStatus = document.getElementById('ad-email-status');
+ let mailRequest, importedEmail = '';
+ function updateMailButton() {
+  if (!mailButton) return;
+  mailRequest?.abort();
+  mailRequest = null;
+  mailButton.disabled = false;
+  mailButton.hidden = !login.value.includes('\\') || Boolean(email.value.trim());
+  mailStatus.textContent = '';
+ }
+ async function loadEmail() {
+  if (!mailButton || mailButton.hidden || mailButton.disabled) return;
+  const username = login.value.trim();
+  const controller = new AbortController();
+  mailRequest = controller;
+  mailButton.disabled = true;
+  mailStatus.textContent = 'Запрашиваем почту из AD…';
+  try {
+   const response = await fetch(mailButton.dataset.url, {
+    method: 'POST', credentials: 'same-origin', signal: controller.signal,
+    body: new URLSearchParams({username, csrfmiddlewaretoken: email.form.elements.csrfmiddlewaretoken.value})
+   });
+   const data = await response.json();
+   if (controller !== mailRequest || login.value.trim() !== username || email.value.trim()) return;
+   if (!response.ok || !data.email) {
+    mailStatus.textContent = data.error || 'Почта недоступна. Введите адрес вручную.';
+    return;
+   }
+   email.value = data.email;
+   email.dispatchEvent(new Event('input', {bubbles: true}));
+   importedEmail = data.email;
+   mailStatus.textContent = 'Адрес получен из AD. Проверьте его и сохраните карточку.';
+  } catch (error) {
+   if (controller === mailRequest) mailStatus.textContent = 'Не удалось получить почту. Введите адрес вручную.';
+  } finally {
+   if (controller === mailRequest) mailButton.disabled = false;
+  }
+ }
+ if (mailButton) {
+  updateMailButton();
+  mailButton.addEventListener('click', loadEmail);
+  email.addEventListener('input', () => { importedEmail = ''; updateMailButton(); });
+  login.addEventListener('input', () => {
+   if (importedEmail) email.value = '';
+   importedEmail = '';
+   updateMailButton();
+  });
+ }
  const button = document.getElementById('ad-find');
  if (!button) return;
  const query = document.getElementById('ad-query'), status = document.getElementById('ad-status'), results = document.getElementById('ad-results');
@@ -149,7 +200,13 @@
      if (pending) cancel();
      const loginField = document.getElementById('id_username');
      if (loginField.value && loginField.value.toLowerCase() !== user.username.toLowerCase()) document.getElementById('id_report_author').value = '';
+     if (loginField.value.toLowerCase() !== user.username.toLowerCase()) {
+      email.value = '';
+      importedEmail = '';
+     }
      loginField.value = user.username;
+     updateMailButton();
+     loadEmail();
      const parts = (user.full_name || '').trim().split(/\s+/);
      document.getElementById('id_last_name').value = parts.shift() || '';
      document.getElementById('id_first_name').value = parts.join(' ');
