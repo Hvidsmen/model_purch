@@ -208,7 +208,7 @@ def report(request,pk,kind):
             product_view=query.get('product_view','products') if kind=='today' else 'products'
             if product_view not in ('products','partners'):return HttpResponseBadRequest('Неизвестный вид товарной премии.')
             today_forecast_ready=kind=='today' and (today_section=='forecast' or bool(query.get('export'))) and product_view!='partners'
-            data=reports.data_for(run,query,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=today_forecast_ready,include_products=today_full and product_view!='partners',include_lifetime_total=kind=='today',include_family_pay=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry','executive'),include_slices=kind=='team',minimum_summary=kind in ('team','registry','executive'))
+            data=reports.data_for(run,query,team_user_id=request.user.pk if kind=='team' else None,detailed=kind in ('mine','today','detail'),defer_detail=kind=='detail',forecast_audit=False,include_forecast=today_forecast_ready,include_products=today_full and product_view!='partners',include_lifetime_total=kind=='today',include_family_pay=kind=='today',personal=kind in ('mine','today'),include_minimum=kind in ('mine','today','team','detail','registry','executive'),include_slices=kind=='team',minimum_summary=kind in ('team','registry','executive'))
             display=present('team' if kind=='team' else 'registry',data,data,periods)
             enrich(display,data)
             if kind in ('team','registry'):

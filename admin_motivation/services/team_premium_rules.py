@@ -25,17 +25,31 @@ def add_potential(metrics,value,original):
         metrics.append(dict(label=POTENTIAL,value=value))
 
 
+def annual_totals(rows, currency):
+    """The team table needs one annual amount per person, including unknowns."""
+    field = 'AnnualRUB' if currency == 'RUB' else 'AnnualUSD'
+    totals = {}
+    for row in rows:
+        key = (row.get('Подразделение') or '—', row.get('АвторСделки') or '—')
+        amount = number(row.get(field))
+        previous = totals.get(key, 0)
+        totals[key] = previous + amount if previous is not None and amount is not None else None
+    return totals
+
+
 def employee_columns(display,ledger):
     annual_by_person={}
     currency=ledger.get('currency','USD')
     for section in ledger.get('sections',[]):
-        for row in section.get('data',{}).get('_annual_rows',[]):
-            key=(section['kind'],row.get('Подразделение') or '—',row.get('АвторСделки') or '—')
-            annual_by_person.setdefault(key,[]).append(number(row.get('AnnualRUB' if currency=='RUB' else 'AnnualUSD')))
+        data = section.get('data', {})
+        totals = data.get('_annual_totals')
+        if totals is None:
+            totals = annual_totals(data.get('_annual_rows', []), currency)
+        annual_by_person.update({(section['kind'], *key): amount for key, amount in totals.items()})
     def annual_for(raw):
         keys={(r['kind'],r['subdivision'],r['author']) for r in raw}
         if keys and all(key in annual_by_person for key in keys):
-            return known(known(annual_by_person[key]) for key in keys)
+            return known(annual_by_person[key] for key in keys)
         return known(r.get('annual_accrual') for r in raw if r['code']!='5')
 
     codes=[c['code'] for c in display['period_columns']];quarters=[c for c in codes if c!='5']
