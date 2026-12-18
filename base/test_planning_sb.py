@@ -64,6 +64,25 @@ class PlanningPortalTests(TestCase):
         self.user.groups.remove(admin)
         self.assertEqual(self.client.get('/planning/rac/history/').status_code, 403)
 
+    def test_preview_from_vrf_tree_and_editor(self):
+        self.grant()
+        self.user.groups.add(Group.objects.get(name='vrf_editors'))
+        actor = User.objects.create_superuser('tree-preview-admin')
+        self.client.force_login(actor)
+        url = reverse('portal_users') + f'?project=split_monitoring&section=vrf&edit={self.user.pk}'
+        page = self.client.get(url)
+        self.assertContains(page, 'Посмотреть как сотрудник', count=2)
+        self.assertContains(page, 'name="preview_project" value="split_monitoring"', count=2)
+        self.assertNotContains(page, f'edit={self.user.pk}&amp;edit=')
+        preview = self.client.post(reverse('portal_user_preview'),
+                                   {'user': self.user.pk, 'preview_project': 'split_monitoring'})
+        self.assertRedirects(preview, self.index)
+        self.assertContains(self.client.get(self.index), 'Просмотр как sb-test')
+        self.assertEqual(self.client.get('/planning/vrf/models.js').status_code, 200)
+        self.assertEqual(self.client.post('/planning/vrf/data/').status_code, 403)
+        self.assertEqual(self.client.get('/planning/prof/models.js').status_code, 403)
+        self.assertEqual(self.client.session['_auth_user_id'], str(actor.pk))
+
     def test_preview_uses_employee_permissions(self):
         from .preview import SESSION_KEY
         self.grant()

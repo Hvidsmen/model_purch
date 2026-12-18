@@ -1,0 +1,8 @@
+{% if item.is_active and item.pk != request.user.pk %}
+<form method="post" action="{% url 'portal_user_preview' %}">
+  {% csrf_token %}
+  <input type="hidden" name="user" value="{{ item.pk }}">
+  {% if selected_project == 'split_monitoring' %}<input type="hidden" name="preview_project" value="split_monitoring">{% endif %}
+  <button class="user-text-button" type="submit" aria-label="Посмотреть как пользователь" title="Посмотреть портал как этот пользователь">Посмотреть как сотрудник</button>
+</form>
+{% endif %}

@@ -47,6 +47,8 @@ def user_preview(request):
         target = form.cleaned_data['user']
         request.session[SESSION_KEY] = {'actor': str(actor.pk), 'target': str(target.pk)}
         logger.info('Portal user preview started: actor=%s target=%s', actor.pk, target.pk)
+        if request.POST.get('preview_project') == 'split_monitoring' and can_access(target, 'split_monitoring'):
+            return redirect('split_monitoring_index')
         return redirect('index_base')
     return render(request, 'base/user_preview.html', {'form': form})
 

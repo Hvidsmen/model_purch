@@ -27,8 +27,9 @@
   <details class="user-catalog-group org-role" open>
     <summary><span>{{ level.title }}</span><span class="access-count">{{ level.users|length }}</span></summary>
     {% for item in level.users %}
-    <div style="display:flex;align-items:center;justify-content:space-between;padding:8px;gap:8px">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px;gap:8px">
       <a href="?{{ filter_query }}&amp;edit={{ item.pk }}#user-editor">{{ item.get_full_name|default:item.username }}{% if item.get_full_name %} · {{ item.username }}{% endif %}{% if not item.is_active %} · Отключён{% endif %}</a>
+      {% include 'base/_employee_preview.html' %}
       {% if level.key != 'owners' %}
       <form method="post">{% csrf_token %}
         <input type="hidden" name="sb_account" value="{{ item.pk }}"><input type="hidden" name="sb_section" value="{{ section.code }}">
