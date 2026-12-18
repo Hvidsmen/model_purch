@@ -23,39 +23,106 @@
  const button = document.getElementById('ad-find');
  if (!button) return;
  const query = document.getElementById('ad-query'), status = document.getElementById('ad-status'), results = document.getElementById('ad-results');
+ const domain = document.getElementById('ad-domain'), domainStatus = document.getElementById('ad-domain-status');
+ const all = document.getElementById('ad-all'), stop = document.getElementById('ad-stop');
  let pending;
- button.addEventListener('click', async () => {
-  pending?.abort(); const controller = new AbortController(); pending = controller; results.replaceChildren();
-  if (query.value.trim().length < 3) { status.textContent = 'Введите не менее трёх символов.'; return; }
-  status.textContent = 'Поиск в домене…'; button.disabled = true;
-  const timeout = setTimeout(() => controller.abort(), 150000);
-  const startedQuery = query.value;
-  try {
-   const url = new URL(button.dataset.url, location.origin); url.searchParams.set('q', query.value.trim());
-   const selectedDomain = document.getElementById('ad-domain')?.value;
-   if (selectedDomain) url.searchParams.set('domain', selectedDomain);
-   const started = Date.now();
-   let data;
-   while (true) {
-    const response = await fetch(url, {credentials: 'same-origin', signal: controller.signal});
-    data = await response.json();
-    if (pending !== controller) return;
-    if (!response.ok) { status.textContent = data.error || 'Поиск недоступен.'; return; }
-    if (!data.pending) break;
-    if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-    status.textContent = `${data.message} Ожидание: ${Math.floor((Date.now() - started) / 1000)} с.`;
-    await new Promise(resolve => setTimeout(resolve, 1500));
+ function allDomainsAvailable() { return domain.options.length > 1 && !/[\\@]/.test(query.value); }
+ function updateButtons() {
+  button.disabled = Boolean(pending);
+  stop.hidden = !pending;
+  all.hidden = Boolean(pending) || !allDomainsAvailable();
+ }
+ function cancel() {
+  pending?.abort();
+  pending = null;
+  updateButtons();
+ }
+ function clearResults() {
+  cancel();
+  results.replaceChildren();
+  status.textContent = '';
+ }
+ stop.addEventListener('click', () => {
+  cancel();
+  status.textContent = 'Поиск остановлен. Найдено записей: ' + results.childElementCount;
+ });
+ async function lookup(name, term, signal, progress) {
+  const url = new URL(button.dataset.url, location.origin);
+  url.searchParams.set('q', term);
+  url.searchParams.set('domain', name);
+  const started = Date.now();
+  while (!signal.aborted) {
+   const response = await fetch(url, {credentials: 'same-origin', signal});
+   const data = await response.json();
+   if (!response.ok) throw new Error(data.error || 'Поиск недоступен.');
+   if (!data.pending) return data.users;
+   progress(data.message + ' Ожидание: ' + Math.floor((Date.now() - started) / 1000) + ' с.');
+   await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+ }
+ async function search(everywhere) {
+  clearResults();
+  const term = query.value.trim();
+  if (term.length < 3) { status.textContent = 'Введите не менее трёх символов.'; return; }
+  const names = [domain.value];
+  if (everywhere && !/[\\@]/.test(term)) {
+   for (const option of domain.options) if (!names.includes(option.value)) names.push(option.value);
+  }
+  const controller = new AbortController();
+  pending = controller;
+  updateButtons();
+  const total = names.length, failed = [], seen = new Set();
+  let checked = 0;
+  function progress() {
+   const errors = failed.length ? ' Недоступны: ' + failed.join(', ') + '.' : '';
+   status.textContent = 'Проверено доменов: ' + checked + ' из ' + total + '. Найдено записей: ' + seen.size + '.' + errors;
+  }
+  async function worker() {
+   while (names.length && !controller.signal.aborted) {
+    const name = names.shift();
+    const timeout = new AbortController();
+    const abort = () => timeout.abort();
+    controller.signal.addEventListener('abort', abort);
+    const timer = setTimeout(abort, 150000);
+    try {
+     const users = await lookup(name, term, timeout.signal, message => {
+      if (total === 1 && pending === controller) status.textContent = message;
+     });
+     if (pending !== controller) return;
+     if (!users) throw new Error('Время ожидания истекло.');
+     for (const user of users) {
+      if (seen.has(user.username)) continue;
+      seen.add(user.username);
+      renderUser(user);
+     }
+     if (total === 1) {
+      status.textContent = !users.length
+       ? 'Совпадений нет. ' + (allDomainsAvailable() ? 'Попробуйте поиск во всех доменах.' : 'Проверьте фамилию или логин.')
+       : users.some(user => user.match === 'similar')
+        ? 'Похожие ФИО показаны ниже. Сверьте имя и логин перед выбором.'
+        : 'Выберите сотрудника, затем назначьте роль и сохраните карточку.';
+     }
+    } catch (error) {
+     if (pending !== controller) return;
+     failed.push(name);
+     if (total === 1) status.textContent = timeout.signal.aborted ? 'AD не ответила вовремя.' : error.message;
+    } finally {
+     clearTimeout(timer);
+     controller.signal.removeEventListener('abort', abort);
+    }
+    checked++;
+    if (total > 1) progress();
    }
-   if (query.value !== startedQuery || selectedDomain !== domain?.value) return;
-   const similar = data.users.some(user => user.match === 'similar');
-   if (!data.users.length) {
-    status.textContent = 'Совпадений нет. Проверьте написание фамилии и домен или введите точный логин.';
-   } else if (similar) {
-    status.textContent = 'Точных совпадений нет. Похожие ФИО показаны ниже. Сверьте имя и логин перед выбором.';
-   } else {
-    status.textContent = 'Выберите сотрудника, затем назначьте роль и сохраните карточку.';
-   }
-   data.users.forEach(user => {
+  }
+  status.textContent = 'Поиск в домене…';
+  // The portal has two background catalog workers. Show matches as they arrive.
+  await Promise.all([worker(), worker()]);
+  if (pending === controller) cancel();
+ }
+ button.addEventListener('click', () => search(false));
+ all.addEventListener('click', () => search(true));
+ function renderUser(user) {
+
     const item = document.createElement('button'); item.type = 'button'; item.className = 'user-ad-result'; item.textContent = user.full_name || user.username;
     const login = document.createElement('small'); login.textContent = user.username; item.append(login);
     if (user.match) {
@@ -64,6 +131,7 @@
      item.append(hint);
     }
     item.addEventListener('click', () => {
+     if (pending) cancel();
      const loginField = document.getElementById('id_username');
      if (loginField.value && loginField.value.toLowerCase() !== user.username.toLowerCase()) document.getElementById('id_report_author').value = '';
      loginField.value = user.username;
@@ -74,18 +142,7 @@
      document.getElementById('id_password1').value = ''; document.getElementById('id_password2').value = '';
      status.textContent = 'Сотрудник выбран. Назначьте роль и доступ к отчётам, затем нажмите «Добавить пользователя».';
     }); results.append(item);
-   });
-  } catch (error) { if (pending !== controller) return; status.textContent = error.name === 'AbortError' ? 'AD не ответила вовремя. Можно указать DOMAIN\\login вручную и назначить права.' : 'Поиск AD недоступен. Проверьте соединение с сервером.'; }
-  finally { clearTimeout(timeout); if (pending === controller) button.disabled = false; }
- });
- const domain = document.getElementById('ad-domain'), domainStatus = document.getElementById('ad-domain-status');
- const clearResults = () => {
-  pending?.abort();
-  pending = null;
-  button.disabled = false;
-  results.replaceChildren();
-  status.textContent = '';
- };
+ }
  query.addEventListener('input', clearResults);
  domain?.addEventListener('change', clearResults);
  let domainsLoaded = false;
@@ -104,6 +161,7 @@
     }
     const previous = domain.value.toLowerCase();
     domain.replaceChildren(...data.domains.map(item => { const option = document.createElement('option'); option.value = item.name; option.textContent = item.dns ? `${item.name} · ${item.dns}` : item.name; option.selected = item.name.toLowerCase() === previous; return option; }));
+    updateButtons();
     domainStatus.textContent = `Доменов: ${data.domains.length}. Выберите домен сотрудника. Можно также указать DOMAIN\\login в поиске.`;
     break;
    }

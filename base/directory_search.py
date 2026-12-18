@@ -140,13 +140,21 @@ def search_accounts(query, *, background=False, domain=None):
     if not domain:
         raise RuntimeError('Задайте PORTAL_AD_NETBIOS_DOMAIN для поиска AD.')
     key = 'portal-domain-users:' + domain.casefold() + ':' + server.casefold()
+    if re.fullmatch(r'[a-zA-Z0-9_.-]+', term):
+        login_key = key + ':login:' + term.casefold()
+        accounts = _catalog(domain, server, term, login_key, '', background)
+        hits = [row for row in accounts if row['username'].casefold() == (domain + '\\' + term).casefold()][:1]
+        # Only the interactive, unqualified search may fall back to a partial login.
+        if hits or not background or '\\' in query or '@' in query or not re.fullmatch('[a-zA-Z]{3,}', term):
+            return hits
+    catalog = _catalog(domain, server, '', key, '' if server else dns_domain, background)
+    if not catalog:
+        raise RuntimeError('Windows не вернула активных сотрудников. Проверьте домен и права службы портала на чтение каталога.')
+    return _matches(catalog, term, suggest=background and '\\' not in query and '@' not in query)
+
+
+def _catalog(domain, server, exact, key, dns_domain, background):
     catalog = cache.get(key)
-    exact = exact if re.fullmatch(r'[a-zA-Z0-9_.-]+', exact) else ''
-    if exact:
-        key += ':login:' + exact.casefold()
-        catalog = cache.get(key)
-    if exact or server:
-        dns_domain = ""
     if catalog is None and background:
         catalog = _background_catalog(domain, server, exact, key, dns_domain)
     if catalog is None:
@@ -158,12 +166,7 @@ def search_accounts(query, *, background=False, domain=None):
                 catalog = _load_catalog(domain, server, exact, key, dns_domain)
         finally:
             _catalog_lock.release()
-    if exact:
-        # Keep qualified lookups exact, including for the Windows diagnostics command.
-        return [row for row in catalog if row['username'].casefold() == (domain + '\\' + exact).casefold()][:1]
-    if not catalog:
-        raise RuntimeError('Windows не вернула активных сотрудников. Проверьте домен и права службы портала на чтение каталога.')
-    return _matches(catalog, term, suggest=background and '\\' not in query and '@' not in query)
+    return catalog
 
 
 def _rediscover_controller(api, domain, dns_domain):

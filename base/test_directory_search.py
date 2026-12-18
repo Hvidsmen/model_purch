@@ -39,6 +39,16 @@ class DirectorySearchTests(SimpleTestCase):
         with self.assertRaisesRegex(RuntimeError, 'не вернула активных'):
             search_accounts('Бол', domain='DAICHI', background=True)
 
+    def test_interactive_surname_prefix_and_qualified_login(self):
+        row = {'username': r'daichi\askorobogatko', 'full_name': ''}
+        key = 'portal-domain-users:daichi:dc.example.test'
+        cache.set(key, [row])
+        cache.set(key + ':login:skoro', [])
+        self.assertEqual(search_accounts('Скоро', background=True), [dict(row, match='latin')])
+        self.assertEqual(search_accounts('Skoro', background=True), [row])
+        self.assertEqual(search_accounts(r'DAICHI\Skoro', background=True), [])
+        self.assertEqual(search_accounts('Skoro'), [])
+
     def test_timeout_returns_actionable_message_and_releases_lock(self):
         with patch('base.directory_search.subprocess.run', side_effect=subprocess.TimeoutExpired('worker', 10)):
             with self.assertRaisesRegex(RuntimeError, '2 минуты'):
