@@ -37,7 +37,7 @@ class DirectorySearchTests(SimpleTestCase):
         self.assertEqual(search_accounts('Бол', domain='DAICHI', background=True)[0]['match'], 'latin')
         cache.set('portal-domain-users:daichi:dc.example.test', [])
         cache.set('portal-display-users:daichi:dc.example.test', [])
-        with self.assertRaisesRegex(RuntimeError, 'не вернула активных'):
+        with patch('base.directory_search._background_catalog', return_value=[]), self.assertRaisesRegex(RuntimeError, 'не вернула активных'):
             search_accounts('Бол', domain='DAICHI', background=True)
 
     def test_interactive_surname_prefix_and_qualified_login(self):
@@ -70,6 +70,37 @@ class DirectorySearchTests(SimpleTestCase):
                 self.assertEqual(run.call_args.args[0][-5:], ['DAICHI', 'dc.example.test', '', '', 'display'])
             self.assertEqual(search_accounts('скоро', background=True), [row])
             submit.assert_called_once()
+
+    def test_surname_fallback_after_both_windows_lists_miss(self):
+        from concurrent.futures import Future
+        from .directory_search import DirectoryPending, _jobs
+        self.addCleanup(_jobs.clear)
+        row = {'username': r'daichi\trumyantsev', 'full_name': 'Румянцев Тест'}
+        other = dict(row, username=r'tt\trumyantsev')
+        for source in ('domain', 'display'):
+            cache.set(f'portal-{source}-users:daichi:dc.example.test',
+                      [{'username': r'daichi\other', 'full_name': 'Другой'}])
+        job = Future()
+        with patch('base.directory_search._workers.submit', return_value=job) as submit:
+            with self.assertRaises(DirectoryPending):
+                search_accounts('Румянцев', background=True)
+            fn, *args = submit.call_args.args
+            result = SimpleNamespace(stdout=json.dumps([row, other]).encode())
+            with patch('base.directory_surname.subprocess.run', return_value=result) as run:
+                job.set_result(fn(*args))
+                self.assertEqual(run.call_args.kwargs['input'].decode().splitlines(),
+                                 ['DAICHI', 'dc.example.test', 'Румянцев'])
+                self.assertNotIn('Румянцев', str(run.call_args.args))
+            self.assertEqual(search_accounts('РУМЯНЦЕВ', background=True), [row])
+            submit.assert_called_once()
+
+    def test_surname_error_is_not_an_empty_result(self):
+        from .directory_surname import surname_accounts
+        with patch('base.directory_surname.subprocess.run', side_effect=subprocess.TimeoutExpired('AD', 12)) as run:
+            self.assertEqual(surname_accounts('DAICHI', '', 'Рум*'), [])
+            run.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, 'проверить фамилию'):
+                surname_accounts('DAICHI', '', 'Румянцев')
 
     def test_timeout_returns_actionable_message_and_releases_lock(self):
         with patch('base.directory_search.subprocess.run', side_effect=subprocess.TimeoutExpired('worker', 10)):
