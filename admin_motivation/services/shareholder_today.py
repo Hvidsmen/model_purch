@@ -59,8 +59,10 @@ def enrich(context,ledger,display,query,run):
     department=[]
     for (code,kind,branch,year),metric in sorted(bases.items(), key=lambda pair: pair[0][0]):
         threshold=period_value(ledger,year or ledger.get('payout_threshold_year',2026),code)
+        ratio=metric.get('ratio')
         department.append({**metric,'kind':kind,'branch':branch,'threshold':threshold,
-            'first_quarter':code=='1','bar':progress(metric.get('ratio')),
+            'first_quarter':code=='1','bar':progress(ratio),
+            'under_threshold':code!='1' and ratio is not None and threshold is not None and ratio<threshold,
             'threshold_bar':progress(threshold) if threshold is not None else None})
     from .today_average_rates import GROUPS
     from .premium_period_overview import PERIODS
