@@ -81,15 +81,23 @@ class PortalBackend(EmailBackend):
 def check_login(entered=None):
     if getattr(settings, 'PORTAL_SQLSERVER_TRIAL', False):
         raise MailError('Проверка почты отключена в тестовом профиле MSSQL.')
-    backend = EmailBackend(password=entered, use_tls=True) if entered else PortalBackend()
+    secret = entered or password()
+    if not secret:
+        raise MailError('Задайте пароль в разделе «Администрирование → Почта SMTP».')
+    # Open only the verified TLS connection first, then isolate the AUTH step.
+    backend = EmailBackend(username='', password='', use_tls=True)
     try:
         with backend:
-            pass
+            try:
+                backend.connection.login(settings.EMAIL_HOST_USER, secret)
+            except smtplib.SMTPNotSupportedError:
+                raise MailError('STARTTLS работает. После шифрования сервер не предлагает SMTP AUTH. '
+                                'Уточните у почтового администратора адрес и порт для входа с паролем.') from None
     except ssl.SSLCertVerificationError:
         raise MailError('Проверка сертификата не пройдена. Уточните DNS-имя сервера для PORTAL_SMTP_HOST и доверенный центр сертификации.') from None
     except smtplib.SMTPAuthenticationError:
         raise MailError('Сервер отклонил вход. Проверьте пароль и разрешение SMTP AUTH.') from None
     except smtplib.SMTPNotSupportedError:
-        raise MailError('Сервер не поддерживает STARTTLS или SMTP AUTH. Уточните параметры у администратора почты.') from None
+        raise MailError('Сервер не предлагает STARTTLS на этом порту. Пароль не передавался. Уточните у почтового администратора адрес и порт с поддержкой STARTTLS.') from None
     except (OSError, UnicodeError):
         raise MailError('Не удалось подключиться к SMTP. Проверьте адрес, порт и TLS.') from None
