@@ -17,6 +17,20 @@ class UserPortalTests(TestCase):
         data.update(overrides)
         return data
 
+    def test_domain_admin_can_save_own_email_without_losing_session(self):
+        actor = User.objects.create_user(r'daichi\admin-test')
+        actor.groups.add(Group.objects.get_or_create(name=ADMIN)[0])
+        self.client.force_login(actor)
+        url = reverse('portal_users') + f'?edit={actor.pk}'
+        response = self.client.post(url, {
+            'user': actor.pk, 'email': 'admin@example.org', 'is_active': 'on', 'portal_role': ADMIN,
+        }, follow=True)
+        self.assertEqual(response.status_code, 200)
+        actor.refresh_from_db()
+        self.assertEqual(actor.email, 'admin@example.org')
+        self.assertEqual(self.client.session['_auth_user_id'], str(actor.pk))
+        self.assertFalse(actor.has_usable_password())
+
     def test_sb_group_labels_preserve_technical_names_and_assignments(self):
         from .sb_access import SECTIONS, LEVELS, PLANS, group_name, group_label
         for code, title in SECTIONS.items():

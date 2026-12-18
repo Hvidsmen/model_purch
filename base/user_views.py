@@ -81,7 +81,9 @@ class UserForm(PortalRoleFormMixin, forms.ModelForm):
     def save(self):
         user = super().save(commit=False)
         if '\\' in user.username:
-            user.set_unusable_password()
+            # Regenerating an unusable password invalidates active AD sessions.
+            if not user.pk or user.has_usable_password():
+                user.set_unusable_password()
         elif self.cleaned_data.get('password1'):
             user.set_password(self.cleaned_data['password1'])
         user.is_staff = self._effective_role == ADMIN
