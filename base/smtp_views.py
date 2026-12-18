@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -8,6 +10,8 @@ from django.views.decorators.http import require_http_methods
 
 from portal import smtp
 from .access import can_access
+
+logger = logging.getLogger(__name__)
 
 
 @never_cache
@@ -30,8 +34,14 @@ def smtp_settings(request):
                 smtp.store(value)
                 messages.success(request, 'Пароль сохранён. Теперь можно проверить подключение.')
             elif action == 'check':
-                smtp.check_login()
-                messages.success(request, 'Защищённое подключение и вход SMTP проверены. Письмо не отправлялось.')
+                mode = smtp.check_login()
+                messages.success(request, f'{mode} · Вход SMTP проверен. Письмо не отправлялось.')
+            elif action in ('plain', 'starttls'):
+                enabled = action == 'plain'
+                smtp.set_plain(enabled, confirmed=request.POST.get('confirm_plain') == 'yes')
+                logger.info('SMTP mode changed actor=%s plain=%s', request.user.pk, enabled)
+                messages.success(request, 'Включён режим без TLS. Проверьте подключение.' if enabled
+                                 else 'Включён STARTTLS. Проверьте подключение.')
             else:
                 raise PermissionDenied
         except smtp.MailError as exc:
@@ -40,5 +50,6 @@ def smtp_settings(request):
     return render(request, 'base/smtp.html', {
         'host': settings.EMAIL_HOST, 'port': settings.EMAIL_PORT, 'sender': settings.EMAIL_HOST_USER,
         'saved': smtp.secret_file().is_file(), 'environment_password': bool(settings.EMAIL_HOST_PASSWORD),
-        'secure': request.is_secure(),
+        'secure': request.is_secure(), 'plain': smtp.plain_enabled(),
+        'allow_plain': smtp.allow_plain_setting(),
     })

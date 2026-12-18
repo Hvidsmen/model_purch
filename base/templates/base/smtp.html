@@ -7,7 +7,7 @@
 .smtp-panel dl{display:grid;grid-template-columns:auto 1fr;gap:12px 24px;padding:18px;background:#f6f7fc;border-radius:8px}
 .smtp-panel dd{margin:0;overflow-wrap:anywhere;font-weight:600}.smtp-panel dt{color:#506485}
 .smtp-panel form{margin-top:20px}.smtp-panel label{display:block;font-weight:600}
-.smtp-panel input{padding:10px;border:1px solid #afbcd5;border-radius:6px;max-width:100%;width:100%;box-sizing:border-box;margin:8px 0 14px}
+.smtp-panel input[type=password]{padding:10px;border:1px solid #afbcd5;border-radius:6px;max-width:100%;width:100%;box-sizing:border-box;margin:8px 0 14px}
 .smtp-panel button{background:#654bc7;color:white;padding:10px 16px;border:1px solid #654bc7;border-radius:6px;cursor:pointer;font:inherit;font-weight:600}
 .smtp-panel .secondary{background:white;color:#5940ae}.smtp-panel .notice{padding:12px;background:#e6f7f1;color:#075d4a;border-radius:6px}
 .smtp-panel .error{background:#fff1ec;color:#912e1c}.smtp-panel hr{border:0;border-top:1px solid #dfe4f2;margin:22px 0}
@@ -17,10 +17,27 @@
 {% for message in messages %}<p role="status" class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
 <dl>
 <dt>Отправитель</dt><dd>{{ sender }}</dd>
-<dt>Сервер</dt><dd>{{ host }} · порт {{ port }} · STARTTLS</dd>
+<dt>Сервер</dt><dd>{{ host }} · порт {{ port }} · {% if plain %}Без TLS · AUTH LOGIN{% else %}STARTTLS{% endif %}</dd>
 <dt>Пароль</dt><dd>{% if saved %}Сохранён на сервере{% elif environment_password %}Задан в окружении службы{% else %}Не задан{% endif %}</dd>
 </dl>
+{% if plain %}<p class="notice error">SMTP без TLS. Логин, пароль и содержимое писем передаются без шифрования и могут быть перехвачены.</p>{% endif %}
 {% if secure %}
+{% if allow_plain %}
+{% if plain %}
+<form method="post">{% csrf_token %}
+<button class="secondary" name="action" value="starttls">Вернуть STARTTLS</button>
+</form>
+{% else %}
+<details>
+<summary>Настроить SMTP без TLS</summary>
+<form method="post">{% csrf_token %}
+<p class="notice error">На участке от портала до {{ host }}:{{ port }} логин, пароль и письма будут доступны для перехвата. AUTH LOGIN не шифрует данные.</p>
+<label><input type="checkbox" name="confirm_plain" value="yes" required> Подтверждаю риск и разрешаю отправку без TLS только на {{ host }}:{{ port }}</label>
+<button class="secondary" name="action" value="plain">Включить без TLS</button>
+</form>
+</details>
+{% endif %}
+{% endif %}
 <form method="post">{% csrf_token %}
 <label for="smtp-secret">{% if saved or environment_password %}Новый пароль SMTP{% else %}Пароль SMTP{% endif %}</label>
 <input id="smtp-secret" type="password" name="password" autocomplete="new-password" maxlength="1024" required aria-describedby="smtp-info">
