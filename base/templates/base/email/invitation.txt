@@ -1,0 +1,15 @@
+{% autoescape off %}Здравствуйте{% if name %}, {{ name }}{% endif %}!
+
+Вас приглашают на DA портал.
+Ваш логин — {{ login }}
+{{ instruction }}
+Войти на портал → {{ login_url }}
+
+{% if projects %}Ваши проекты
+{% for project in projects %}
+{{ project.title }} — {{ project.role }}
+{{ project.url }}
+{% for section in project.sections %}    └ {{ section.title }} — {{ section.role }}
+      {{ section.url|default:section.status }}
+{% endfor %}{% endfor %}{% else %}Пока нет доступных проектов. Обратитесь к администратору портала.
+{% endif %}{% endautoescape %}

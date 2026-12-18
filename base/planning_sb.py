@@ -115,9 +115,9 @@ def check_data(request):
     return dashboard(request, checks)
 
 
-def dashboard(request, checks=None):
+def section_cards(account, checks=None):
     sql = settings.PLANNING_DATA_SOURCE == 'dwh'
-    user = planning_user(request.user)
+    user = planning_user(account)
     groups = set(user.groups.values_list('name', flat=True))
     cards = []
 
@@ -125,7 +125,7 @@ def dashboard(request, checks=None):
         status = '' if allowed else 'Нет доступа'
         if allowed and not ready:
             status = 'Не задан адрес службы распродажи' if key == 'stock' else 'Нет локального файла'
-        cards.append(dict(title=title, description=description, status=status, check=(checks or {}).get(key),
+        cards.append(dict(code=key, allowed=bool(allowed), title=title, description=description, status=status, check=(checks or {}).get(key),
                           url=url if not status else ''))
 
     add('planfact', 'План-факт', 'План и фактические показатели продаж', reverse('planfact_portal:report'),
@@ -139,10 +139,15 @@ def dashboard(request, checks=None):
             sql or Path(getattr(settings, code.upper() + '_PLAN_FILE')).is_file())
     url = settings.PLANNING_STOCK_URL
     add('stock', 'Распродажа остатков', 'Доступ проверяет центр планирования', url,
-        can_access(request.user, 'split_monitoring_admin') or level_for(groups, 'stock'),
+        can_access(account, 'split_monitoring_admin') or level_for(groups, 'stock'),
         re.fullmatch(r'https://[A-Za-z0-9.-]+(:[0-9]+)?/?', url))
+    return cards
+
+
+def dashboard(request, checks=None):
+    cards = section_cards(request.user, checks)
     return render(request, 'base/planning_sb.html', {
         'sb_admin': can_access(request.user, 'split_monitoring_admin'),
         'cards': cards, 'revision': settings.PLANNING_REVISION[:12],
-        'sql_source': sql, 'upgrade_failed': settings.PLANNING_REVISION == PREVIOUS,
+        'sql_source': settings.PLANNING_DATA_SOURCE == 'dwh', 'upgrade_failed': settings.PLANNING_REVISION == PREVIOUS,
     })
