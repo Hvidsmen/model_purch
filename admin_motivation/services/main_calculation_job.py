@@ -93,6 +93,9 @@ def start(user=None,trigger=None):
 def tick(connector=None):
     job=MainCalculationJob.objects.select_related('source_job','owner','last_run').filter(pk=1).first()
     if job is None:return None
+    from .main_worker import recover
+    if recover(job.last_run):
+        return None
     if not job.enabled or job.mode=='manual':return None
     if job.last_run_id and job.last_run.state in ('queued','running'):return None
     if job.mode=='once':

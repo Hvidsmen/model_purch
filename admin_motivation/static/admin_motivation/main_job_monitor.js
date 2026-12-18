@@ -3,6 +3,7 @@
   if (!card) return;
   const timing = card.querySelector('[data-main-job-timing]');
   const warning = card.querySelector('[data-main-job-warning]');
+  const recover = card.querySelector('[data-main-recover]');
   const launch = card.querySelector('[value="run_main_job"]');
   const duration = seconds => Math.floor(seconds / 60) + ' мин ' + seconds % 60 + ' с';
   let previous, observedAt;
@@ -28,9 +29,16 @@
         timing.textContent = state + ' ' + duration(data.elapsed_seconds) + ' · ' + label + ' ' +
           duration(unchanged) + ' · Статус проверен в ' + data.checked_at + ' МСК';
       }
-      warning.hidden = !active || unchanged < 300;
-      warning.textContent = warning.hidden ? '' :
-        'Статус не менялся 5 минут или дольше. Проверьте процесс расчёта и ожидания SQL Server перед повторным запуском.';
+      if (recover) {
+        recover.hidden = !data.recover_id || data.worker_alive === true;
+        recover.elements.run_id.value = data.recover_id || '';
+      }
+      warning.hidden = !active || (unchanged < 300 && !data.recover_id);
+      warning.textContent = warning.hidden ? '' : data.worker_alive === true
+        ? 'Процесс существует (PID ' + data.worker_pid + '). Проверьте ожидания SQL Server' +
+          (data.sql_session_id ? ' для сеанса ' + data.sql_session_id : '') + '.'
+        : data.worker_alive === false ? 'Процесс завершился без итогового статуса.'
+        : 'Более 5 минут без прогресса. Проверьте процесс расчёта и ожидания SQL Server.';
       const history = card.querySelector('[data-main-job-history]');
       history.replaceChildren();
       for (const row of data.history) {
@@ -49,6 +57,7 @@
       }
       if (!data.history.length) history.textContent = 'Запусков пока нет.';
     } catch (_) {
+      if (recover) recover.hidden = true;
       warning.hidden = false;
       warning.textContent = 'Нет ответа от портала. Показан последний известный статус. Повторим проверку через 10 секунд.';
       if (launch) launch.disabled = true;
