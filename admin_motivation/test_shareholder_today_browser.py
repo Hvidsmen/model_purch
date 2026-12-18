@@ -142,6 +142,9 @@ class TodayBrowserTests(TestCase):
                 page.locator('.today-products>summary').click()
                 for width in (1440,390):
                     page.set_viewport_size({'width':width,'height':1000})
+                    plans = page.locator('.today-plan-grid').last.bounding_box()
+                    premium = page.locator('.today-money-grid').bounding_box()
+                    self.assertLessEqual(plans['y'] + plans['height'], premium['y'])
                     self.assertTrue(page.locator('.today-shell').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
                     self.assertTrue(page.locator('#today-fact .nr-personal-cards').evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
                     self.assertTrue(page.locator('#today-fact .nr-personal-cards>.nr-period').evaluate_all('els=>els.every(e=>e.getBoundingClientRect().right<=e.parentElement.getBoundingClientRect().right+1)'))
