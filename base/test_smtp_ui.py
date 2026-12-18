@@ -24,6 +24,37 @@ class SmtpUiTests(TestCase):
         self.url = reverse('portal_smtp')
         self.data = {'action':'save', 'password':' example-test-987! '}
 
+    @override_settings(EMAIL_HOST_PASSWORD='example-password', EMAIL_HOST='10.10.5.186', EMAIL_PORT=25)
+    @patch('smtplib.SMTP')
+    def test_plain_requires_confirmation_and_applies_to_check_and_send(self, server):
+        client = server.return_value
+        enable = {'action': 'plain', 'confirm_plain': 'yes'}
+        self.assertEqual(self.client.post(self.url, enable).status_code, 403)
+        self.client.post(self.url, {'action':'plain'}, secure=True)
+        self.assertFalse(smtp.plain_enabled())
+        self.client.post(self.url, enable, secure=True)
+        self.assertTrue(smtp.plain_enabled())
+        server.assert_not_called()
+        self.client.post(self.url, {'action':'check'}, secure=True)
+        page = self.client.get(self.url, secure=True)
+        self.assertContains(page, 'Без TLS · Вход SMTP проверен')
+        self.assertContains(page, 'Вернуть STARTTLS')
+        client.sendmail.assert_not_called()
+        send_mail('test', 'body', None, ['test@example.org'])
+        client.starttls.assert_not_called()
+        self.assertEqual(client.login.call_count, 2)
+        client.sendmail.assert_called_once()
+        for change in (dict(EMAIL_HOST='other.example.org'), dict(EMAIL_PORT=587),
+                       dict(EMAIL_HOST_USER='other@example.org')):
+            with self.settings(**change):
+                self.assertFalse(smtp.plain_enabled())
+                with self.assertRaises(smtp.MailError):
+                    smtp.set_plain(True, confirmed=True)
+        self.client.post(self.url, {'action':'starttls'}, secure=True)
+        self.assertFalse(smtp.plain_enabled())
+        send_mail('test', 'body', None, ['test@example.org'])
+        client.starttls.assert_called_once()
+
     def test_only_admin_https_csrf(self):
         self.assertNotContains(self.client.get(self.url), 'type="password"')
         self.assertEqual(self.client.post(self.url, self.data).status_code, 403)

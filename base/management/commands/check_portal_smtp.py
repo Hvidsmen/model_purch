@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 
 class Command(BaseCommand):
-    help = 'Проверить STARTTLS и вход на SMTP без отправки письма.'
+    help = 'Проверить выбранный режим и вход на SMTP без отправки письма.'
     requires_system_checks = []
 
     def add_arguments(self, parser):
@@ -22,7 +22,7 @@ class Command(BaseCommand):
         if options['prompt'] and not password:
             raise CommandError('Введите пароль SMTP.')
         try:
-            check_login(password)
+            mode = check_login(password)
         except MailError as exc:
             raise CommandError(str(exc)) from None
-        self.stdout.write(self.style.SUCCESS('STARTTLS и вход SMTP проверены. Письмо не отправлялось.'))
+        self.stdout.write(self.style.SUCCESS(f'{mode} · Вход SMTP проверен. Письмо не отправлялось.'))

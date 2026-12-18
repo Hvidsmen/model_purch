@@ -18,6 +18,42 @@ def secret_file():
     return Path(settings.BASE_DIR) / '.local' / 'smtp.dpapi'
 
 
+def allow_plain_setting():
+    return (settings.EMAIL_HOST, settings.EMAIL_PORT, settings.EMAIL_HOST_USER) == (
+        '10.10.5.186', 25, 'motivation@daichi-info.ru')
+
+
+def _plain_file():
+    return secret_file().with_name('smtp-plain.confirmed')
+
+
+def _confirmation():
+    return f'{settings.EMAIL_HOST}:{settings.EMAIL_PORT} {settings.EMAIL_HOST_USER}'.encode()
+
+
+def plain_enabled():
+    if not allow_plain_setting():
+        return False
+    try:
+        return _plain_file().read_bytes() == _confirmation()
+    except OSError:
+        return False
+
+
+def set_plain(enabled, *, confirmed=False):
+    if enabled and (not allow_plain_setting() or not confirmed):
+        raise MailError('Нужно подтвердить риск для указанного почтового сервера.')
+    path = _plain_file()
+    try:
+        if enabled:
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(_confirmation())
+        else:
+            path.unlink(missing_ok=True)
+    except OSError:
+        raise MailError('Не удалось изменить режим SMTP. Проверьте права на каталог .local.') from None
+
+
 def _crypt():
     try:
         import win32crypt
@@ -66,15 +102,18 @@ class PortalBackend(EmailBackend):
     def open(self):
         if self.connection:
             return False
-        if self.host != settings.EMAIL_HOST or self.port != settings.EMAIL_PORT or not self.use_tls:
+        if (self.host != settings.EMAIL_HOST or self.port != settings.EMAIL_PORT
+                or self.username != settings.EMAIL_HOST_USER or self.use_ssl or not self.use_tls):
             raise MailError('Проверьте сервер, порт и STARTTLS в настройках портала.')
         self.password = password()
         if not self.password:
             raise MailError('Задайте пароль в разделе «Администрирование → Почта SMTP».')
+        self.use_tls = not plain_enabled()
         try:
             return super().open()
         finally:
             self.password = None
+            self.use_tls = True
 
 
 @sensitive_variables()
@@ -84,15 +123,18 @@ def check_login(entered=None):
     secret = entered or password()
     if not secret:
         raise MailError('Задайте пароль в разделе «Администрирование → Почта SMTP».')
-    # Open only the verified TLS connection first, then isolate the AUTH step.
-    backend = EmailBackend(username='', password='', use_tls=True)
+    plain = plain_enabled()
+    backend = EmailBackend(username='', password='', use_tls=not plain)
     try:
         with backend:
             try:
                 backend.connection.login(settings.EMAIL_HOST_USER, secret)
             except smtplib.SMTPNotSupportedError:
+                if plain:
+                    raise MailError('Сервер не предлагает SMTP AUTH без TLS.') from None
                 raise MailError('STARTTLS работает. После шифрования сервер не предлагает SMTP AUTH. '
                                 'Уточните у почтового администратора адрес и порт для входа с паролем.') from None
+        return 'Без TLS' if plain else 'STARTTLS'
     except ssl.SSLCertVerificationError:
         raise MailError('Проверка сертификата не пройдена. Уточните DNS-имя сервера для PORTAL_SMTP_HOST и доверенный центр сертификации.') from None
     except smtplib.SMTPAuthenticationError:
