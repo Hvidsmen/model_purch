@@ -134,6 +134,10 @@ def prepare_shareholder(cursor,rows):
     if rows:cursor.executemany('INSERT INTO #share_payout_thresholds VALUES (?,?)',[(r['date'],r['threshold']) for r in rows])
 
 
+def below_threshold(code, ratio, threshold):
+    return code != '1' and ratio is not None and threshold is not None and ratio < threshold
+
+
 def period_value(ledger,year,code):
     from datetime import date
     from calendar import monthrange

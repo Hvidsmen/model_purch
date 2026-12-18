@@ -173,3 +173,6 @@
 .nr-target-single-kind>.nr-target-matrix-row,.nr-target-single-kind .nr-target-matrix-cell{display:contents}
 @media(max-width:1000px){.nr-target-matrix.nr-target-single-kind{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.nr-target-matrix.nr-target-single-kind{grid-template-columns:minmax(0,1fr)}}
+
+.nr-plan-low .nr-target-progress-label strong,.nr-plan-card dd.nr-plan-low{color:#c86874}
+.nr-plan-low .nr-target-track i{background:#d5848f}

@@ -24,6 +24,20 @@ class CoefficientCardsTests(SimpleTestCase):
         return {'rows':rows,'total':D(80),'kinds':['Политики','Продажи'],
                 'currency':'USD','plan_fact':bases}
 
+    def test_team_colors_each_branch_against_its_period_threshold(self):
+        ledger=self.ledger()
+        sample=ledger['plan_fact'][2]
+        ratios={'Д-Москва':'.7327','Д-Питер':'.6876','Филиал А':'.8085','Филиал Б':'.80'}
+        ledger['payout_threshold']=D('.8')
+        ledger['coefficient_plan_fact']=[dict(sample,subdivision=name,ratio=D(value),
+            fact=D(value)*100,coefficient_total=True) for name,value in ratios.items()]
+        result=present('team',ledger,ledger,['4'])
+        cards=result['team_sections'][0]['remaining_targets']
+        self.assertEqual({row['subdivision'] for row in cards if row['display_targets'][0]['under_threshold']},
+                         {'Д-Москва','Д-Питер'})
+        html=render_to_string('admin_motivation/reports_next/_team_remaining.html',{'presentation':result})
+        self.assertEqual(html.count('nr-plan-low'),2)
+
     def test_each_kind_has_one_card_per_period_with_all_overlapping_conditions(self):
         ledger=self.ledger();before=deepcopy(ledger)
         result=present('team',ledger,ledger,['1','2','4','5'])
