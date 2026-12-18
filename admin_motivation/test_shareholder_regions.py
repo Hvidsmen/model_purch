@@ -306,6 +306,15 @@ class RegionalRatesTests(TestCase):
         models.QuerySet.update(GlobalCoeffVersion.objects.filter(pk=version.pk),status='approved')
         version.refresh_from_db();return version
 
+    def test_removed_product_expires_at_next_approved_version_even_without_replacement(self):
+        from django.db.models import QuerySet
+        first=self.make_rates()
+        following=GlobalCoeffVersion.objects.create(effective_from=first.effective_from+timedelta(days=10))
+        self.assertEqual({r['DateTo'] for r in regions.approved_rates()['coefficients']},{'9999-12-31'})
+        QuerySet.update(GlobalCoeffVersion.objects.filter(pk=following.pk),status='approved')
+        expected=(following.effective_from-timedelta(days=1)).isoformat()
+        self.assertEqual({r['DateTo'] for r in regions.approved_rates()['coefficients']},{expected})
+
     def test_global_fallback_is_frozen_and_missing_exact_matrix_is_allowed(self):
         version=self.make_rates()
         from django.db.models import QuerySet

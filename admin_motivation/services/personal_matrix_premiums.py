@@ -3,6 +3,7 @@ from collections import defaultdict
 from decimal import Decimal
 from .reports_next import period_code
 from .manager_detail import DIMENSIONS
+from .pilot_formula import GLOBAL_SUBDIVISION
 from .plan_premium_forecast import number
 
 ZERO=Decimal(0)
@@ -86,6 +87,20 @@ def enrich(display,ledger):
                         fill(child,selected)
                 walk(node.get('formula_groups',node.get('children',[])),rows)
             fill(group,events)
+            # A department-only row repeats the branch target at every empty
+            # product level. Keep the source and totals intact, including for
+            # older snapshots. Check individual amounts before any netting.
+            def has_product_or_premium(item):
+                return (any(str(value).strip() not in ('', '—') for value in item['product'])
+                        or any(item.get(key) for key in ('minimum','annual','accrued','bonus','potential')))
+
+            for root in list(roots):
+                if root.get('source_label',root['label']) != GLOBAL_SUBDIVISION:
+                    continue
+                if any(metric.get('possible') for metric in root['premium_periods']):
+                    continue
+                if not any(has_product_or_premium(item) for item in events if item['formula']==GLOBAL_SUBDIVISION):
+                    roots.remove(root)
         columns=[]
         for code,label in zip(codes,section['periods']):
             fields=[('minimum','Мин. премия при 100% плана'),('remaining','Осталось до 100%, USD'),

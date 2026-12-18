@@ -31,3 +31,13 @@ class FormulaDiagnosticTests(TestCase):
         self.assertEqual(data['saved_result'][0]['possible_USD'],'100')
         self.run.refresh_from_db();self.assertEqual(self.run.configuration,configuration)
         self.assertEqual(list(self.run.chunks.order_by('pk').values('id','payload')),before)
+
+    def test_find_empty_product_for_one_employee(self):
+        fixtures.OriginalSnapshotTests.setUp(self)
+        empty=dict(fixtures.row('4',0,0,branch='Д-Питер'),ГруппаПлановПродаж=None,ГруппаТоваров='',Марка=None)
+        self.run.chunks.filter(dataset='report_pol').delete()
+        ShareholderSnapshot.objects.create(calculation=self.run,mode='combined',dataset='report_pol',sequence=0,
+            payload=[empty,dict(empty,АвторСделки='Другой'),dict(empty,Марка='A')])
+        output=StringIO()
+        call_command('diagnose_shareholder_formula','--empty-product',run=str(self.run.pk),author='Иванов',stdout=output)
+        self.assertEqual([r['rows'] for r in json.loads(output.getvalue())['saved_result']],[1])
