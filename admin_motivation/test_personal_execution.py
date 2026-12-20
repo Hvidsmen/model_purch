@@ -32,6 +32,15 @@ class PersonalExecutionTests(SimpleTestCase):
             self.assertIsNone(result[1]['metrics'][0]['ratio'])
             self.assertEqual(result[0]['total_metrics']['ratio'],D('.8'))
 
+    def test_first_quarter_matrix_reference_is_independent_of_payment_threshold(self):
+        ledger = {'payout_threshold': D('.9'), 'department_plan_fact': [
+            base(period='1 квартал', fact=80), base(period='2 квартал', fact=80)]}
+        data = {'periods':['1 квартал','2 квартал'], '_source_rows':[{'Подразделение':'A','Год':2026}],
+                'coefficient_performance':[base(period='1 квартал', fact=79)]}
+        department, kind = rows(ledger, data, 'Политики', 'A')
+        self.assertEqual([m['status'] for m in department['metrics']], ['nr-matrix-good','nr-matrix-low'])
+        self.assertEqual([m['status'] for m in kind['metrics']], ['nr-matrix-low',''])
+
     def test_conflicting_duplicate_bases_are_unknown(self):
         ledger={'department_plan_fact':[base(fact=86),base(fact=85)]}
         data={'periods':['2 квартал'],'_source_rows':[{'Подразделение':'A','Год':2026}],'coefficient_performance':[]}

@@ -81,3 +81,47 @@ class RegionalPersonalTargetReportTests(TestCase):
         self.assertIn('I квартал выплачивается без проверки выполнения личного плана.',html)
         self.assertNotIn('План первого квартала равен факту',html)
         self.assertNotIn('Цель не определена',html)
+
+    def test_first_quarter_uses_the_same_colour_in_all_three_reports(self):
+        from .templatetags.report_format import report_percent
+        query = dict(year=2026, type='Политики', author='Иванов', subdivision='Д-Питер', period='1')
+        self.run.configuration['payout_threshold'] = '.9'
+        self.run.save(update_fields=['configuration'])
+        chunk = self.run.chunks.get(dataset='report_pol')
+        for row in chunk.payload:
+            if row['КварталМотивации'] == '1 Квартал':
+                row['СуммаОтгрузокUSDКвартал'] = str(D(row['СуммаПланUSDКвартал']) * D('.7103'))
+        chunk.save()
+        for name, fact in [('dpp', 80), ('heat', 70)]:
+            ShareholderSnapshot.objects.create(calculation=self.run, mode='combined',
+                dataset='dept_'+name+'_pol', sequence=0, payload=[{
+                    'Подразделение':'Д-Питер', 'Год':2026, 'КварталМотивации':'1 Квартал',
+                    'Plan_':100, 'Fact_':fact}])
+        for kind in ('mine', 'team', 'detail'):
+            with self.subTest(kind=kind):
+                response = self.client.get(fixtures.OriginalSnapshotTests.url(self, kind), query)
+                self.assertEqual(response.status_code, 200)
+                display = response.context['presentation']
+                self.assertContains(response, '71,03%')
+                if kind == 'mine':
+                    goal, = display['goals']
+                    self.assertTrue(goal['highlight_low'])
+                    self.assertFalse(goal['under_threshold'])
+                    self.assertIsNone(goal['threshold_remaining'])
+                    self.assertContains(response, 'nr-goal nr-plan-low')
+                    self.assertContains(response, 'class="nr-goal-track"')
+                    self.assertNotContains(response, 'Порог выплаты не достигнут')
+                    continue
+                targets = {cell['label']: cell['cards'][0]['target']
+                           for cell in display['team_target_rows'][0]['cells']}
+                self.assertEqual(report_percent(targets['Политики']['ratio']), '71,03%')
+                self.assertTrue(targets['Политики']['highlight_low'])
+                if kind == 'team':
+                    self.assertFalse(targets['Канал ДПП']['highlight_low'])
+                    self.assertTrue(targets['Товары HEAT']['highlight_low'])
+                    # The team tab also repeats the coefficient card below the overview.
+                    self.assertContains(response, 'nr-target-card nr-plan-low nr-target-secondary', count=2)
+                    self.assertContains(response, 'class="num nr-plan-low" title="1 квартал">71,03%</td>')
+                    self.assertContains(response, 'class="num nr-performance-total nr-plan-low">71,03%</td>')
+                else:
+                    self.assertContains(response, 'nr-target-card nr-plan-low', count=1)

@@ -4,7 +4,9 @@ from decimal import Decimal
 import re
 from urllib.parse import urlsplit
 from django.http import QueryDict
-from .version_thresholds import below_threshold, period_value
+from .version_thresholds import (
+    PLAN_REFERENCE, below_threshold, highlight_low_plan, period_value, plan_highlight_threshold,
+)
 
 ZERO = Decimal(0)
 
@@ -124,10 +126,12 @@ def present(kind, data, ledger=None, period='all'):
     if 'plan_fact' in ledger:
         performance_items=ledger['plan_fact'] if kind in ('mine','detail') else ledger.get('coefficient_plan_fact',summary_performance(ledger['plan_fact']))
         result['performance_matrix'] = performance_matrix(performance_items, result['period_columns'])
+        # Use the same rows for the cards and the plan/fact table in each tab.
+        matrix = result['performance_matrix']
         for section in result['team_sections']:
-            section['performance_matrix'] = performance_matrix(
-                [item for item in performance_items if item.get('kind') == section['kind']],
-                result['period_columns'])
+            section['performance_matrix'] = {
+                **matrix, 'rows': [row for row in matrix['rows'] if row['kind'] == section['kind']],
+            }
     if 'department_plan_fact' in ledger:
         result['department_performance_matrix'] = performance_matrix(ledger['department_plan_fact'], result['period_columns'])
     result['remaining_targets'] = []
@@ -138,13 +142,20 @@ def present(kind, data, ledger=None, period='all'):
             for index, (column, cell) in enumerate(zip(matrix['columns'], row['cells'])):
                 if cell is None:
                     continue
+                # The detail view also builds its cards from the registry presentation.
+                code = column['code']
+                threshold = period_value(ledger, row['year'], code)
+                cell = dict(cell, highlight_low=highlight_low_plan(code, cell.get('ratio'), threshold))
                 if kind == 'team':
-                    threshold = period_value(ledger, row['year'], column['code'])
-                    low = below_threshold(column['code'], cell.get('ratio'), threshold)
-                    row['cells'][index] = cell = dict(cell, under_threshold=low)
+                    cell['under_threshold'] = below_threshold(code, cell.get('ratio'), threshold)
+                    row['cells'][index] = cell
                 plan, fact = cell.get('plan'), cell.get('fact')
                 targets.append({**cell, 'label': column['label'], 'code': column['code'],
                     'remaining': max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None else None})
+            if kind == 'team' and row['total'] is not None:
+                code = max((item['code'] for item in targets), default='5')
+                threshold = period_value(ledger, row['year'], code)
+                row['total'] = dict(row['total'], highlight_low=highlight_low_plan(code, row['total'].get('ratio'), threshold))
             display_targets = []
             for target in targets:
                 ratio = target.get('ratio')
@@ -165,6 +176,11 @@ def present(kind, data, ledger=None, period='all'):
     from .team_target_layout import layout
     from .department_slices import cards as slice_cards
     result['department_slice_targets']=slice_cards(ledger.get('department_slice_plan_fact',[]),cumulative=ledger.get('original_rules',False))
+    for row in result['department_slice_targets']:
+        for target in row['display_targets']:
+            code = target['code']
+            threshold = period_value(ledger, row['year'], code)
+            target['highlight_low'] = highlight_low_plan(code, target['ratio'], threshold)
     result['team_target_rows']=layout(result)
     result['target_period_row']=bool(result['team_target_rows']) and all(len(line['cells'])==1 and len(line['cells'][0]['cards'])==1 for line in result['team_target_rows'])
     from .annual_accrual import enrich
@@ -280,16 +296,18 @@ def personal_details(ledger, query, *, period_codes=None):
         for index, label in enumerate(data['periods']):
             block = data['detail_totals'][index]
             plan, fact, ratio = block[14:17]
-            personal_target=data.get('personal_plan_targets',{}).get(period_code(label))
+            code = period_code(label)
+            personal_target=data.get('personal_plan_targets',{}).get(code)
             if personal_target:plan,fact,ratio=(personal_target[key] for key in ('plan','fact','ratio'))
             remaining = max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None else None
-            threshold=period_value(ledger,query.get('year',ledger.get('payout_threshold_year')),period_code(label))
-            first_quarter = period_code(label) == '1'
+            threshold=period_value(ledger,query.get('year',ledger.get('payout_threshold_year')),code)
+            first_quarter = code == '1'
             goals.append({'period': display_period(label), 'kind': kind, 'branch':section.get('branch',''), 'plan': plan, 'fact': fact, 'ratio': ratio,
                 'remaining': remaining, 'first_quarter': first_quarter,
                 'threshold_remaining': max(plan * threshold - fact, ZERO) if not first_quarter and plan is not None and plan > 0 and fact is not None and threshold is not None else None,
                 'personal_plan':bool(personal_target),'global_scope':False if personal_target else data.get('global_subdivision_mode', False), 'threshold': threshold,
-                'under_threshold': below_threshold(period_code(label), ratio, threshold),
+                'under_threshold': below_threshold(code, ratio, threshold),
+                'highlight_low': highlight_low_plan(code, ratio, threshold),
                 'progress': min(max(ratio * 100, ZERO), Decimal(100)) if ratio is not None else ZERO,
                 'possible': block[13], 'calculated': block[17], 'bonus': block[18], 'reward_at_target': None,
                 'reward_reason': 'Выполнение считается по всему подразделению, а личная премия зависит от будущих личных отгрузок, товаров и ступеней скидки. Эти данные пока неизвестны.' if data.get('global_subdivision_mode') else 'В сохранённом расчёте нет отдельного прогноза премии при 100%. Для него нужно знать структуру будущих личных продаж и ставок.',
@@ -301,12 +319,13 @@ def personal_details(ledger, query, *, period_codes=None):
             for index, label in enumerate(data['periods']):
                 block = blocks[index]
                 plan, fact, ratio = block[14:17]
-                threshold = period_value(ledger,query.get('year',ledger.get('payout_threshold_year')),period_code(label))
-                result.append({'plan': plan, 'fact': fact, 'possible': block[13], 'remaining': max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None and period_code(label) != '1' else None,
+                code = period_code(label)
+                threshold = plan_highlight_threshold(code, period_value(ledger,query.get('year',ledger.get('payout_threshold_year')),code))
+                result.append({'plan': plan, 'fact': fact, 'possible': block[13], 'remaining': max(plan - fact, ZERO) if plan is not None and plan > 0 and fact is not None and code != '1' else None,
                     'ratio': ratio, 'calculated': block[17],
                     'forecast_quarter':block[20] if data.get('extended_forecast') else None,
                     'forecast_annual':block[21] if data.get('extended_forecast') else None,
-                    'status': 'nr-matrix-good' if ratio is not None and ratio >= (threshold if threshold is not None else Decimal('.8')) else 'nr-matrix-low' if ratio is not None else ''})
+                    'status': 'nr-matrix-good' if ratio is not None and ratio >= (threshold if threshold is not None else PLAN_REFERENCE) else 'nr-matrix-low' if ratio is not None else ''})
             basis_index = max(range(len(data['periods'])), key=lambda index: period_code(data['periods'][index]))
             basis = result[basis_index]
             return {'metrics': result, 'total_metrics': {**basis, 'possible': blocks[-1][13], 'calculated': blocks[-1][17],

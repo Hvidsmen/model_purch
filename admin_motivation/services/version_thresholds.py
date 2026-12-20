@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from .pilot_formula import mask_sql
 
+PLAN_REFERENCE = Decimal('0.8')
 TABLE='motivation.PortalPayoutThresholds'
 TABLE_SQL=f"IF OBJECT_ID(N'{TABLE}',N'U') IS NULL CREATE TABLE {TABLE}(Date_ date NOT NULL PRIMARY KEY,Threshold_ decimal(9,8) NOT NULL);"
 
@@ -132,6 +133,16 @@ def patch(source,table=TABLE,required=False):
 def prepare_shareholder(cursor,rows):
     cursor.execute('CREATE TABLE #share_payout_thresholds(Date_ date NOT NULL PRIMARY KEY,Threshold_ decimal(9,8) NOT NULL);')
     if rows:cursor.executemany('INSERT INTO #share_payout_thresholds VALUES (?,?)',[(r['date'],r['threshold']) for r in rows])
+
+
+def plan_highlight_threshold(code, threshold):
+    """Use a fixed visual reference in Q1, when the payout gate is disabled."""
+    return PLAN_REFERENCE if code == '1' else threshold
+
+
+def highlight_low_plan(code, ratio, threshold):
+    limit = plan_highlight_threshold(code, threshold)
+    return ratio is not None and limit is not None and ratio < limit
 
 
 def below_threshold(code, ratio, threshold):

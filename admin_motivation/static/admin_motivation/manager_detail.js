@@ -46,6 +46,12 @@
  syncCards();
  const nodes = JSON.parse(document.getElementById('manager-detail-tree').textContent);
  const target = document.getElementById('manager-detail-nodes');
+ const thresholds = JSON.parse(document.getElementById('manager-plan-thresholds')?.textContent || '[]');
+ function markExecution(cell, value, period) {
+  if (value == null) return;
+  const threshold = Number(thresholds[period] ?? .8);
+  cell.classList.add(Number(value) >= threshold ? 'percent-good' : 'percent-low');
+ }
  const extra = document.getElementById('manager-detail-extra');
  const showUnallocated = document.getElementById('manager-show-unallocated');
  showUnallocated?.addEventListener('change', () => {
@@ -73,7 +79,7 @@
    if (blockIndex < node.values.length - 1 && index === (premiumSchema || forecastColumns ? metricCount - 1 : 17)) cell.classList.add('manager-period-end');
    cell.classList.toggle('manager-period-hidden', hiddenPeriods.has(blockIndex));
    cell.textContent = value == null ? '—' : index < 5 || index === 12 || index === 16 ? percent.format(Number(value) * 100) + '%' : money.format(Number(value));
-   if (index === 12 || index === 16) { if (value != null) cell.classList.add(Number(value) >= .8 ? 'percent-good' : 'percent-low'); }
+   if (index === 12 || index === 16) markExecution(cell, value, blockIndex);
    if (index < 5) { cell.dataset.managerExtra = ''; cell.hidden = !extra.checked; }
    else if (index < 10) { cell.dataset.managerSegments = ''; cell.hidden = !expanded.segments; }
    else if (index === 10 || index === 11) { cell.dataset.managerPeriodInput = ''; cell.hidden = !expanded['period-input']; }
@@ -99,6 +105,7 @@
    const heading = row.classList.contains('report-period-header');
    const period = heading ? index : Math.floor(index / metricCount);
    cell.dataset.managerPeriod = period;
+   if (cell.hasAttribute('data-plan-ratio')) markExecution(cell, cell.dataset.planRatio, period);
    if (period < periodToggles.length && (heading || index % metricCount === (premiumSchema || forecastColumns ? metricCount - 1 : 17))) cell.classList.add('manager-period-end');
   });
  });
