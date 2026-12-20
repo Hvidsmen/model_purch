@@ -5,10 +5,22 @@ from .minimum_plan_premium import lookup
 from .version_thresholds import below_threshold, period_value
 
 ZERO=Decimal(0)
+PLAN_REFERENCE = Decimal('0.8')
 
 
 def progress(ratio):
     return min(Decimal(120),max(ZERO,ratio*100))/Decimal('1.2') if ratio is not None else ZERO
+
+
+def _plan_progress(code, ratio, threshold):
+    """Q1 uses the 80% reference for colour only, without a payout gate."""
+    under_threshold = below_threshold(code, ratio, threshold)
+    return {
+        'bar': progress(ratio),
+        'threshold_bar': progress(threshold) if threshold is not None else None,
+        'under_threshold': under_threshold,
+        'highlight_low': (ratio is not None and ratio < PLAN_REFERENCE) if code == '1' else under_threshold,
+    }
 
 
 def family_bonuses(ledger):
@@ -45,9 +57,9 @@ def enrich(context,ledger,display,query,run):
         threshold_amount = (plan * threshold if not goal.get('first_quarter') and
                             plan is not None and plan > 0 and threshold is not None else None)
         goals.append({**goal, 'period_minimum': amount, 'minimum_share': share, 'annual_minimum': code == '5',
-            'plan_80': plan * Decimal('0.8') if plan is not None else None,
+            'plan_80': plan * PLAN_REFERENCE if plan is not None else None,
             'threshold_amount':threshold_amount,'heading':'Личный план' if goal.get('personal_plan') else 'План подразделения' if goal.get('global_scope') else 'База мотивации',
-            'bar':progress(goal.get('ratio')),'threshold_bar':progress(threshold) if threshold is not None else None})
+            **_plan_progress(code, goal.get('ratio'), threshold)})
     # Use the complete branch/type basis, not the general department base
     # or the selected employee's personal share.
     bases={}
@@ -62,9 +74,7 @@ def enrich(context,ledger,display,query,run):
         threshold=period_value(ledger,year or ledger.get('payout_threshold_year',2026),code)
         ratio=metric.get('ratio')
         department.append({**metric,'kind':kind,'branch':branch,'threshold':threshold,
-            'first_quarter':code=='1','bar':progress(ratio),
-            'under_threshold':below_threshold(code, ratio, threshold),
-            'threshold_bar':progress(threshold) if threshold is not None else None})
+            'first_quarter':code=='1', **_plan_progress(code, ratio, threshold)})
     from .today_average_rates import GROUPS
     from .premium_period_overview import PERIODS
     labels = dict(PERIODS)

@@ -236,7 +236,7 @@ class TodayProgressTests(SimpleTestCase):
         self.assertEqual(context['today_department'][0]['fact'],100)
         self.assertEqual(context['today_department'][0]['ratio'],D(2)/3)
 
-    def test_branch_highlight_uses_period_threshold_and_skips_first_quarter(self):
+    def test_plan_highlight_uses_reference_in_first_quarter_and_threshold_afterwards(self):
         from types import SimpleNamespace
         from django.template.loader import render_to_string
         from .services.shareholder_today import enrich
@@ -244,7 +244,12 @@ class TodayProgressTests(SimpleTestCase):
             ('3 квартал',D('.6337'),D('.8'),True),
             ('3 квартал',D('.85'),D('.9'),True),
             ('3 квартал',D('.8'),D('.8'),False),
-            ('1 квартал',D('.5'),D('.8'),False),
+            ('1 квартал',D('.7103'),D('.8'),True),
+            ('1 квартал',D('.7999'),D('.7'),True),
+            ('1 квартал',D('.8'),D('.9'),False),
+            ('1 квартал',D('.9072'),D('.8'),False),
+            ('1 квартал',D('0'),None,True),
+            ('1 квартал',None,D('.8'),False),
             ('Год',None,D('.8'),False),
             ('Год',D('.5'),None,False),
         ]:
@@ -253,10 +258,18 @@ class TodayProgressTests(SimpleTestCase):
                 ledger=dict(rows=[],payout_threshold=threshold,sections=[
                     dict(kind='Политики',data=dict(coefficient_performance=[metric]))])
                 context={"presentation":{"total":D(0),"possible":D(0)},"ledger":ledger}
-                enrich(context,ledger,{'goals':[],'period_cards':[]},QueryDict('author=One'),SimpleNamespace())
+                goal = dict(period=period, kind='Политики', personal_plan=True, plan=D(100),
+                            ratio=ratio, threshold=threshold, first_quarter=period_code(period)=='1')
+                enrich(context,ledger,{'goals':[goal],'period_cards':[]},QueryDict('author=One'),SimpleNamespace())
                 html=render_to_string('admin_motivation/reports_next/_shareholder_today.html',context)
+                self.assertIn('<span>Личный план</span>',html)
                 self.assertIn('<span>Политики · A</span>',html)
-                self.assertEqual('class="today-plan today-low"' in html,low)
+                self.assertEqual(html.count('class="today-plan today-low"'), 2 if low else 0)
+                if goal['first_quarter']:
+                    self.assertFalse(context['today_goals'][0]['under_threshold'])
+                    self.assertFalse(context['today_department'][0]['under_threshold'])
+                    self.assertIsNone(context['today_goals'][0]['threshold_amount'])
+                    self.assertNotIn('До порога', html)
 
     def test_progress_is_bounded_and_missing_values_stay_empty(self):
         self.assertEqual(progress(None),0)
