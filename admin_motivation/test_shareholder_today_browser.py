@@ -142,6 +142,15 @@ class TodayBrowserTests(TestCase):
                 page.locator('.today-products>summary').click()
                 for width in (1440,390):
                     page.set_viewport_size({'width':width,'height':1000})
+                    values = page.locator('[data-plan-reference]').first
+                    cells = values.locator('span')
+                    expect(cells).to_have_count(3)
+                    expect(cells.nth(1)).to_contain_text('80% плана')
+                    self.assertTrue(values.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+                    plan, reference, fact = [cell.bounding_box() for cell in cells.all()]
+                    axis, size = ('x', 'width') if width == 1440 else ('y', 'height')
+                    self.assertLessEqual(plan[axis] + plan[size], reference[axis])
+                    self.assertLessEqual(reference[axis] + reference[size], fact[axis])
                     plans = page.locator('.today-plan-grid').last.bounding_box()
                     premium = page.locator('.today-money-grid').bounding_box()
                     self.assertLessEqual(plans['y'] + plans['height'], premium['y'])
