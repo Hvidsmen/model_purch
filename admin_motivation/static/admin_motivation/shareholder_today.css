@@ -19,6 +19,16 @@
 .today-minimum b{display:block;color:inherit;font-size:17px;font-variant-numeric:tabular-nums}
 .today-minimum small{font-size:11px}
 
+.today-plan{container-type:inline-size}
+.today-plan-values[data-plan-reference]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.today-plan-values[data-plan-reference]>span:nth-child(2){text-align:center}
+.today-plan-values[data-plan-reference]>span:last-child{text-align:right}
+@container (max-width:400px){
+ .today-plan-values[data-plan-reference]{grid-template-columns:1fr;gap:6px}
+ .today-plan-values[data-plan-reference]>span{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+ .today-plan-values[data-plan-reference] b{margin-top:0;text-align:right}
+}
+
 .today-catchup{cursor:pointer;position:relative}
 .today-catchup>span{padding-right:18px}
 .today-catchup>span:after{content:"ⓘ";position:absolute;right:16px;color:#625097;font-size:15px}

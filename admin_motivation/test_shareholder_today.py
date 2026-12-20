@@ -57,7 +57,7 @@ class TodayReportTests(TestCase):
                 self.assertNotContains(today,'data-today-tab=')
                 self.assertNotContains(today,'id="today-forecast"')
                 self.assertNotContains(today,'nr-personal-horizontal')
-                self.assertContains(today,'shareholder_today.css?v=plan-groups-v3')
+                self.assertContains(today,'shareholder_today.css?v=plan-80-v1')
                 self.assertNotContains(today,'Сделки учитываются по исходным авторам')
                 self.assertNotContains(today,'Фильтры применяются к показу и Excel')
                 self.assertContains(today,'20.11.2026')
@@ -73,11 +73,39 @@ class TodayReportTests(TestCase):
         response=self.client.get(self.url('today'),{'author':'Иванов','type':'Политики','period':'5'})
         self.assertTrue(response.context['today_goals'])
         self.assertEqual({r['threshold'] for r in response.context['today_goals']},{D('.9')})
+        for goal in response.context['today_goals']:
+            self.assertEqual(goal['plan_80'], goal['plan'] * D('.8'))
+            self.assertEqual(goal['threshold_amount'], goal['plan'] * D('.9'))
         self.assertNotContains(response,'Оба плана ≥ 80%')
         self.assertNotContains(response,'Период кабинета')
         self.assertNotContains(response,'name="period"')
         self.assertEqual(response.context['query'].getlist('period'),['5'])
         self.assertNotIn('today_period_buttons',response.context)
+
+    def test_first_quarter_plan_reference_is_in_usd_without_a_payout_gate(self):
+        from .services import shareholder_regions
+        self.run.configuration['regional_rule'] = shareholder_regions.RULE
+        self.run.save(update_fields=['configuration'])
+        chunk = self.run.chunks.get(dataset='report_pol')
+        for row in chunk.payload:
+            row.update(Подразделение='Д-Питер', СуммаПланUSDКвартал='123456.78',
+                       СуммаОтгрузокUSDКвартал='111222.33')
+        chunk.save()
+        response = self.client.get(self.url('today'), {
+            'author': 'Иванов', 'type': 'Политики', 'currency': 'RUB', 'period': '1',
+        })
+        goal, = response.context['today_goals']
+        self.assertTrue(goal['personal_plan'])
+        self.assertIsNone(goal['threshold_amount'])
+        self.assertIsNone(goal['threshold_remaining'])
+        self.assertContains(response, 'I квартал — без проверки порога')
+        self.assertContains(response, """
+            <div class="today-plan-values" data-plan-reference>
+              <span>План <b>123&nbsp;456,78 USD</b></span>
+              <span>80% плана <b>98&nbsp;765,42 USD</b></span>
+              <span>Факт <b>111&nbsp;222,33 USD</b></span>
+            </div>
+        """, html=True)
 
     def test_period_switches_filter_money_plans_and_preserve_snapshot_and_filters(self):
         from urllib.parse import urlsplit,parse_qs
