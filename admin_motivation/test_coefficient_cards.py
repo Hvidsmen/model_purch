@@ -38,6 +38,23 @@ class CoefficientCardsTests(SimpleTestCase):
         html=render_to_string('admin_motivation/reports_next/_team_remaining.html',{'presentation':result})
         self.assertEqual(html.count('nr-plan-low'),2)
 
+    def test_q1_colours_individual_conditions_and_department_without_a_gate(self):
+        ledger = self.ledger()
+        ledger['payout_threshold'] = D('.9')
+        first, second = [r for r in ledger['plan_fact'] if r['kind']=='Политики' and r['period']=='1 квартал']
+        ledger['plan_fact'] = [first, dict(second, ratio=D('.8'), fact=D(160))]
+        ledger['department_plan_fact'] = [dict(first, kind='Всё подразделение')]
+        before = deepcopy(ledger)
+        result = present('team', ledger, ledger, ['1'])
+        html = render_to_string('admin_motivation/reports_next/_team_remaining.html', {'presentation':result})
+        self.assertEqual(html.count('nr-target-condition nr-plan-low'), 1)
+        cell = result['department_performance_matrix']['rows'][0]['cells'][0]
+        self.assertTrue(cell['highlight_low'])
+        self.assertFalse(cell['under_threshold'])
+        plan = render_to_string('admin_motivation/reports_next/_team_plan_card.html', {'performance':cell})
+        self.assertIn('<dd class="nr-plan-low">50,00%</dd>', plan)
+        self.assertEqual(ledger, before)
+
     def test_each_kind_has_one_card_per_period_with_all_overlapping_conditions(self):
         ledger=self.ledger();before=deepcopy(ledger)
         result=present('team',ledger,ledger,['1','2','4','5'])

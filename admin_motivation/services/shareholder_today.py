@@ -2,10 +2,9 @@
 from decimal import Decimal
 from .reports_next import period_code
 from .minimum_plan_premium import lookup
-from .version_thresholds import below_threshold, period_value
+from .version_thresholds import PLAN_REFERENCE, below_threshold, highlight_low_plan, period_value
 
 ZERO=Decimal(0)
-PLAN_REFERENCE = Decimal('0.8')
 
 
 def progress(ratio):
@@ -14,12 +13,11 @@ def progress(ratio):
 
 def _plan_progress(code, ratio, threshold):
     """Q1 uses the 80% reference for colour only, without a payout gate."""
-    under_threshold = below_threshold(code, ratio, threshold)
     return {
         'bar': progress(ratio),
         'threshold_bar': progress(threshold) if threshold is not None else None,
-        'under_threshold': under_threshold,
-        'highlight_low': (ratio is not None and ratio < PLAN_REFERENCE) if code == '1' else under_threshold,
+        'under_threshold': below_threshold(code, ratio, threshold),
+        'highlight_low': highlight_low_plan(code, ratio, threshold),
     }
 
 

@@ -8,7 +8,9 @@
 </thead>
 <tbody>
 {% for row in matrix.rows %}
-<tr><td>{{ row.subdivision }}<small>{{ row.year }} · {{ row.kind }}</small><small>{{ row.formula }} · {{ row.scope_author }}</small></td>{% for cell in row.cells %}<td class="num nr-performance-start" title="{{ cell.period }}">{{ cell.plan|report_cash }}</td><td class="num" title="{{ cell.period }}">{{ cell.fact|report_cash }}</td><td class="num" title="{{ cell.period }}">{{ cell.ratio|report_percent }}</td>{% endfor %}<td class="num nr-performance-start nr-performance-total">{{ row.total.plan|report_cash }}</td><td class="num nr-performance-total">{{ row.total.fact|report_cash }}</td><td class="num nr-performance-total">{{ row.total.ratio|report_percent }}</td></tr>
+<tr><td>{{ row.subdivision }}<small>{{ row.year }} · {{ row.kind }}</small><small>{{ row.formula }} · {{ row.scope_author }}</small></td>
+{% for cell in row.cells %}<td class="num nr-performance-start" title="{{ cell.period }}">{{ cell.plan|report_cash }}</td><td class="num" title="{{ cell.period }}">{{ cell.fact|report_cash }}</td><td class="num{% if cell.highlight_low %} nr-plan-low{% endif %}" title="{{ cell.period }}">{{ cell.ratio|report_percent }}</td>{% endfor %}
+<td class="num nr-performance-start nr-performance-total">{{ row.total.plan|report_cash }}</td><td class="num nr-performance-total">{{ row.total.fact|report_cash }}</td><td class="num nr-performance-total{% if row.total.highlight_low %} nr-plan-low{% endif %}">{{ row.total.ratio|report_percent }}</td></tr>
 {% empty %}<tr><td colspan="{{ matrix.colspan }}">Показатели плана и факта отсутствуют в результатах расчёта.</td></tr>{% endfor %}
 </tbody>
 </table>

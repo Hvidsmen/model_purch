@@ -3,6 +3,7 @@ from collections import defaultdict
 from decimal import Decimal
 from .plan_premium_forecast import number
 from .reports_next import period_code
+from .version_thresholds import period_value, plan_highlight_threshold
 from .premium_field_rules import fields,POTENTIAL,BONUS,ANNUAL
 
 ZERO=Decimal(0)
@@ -10,6 +11,11 @@ ZERO=Decimal(0)
 
 def enrich(detail,ledger):
     codes=[period_code(p) for p in detail['periods']]
+    # The last execution block uses the annual basis, not the last selected quarter.
+    detail['plan_thresholds'] = [
+        plan_highlight_threshold(code, period_value(ledger, ledger.get('payout_threshold_year'), code))
+        for code in [*codes, '5']
+    ]
     prefixed=len(ledger['sections'])>1
     suffix='RUB' if ledger['currency']=='RUB' else 'USD'
     values=defaultdict(dict)

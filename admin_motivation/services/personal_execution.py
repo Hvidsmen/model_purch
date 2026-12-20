@@ -3,6 +3,7 @@ from collections import defaultdict
 from decimal import Decimal
 from .reports_next import period_code
 from .reports import number,ratio
+from .version_thresholds import PLAN_REFERENCE, period_value, plan_highlight_threshold
 
 ZERO=Decimal(0)
 NAMES={'Политики':'политиков','Продажи':'продаж','Директора':'директоров','Кураторы':'кураторов'}
@@ -23,12 +24,9 @@ def rows(ledger,data,kind,branch):
             if selected:
                 block=metrics(selected,'USD',coefficients=False)
                 kind_rows.append({'period':label,'year':'native','plan':block[14],'fact':block[15]})
-    threshold=ledger.get('payout_threshold')
-    if threshold is None:threshold=Decimal('.8')
     def metric(source,code):
-        from .version_thresholds import period_value
-        period_threshold=period_value(ledger,ledger.get('payout_threshold_year'),code)
-        if period_threshold is None:period_threshold=threshold
+        threshold = period_value(ledger, ledger.get('payout_threshold_year'), code)
+        period_threshold = plan_highlight_threshold(code, threshold if threshold is not None else PLAN_REFERENCE)
         by_year=defaultdict(set)
         for r in source:
             if period_code(r.get('period'))==code:

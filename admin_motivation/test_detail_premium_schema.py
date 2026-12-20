@@ -69,13 +69,34 @@ class DetailPremiumSchemaTests(TestCase):
             self.assertEqual(detail['detail_totals'][-1][19],annual)
             self.assertEqual(detail['detail_totals'][-1][17],page.context['ledger']['total'])
 
+    def test_execution_colours_follow_selected_periods_with_annual_total(self):
+        self.prepare()
+        self.run.configuration['payout_threshold_timeline'] = [
+            {'date': '2026-01-01', 'threshold': '.9'},
+            {'date': '2026-09-01', 'threshold': '.75'},
+        ]
+        self.run.save(update_fields=['configuration'])
+        page = self.page(period=['1', '2'])
+        self.assertEqual(page.context['data']['plan_thresholds'], [D('.8'), D('.9'), D('.75')])
+
     @skipUnless(os.environ.get('RUN_BROWSER_TESTS')=='1','Optional Chromium check')
     def test_browser_columns_disclosures_and_periods(self):
         from pathlib import Path
         from urllib.parse import urlparse,unquote
         from django.contrib.staticfiles import finders
         from playwright.sync_api import sync_playwright
-        self.prepare();html=self.page().content.decode()
+        self.prepare()
+        self.run.configuration['payout_threshold'] = '.9'
+        self.run.save(update_fields=['configuration'])
+        for chunk in self.run.chunks.filter(dataset__in=['report_pol', 'eligibility_pol']):
+            for row in chunk.payload:
+                row['VariationCalculate'] = 'Группа планов продаж'
+                if chunk.dataset == 'report_pol':
+                    fact = {'1 Квартал': '7103', '3 Квартал': '9000'}.get(row['КварталМотивации'], '8500')
+                    row.update(СуммаПланUSDКвартал=10000, СуммаОтгрузокUSDКвартал=fact,
+                               СуммаПланUSD=10000, СуммаОтгрузокUSD=fact, K0WeightedSum='1.5', K0Weight=100)
+            chunk.save(update_fields=['payload'])
+        html=self.page().content.decode()
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
             page=browser.new_page(viewport=dict(width=1536,height=1000));errors=[]
@@ -91,6 +112,21 @@ class DetailPremiumSchemaTests(TestCase):
             page.route('**/*',serve);page.goto('http://testserver/report.html')
             page.locator('#manager-detail-expand').click()
             self.assertTrue(page.locator('#manager-detail-nodes').get_by_text('Без отгрузок',exact=True).first.is_visible())
+            # The total is server-rendered, product leaves are created on expansion.
+            for row in (page.locator('#manager-detail-report > .report-total-row'),
+                        page.locator('#manager-detail-nodes .native-division-leaf').filter(has_text='71,03%').first):
+                period = row.locator('[data-manager-reveal="period-input"]')
+                motivation = row.locator('[data-manager-reveal="motivation"]')
+                self.assertEqual(period.first.inner_text(), '71,03%')
+                self.assertEqual(period.first.evaluate('el => getComputedStyle(el).color'), 'rgb(200, 104, 116)')
+                self.assertEqual(period.evaluate_all("els => els.map(el => el.parentElement.classList.contains('percent-low'))"),
+                                 [True, True, False, True, True, True])
+                self.assertEqual(motivation.evaluate_all("els => els.map(el => el.parentElement.classList.contains('percent-low'))"),
+                                 [False, True, False, True, True, True])
+                self.assertEqual(row.locator('[data-manager-extra].percent-low').count(), 0)
+            missing = page.locator('#manager-detail-nodes .native-division-leaf').filter(has_text='Без отгрузок')
+            self.assertTrue(missing.count())
+            self.assertEqual(missing.locator('.percent-low, .percent-good').count(), 0)
             def alignment():
                 return page.evaluate("""() => {
                   const root=document.querySelector('#manager-detail-report');
