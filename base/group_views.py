@@ -1,4 +1,4 @@
-from .sb_access import GROUP_LABELS, group_label
+from .sb_access import is_sb_group, group_label
 from .project_catalog import selector, group_roles, group_in_project
 from . import project_access_forms as project_forms
 from django import forms
@@ -155,7 +155,7 @@ def groups(request):
         row.project_access_label = ' · '.join(PROJECT_LABELS[project] + ': ' + role for project, allowed in PROJECT_ROLES.items() if (role := overrides.get(project, legacy_project_role(legacy,project) or ''))) or 'Нет доступа'
         if project and (role := group_roles(row).get(project)):
             row.project_access_label = PROJECT_LABELS[project] + ': ' + role
-        elif row.name in GROUP_LABELS and (project or not row.project_access_configured):
+        elif is_sb_group(row.name) and (project or not row.project_access_configured):
             row.project_access_configured = True
             row.project_access_label = 'Для входа нужен доступ к проекту «Портал SB»'
         row.reporting_branches = sorted({(branch.merged_into or branch).subdivision_key for branch in scope.subdivisions.all()}) if scope else []

@@ -110,10 +110,17 @@ class PlanningPortalTests(TestCase):
             self.assertContains(page, 'href="'+path+'"')
         connect.assert_not_called()
         import pyodbc
+        has_sales = 'sales_planning' in settings.PLANNING_SB_APPS
         connect.return_value.execute.return_value.fetchone.side_effect = [
-            (1,), None, pyodbc.Error('private'), (1,), (1,), (1,)]
+            (1,), None, pyodbc.Error('private'), (1,), (1,), (1,)] + ([(1,)] if has_sales else [])
         page = self.client.post(url)
-        self.assertContains(page, 'Есть публикация', count=4)
+        self.assertContains(page, 'Есть публикация', count=4 + has_sales)
+        if has_sales:
+            connect.return_value.execute.assert_any_call('SELECT TOP (1) 1 FROM sales_plan.current_release WHERE singleton=1')
+            self.assertContains(page, 'href="/planning/sales/"')
+        else:
+            self.assertContains(page, 'ещё нет раздела «Планирование продаж»')
+            self.assertNotContains(page, 'href="/planning/sales/"')
         self.assertContains(page, 'Нет активной публикации')
         self.assertContains(page, 'Проверьте представление')
         self.assertNotContains(page, 'private')
@@ -171,8 +178,11 @@ class PlanningPortalTests(TestCase):
         self.actor = User.objects.create_superuser('tree-admin')
         self.client.force_login(self.actor)
         page = self.client.get(self.tree_url)
-        self.assertEqual(len(page.context['sb_sections']), 6)
-        for key in SECTIONS:
+        expected = set(SECTIONS)
+        if 'sales_planning' not in settings.PLANNING_SB_APPS:
+            expected.remove('sales')
+        self.assertEqual({row['code'] for row in page.context['sb_sections']}, expected)
+        for key in expected:
             self.assertContains(page, f'id="sb-{key}"')
         self.assertFalse(self.user.groups.exists())
         self.assign('vrf', 'viewers')

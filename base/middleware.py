@@ -3,6 +3,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
+from .sb_access import APPS as SB_APPS
 from .access import _report_access, can_access, role_for, REPORT_ROLES, BRANCH_DIRECTOR, MOTIVATION_VIEWER, motivation_viewer_read_request, FINANCIER, financier_read_request, DIRECTOR, MODELER, ANALYST, DEPUTY_DIRECTOR, POLITICIAN
 
 
@@ -32,7 +33,7 @@ class PortalAccessMiddleware:
         module = view_func.__module__
         match = request.resolver_match
         project = None
-        if (getattr(match, 'app_name', '') in ('rac_plan', 'vrf_plan', 'prof_plan', 'planfact_portal', 'stock_age')) or module in ('base.planning_sb','base.split_monitoring_views','base.split_monitoring_update_views','stock_age.views'):
+        if getattr(match, 'app_name', '') in SB_APPS or module in ('base.planning_sb','base.split_monitoring_views','base.split_monitoring_update_views','stock_age.views'):
             project='split_monitoring'
         elif module.startswith('model_purch.'):
             project = 'purchases'
@@ -80,8 +81,7 @@ class PortalAccessMiddleware:
                 return JsonResponse({'error': 'Ваша роль не разрешает доступ к этому разделу.'}, status=403)
             return render(request, 'base/forbidden.html', status=403)
         if project == 'split_monitoring' and settings.PLANNING_SB_APPS:
-            from .sb_access import APPS
-            code = APPS.get(match.app_name)
+            code = SB_APPS.get(match.app_name)
             if code:
                 from .planning_sb import protect_section
                 return protect_section(request, code)

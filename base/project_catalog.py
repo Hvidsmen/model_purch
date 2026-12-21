@@ -18,7 +18,7 @@ def group_roles(group):
 
 def group_in_project(group, project):
     return (not project or project in group_roles(group)
-            or (project == sb_access.PROJECT and group.name in sb_access.GROUP_LABELS))
+            or (project == sb_access.PROJECT and sb_access.is_sb_group(group.name)))
 
 
 def assigned_roles(user, *, full_groups=False):

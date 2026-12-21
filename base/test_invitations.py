@@ -57,6 +57,23 @@ class InvitationTests(TestCase):
         self.assertIn('Пока нет доступных проектов', html)
         self.assertNotIn('Портал SB', html)
 
+    @skipUnless('sales_planning' in settings.PLANNING_SB_APPS, 'Requires sales planning in SB')
+    def test_sales_invite_respects_branch_scope_and_project_deny(self):
+        from django.contrib.auth.models import Group
+        from .models import UserProjectAccess
+        from .access import ANALYST
+        from .invitations import invitation_projects
+        grant = UserProjectAccess.objects.create(user=self.account, project='split_monitoring', role=ANALYST)
+        self.account.groups.add(Group.objects.create(name='sales_branch:Филиал А'))
+        project, = invitation_projects(self.account, '/login/')
+        section, = project['sections']
+        self.assertEqual(section['title'], 'Планирование продаж')
+        self.assertEqual(section['role'], 'Доступ по специальным группам')
+        self.assertEqual(section['url'], '/login/?next=%2Fplanning%2Fsales%2F')
+        grant.role = ''
+        grant.save()
+        self.assertEqual(list(invitation_projects(self.account, '/login/')), [])
+
     @skipUnless(settings.PLANNING_SB_APPS, 'Requires Planning')
     @override_settings(PLANNING_DATA_SOURCE='dwh', PLANNING_STOCK_URL='')
     def test_project_tree_uses_recipient_grants(self):
