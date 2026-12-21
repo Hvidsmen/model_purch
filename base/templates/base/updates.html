@@ -8,7 +8,7 @@
 {% if sb_only %}
 <header class="update-heading"><h1>Обновление Портала SB</h1><span>Planning {{ update_revision }}</span></header>
 <section class="update-card"><h2>Установить последнюю версию Planning из main</h2>
-<p>Обновится только код SB. Данные на vm-dwh останутся без изменений.</p>
+<p>Новые разделы автоматически появятся в меню SB и дереве прав. Доступ сотрудникам назначает администратор. Данные на vm-dwh останутся без изменений.</p>
 {% else %}
 <header class="update-heading"><div><h1>Обновление портала</h1><p class="update-muted">Проверка новой версии, подготовка базы и перезапуск — из браузера.</p></div><span class="update-muted">Установлено: {{ installed_release.title }}<br><small>Сборка {{ update_revision|default:'Не определена' }}</small></span></header>
 <section class="update-card"><details><summary>Что входит в установленную версию</summary><ul>{% for change in installed_release.changes %}<li>{{ change }}</li>{% endfor %}</ul></details><p class="update-muted">Это описание установленной версии. Новая версия загружается после запуска обновления; её состав здесь заранее не проверяется.</p></section>

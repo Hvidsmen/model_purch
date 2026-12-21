@@ -13,6 +13,7 @@
   {% elif section.code == 'planfact' %}<p class="user-hint">Уровень сохраняется. Отчёт пока поддерживает только просмотр.</p>
   {% elif section.code == 'stock' %}<p class="user-hint">Оба уровня открывают ссылку. Права внутри службы распродажи нужно настроить отдельно.</p>
   {% elif section.code == 'sales' %}<p class="user-hint">Чтение открывает общий план. Изменение даёт права коммерческого директора. Для доступа только к своему филиалу, каналу или категории назначьте соответствующую группу в карточке сотрудника. Снятие доступа здесь сохраняет специальные группы.</p>
+  {% elif section.discovered %}<p class="user-hint">«Чтение» открывает раздел для просмотра. «Изменение» позволяет сохранять данные.</p>
   {% else %}<p class="user-hint">Право утверждения остаётся у владельцев и администраторов.</p>{% endif %}
   <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">
     {% csrf_token %}<input type="hidden" name="sb_section" value="{{ section.code }}">

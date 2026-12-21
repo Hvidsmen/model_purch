@@ -268,6 +268,9 @@ class Updater:
                 self.maintenance()
                 self.report('checkout', 'Подключение новой версии Planning')
                 protocol.write(planning_sb.marker(self.root), {'revision': target})
+                # SB-only releases skip migrate and therefore the post_migrate group seed.
+                self.command([sys.executable, 'manage.py', 'sync_sb_groups', '--settings=portal.settings_local'],
+                             timeout=120)
                 self.start_sb(da_revision, target)
             except Exception as error:
                 protocol.write(planning_sb.marker(self.root), {'revision': old})

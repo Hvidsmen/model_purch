@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 import socket
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -49,7 +51,7 @@ class UpdateProtocolTests(unittest.TestCase):
         worker.task_command = Mock()
         worker.maintenance = Mock()
         worker.verify = Mock()
-        worker.command = Mock(side_effect=AssertionError('DA checkout must not change'))
+        worker.command = Mock()
         return worker
 
     def test_sb_current_version_does_not_restart(self):
@@ -58,6 +60,7 @@ class UpdateProtocolTests(unittest.TestCase):
         with patch.object(planning_sb, 'latest', return_value=planning_sb.REVISION):
             worker.attempt()
         worker.task_command.assert_called_once_with('check')
+        worker.command.assert_not_called()
         self.assertEqual(state.active(self.root)['status'], 'completed')
 
     def test_sb_pin_keeps_existing_checkout_and_active_override(self):
@@ -80,6 +83,8 @@ class UpdateProtocolTests(unittest.TestCase):
                 planning_sb, 'stage') as stage, patch.object(state, 'revision', return_value='a' * 40):
             worker.attempt()
             stage.assert_called_once_with(self.root, target)
+            worker.command.assert_called_once_with(
+                [sys.executable, 'manage.py', 'sync_sb_groups', '--settings=portal.settings_local'], timeout=120)
             worker.verify.assert_called_once_with('a' * 40, sb_revision=target)
             self.assertEqual(planning_sb.installed(self.root).name, target)
             state.write(planning_sb.marker(self.root), {'revision': planning_sb.REVISION})
@@ -88,6 +93,46 @@ class UpdateProtocolTests(unittest.TestCase):
                 worker.attempt()
             self.assertEqual(planning_sb.installed(self.root).name, planning_sb.REVISION)
             self.assertFalse(state.active(self.root)['portal_stopped'])
+
+    def test_sb_empty_migrations_package_does_not_require_da_update(self):
+        from portal import planning_sb
+        worker = self.sb_worker()
+        target = 'b' * 40
+        folder = planning_sb.checkout(self.root, target) / 'new_app' / 'migrations'
+        folder.mkdir(parents=True)
+        (folder / '__init__.py').touch()
+        with patch.object(planning_sb, 'latest', return_value=target), patch.object(
+                state, 'revision', return_value='a' * 40), patch.object(planning_sb.subprocess, 'run') as check:
+            worker.attempt()
+            check.assert_called_once()
+            self.assertEqual(check.call_args.kwargs['env']['PORTAL_SB_CANDIDATE'], target)
+        self.assertEqual(planning_sb.installed(self.root).name, target)
+
+    def test_sb_group_setup_failure_restores_old_release(self):
+        from portal import planning_sb
+        worker = self.sb_worker()
+        target = 'b' * 40
+        planning_sb.checkout(self.root, target).mkdir()
+        worker.command.side_effect = UpdateFailure('sync failed')
+        with patch.object(planning_sb, 'latest', return_value=target), patch.object(
+                planning_sb, 'stage'), patch.object(state, 'revision', return_value='a' * 40):
+            with self.assertRaisesRegex(UpdateFailure, 'Восстановлена'):
+                worker.attempt()
+        self.assertEqual(planning_sb.installed(self.root).name, planning_sb.REVISION)
+        worker.verify.assert_called_once_with('a' * 40, sb_revision=planning_sb.REVISION)
+
+    def test_sb_invalid_routes_fail_before_stopping_da(self):
+        from portal import planning_sb
+        worker = self.sb_worker()
+        target = 'b' * 40
+        planning_sb.checkout(self.root, target).mkdir()
+        with patch.object(planning_sb, 'latest', return_value=target), patch.object(
+                subprocess, 'run', side_effect=subprocess.CalledProcessError(1, ['manage.py', 'check'])):
+            with self.assertRaisesRegex(UpdateFailure, 'регистрацию разделов'):
+                worker.attempt()
+        worker.task_command.assert_called_once_with('check')
+        worker.command.assert_not_called()
+        self.assertFalse(planning_sb.marker(self.root).exists())
 
     def test_sb_schema_change_stops_before_restart(self):
         from portal import planning_sb

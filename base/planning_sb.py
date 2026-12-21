@@ -10,13 +10,14 @@ from django.contrib.auth.models import Group
 from django.db.models import Q
 from django.shortcuts import render
 from django.utils.functional import SimpleLazyObject
-from django.urls import reverse
+from django.urls import get_script_prefix, reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe, require_POST
 
 from portal.planning_sb import PREVIOUS
+from . import sb_registry
 from .access import can_access
-from .sb_access import SALES_ROLES, SECTIONS, level_for, sales_enabled
+from .sb_access import LEVELS, SALES_ROLES, SECTIONS, group_name, level_for, sales_enabled
 
 
 class StockPermission(BaseBackend):
@@ -43,6 +44,12 @@ GROUPS = (
 ADMIN_GROUPS = ('planfact_viewers', *(code + '_owners' for code, *_ in PLANS))
 
 
+def ensure_section_groups():
+    for code in sb_registry.discovered():
+        for level in (*LEVELS, 'owners'):
+            Group.objects.get_or_create(name=group_name(code, level))
+
+
 class PlanningAdmin(SimpleLazyObject):
     """Expose Planning grants for this request only, preserving the real user ID."""
     @property
@@ -50,11 +57,15 @@ class PlanningAdmin(SimpleLazyObject):
         return Group.objects.filter(name__in=ADMIN_GROUPS)
 
 
-class SalesAdmin(SimpleLazyObject):
-    """Keep the administrator's own branch and business roles alongside ownership."""
+class SectionAdmin(SimpleLazyObject):
+    """Keep the administrator's own roles alongside ownership of this section only."""
+    def __init__(self, user, owner_group):
+        super().__init__(lambda: user)
+        self.__dict__['_owner_group'] = owner_group
+
     @property
     def groups(self):
-        return Group.objects.filter(Q(user=self.pk) | Q(name='sales_owners')).distinct()
+        return Group.objects.filter(Q(user=self.pk) | Q(name=self._owner_group)).distinct()
 
 
 class Reader(SimpleLazyObject):
@@ -77,8 +88,19 @@ def planning_user(user):
 def protect_section(request, code):
     from django.http import JsonResponse
     user = request.user
-    if can_access(user, 'split_monitoring_admin'):
-        effective = SalesAdmin(lambda: user) if code == 'sales' else PlanningAdmin(lambda: user)
+    admin = can_access(user, 'split_monitoring_admin')
+    if code in sb_registry.discovered():
+        level = 'owners' if admin else level_for(set(user.groups.values_list('name', flat=True)), code)
+        if not level:
+            return JsonResponse({'error': 'Нет доступа к разделу SB.'}, status=403)
+        if level == 'viewers' and request.method not in ('GET', 'HEAD', 'OPTIONS'):
+            return JsonResponse({'error': 'Доступно только чтение.'}, status=403)
+        request.sb_level = level
+        if not admin:
+            return
+        effective = SectionAdmin(user, group_name(code, 'owners'))
+    elif admin:
+        effective = SectionAdmin(user, 'sales_owners') if code == 'sales' else PlanningAdmin(lambda: user)
     elif code == 'sales':
         # Planning checks its native, additive roles on every endpoint. A
         # sales_viewer must never be translated into a commercial director.
@@ -162,6 +184,9 @@ def section_cards(account, checks=None):
         add(code, title, description, reverse(code + '_plan:index'),
             level_for(groups, code),
             sql or Path(getattr(settings, code.upper() + '_PLAN_FILE')).is_file())
+    for code, section in sb_registry.discovered().items():
+        add(code, section.title, section.description, get_script_prefix().rstrip('/') + section.path,
+            admin or level_for(groups, code))
     url = settings.PLANNING_STOCK_URL
     add('stock', 'Распродажа остатков', 'Доступ проверяет центр планирования', url,
         admin or level_for(groups, 'stock'),

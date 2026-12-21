@@ -47,6 +47,7 @@ class PortalUpdatesTests(TestCase):
         self.client.force_login(user)
         page = self.client.get(reverse('split_monitoring_updates'))
         self.assertContains(page, 'Обновление Портала SB')
+        self.assertContains(page, 'в меню SB и дереве прав')
         self.assertNotContains(page, 'Размер базы')
         self.assertEqual(self.client.post(reverse('portal_update_start')).status_code, 403)
         other, _, _ = state.create(self.root, self.actor.pk, 'DA')

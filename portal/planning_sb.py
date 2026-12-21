@@ -80,13 +80,20 @@ def stage(root, target):
     candidate = checkout(root, target)
 
     def migrations(folder):
-        return {p.relative_to(folder): p.read_bytes() for p in folder.rglob('migrations/*.py')}
+        # A fresh Django app ships an empty package even when it has no migrations.
+        files = {p.relative_to(folder): p.read_bytes() for p in folder.rglob('migrations/*.py')}
+        packages = {p.parent for p in files if p.name != '__init__.py'}
+        return {p: data for p, data in files.items() if p.parent in packages or data}
 
     if not current.is_dir() or migrations(current) != migrations(candidate):
         raise RuntimeError('Изменились миграции Planning. Требуется обновление через администратора DA.')
-    subprocess.run([sys.executable, 'manage.py', 'check', '--settings=portal.settings_local'],
-                   cwd=root, env=dict(os.environ, PORTAL_SB_CANDIDATE=target),
-                   check=True, timeout=120)
+    try:
+        subprocess.run([sys.executable, 'manage.py', 'check', '--settings=portal.settings_local'],
+                       cwd=root, env=dict(os.environ, PORTAL_SB_CANDIDATE=target),
+                       check=True, timeout=120)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError('Новый выпуск Planning не прошёл проверку Django. '
+                           'Проверьте регистрацию разделов и маршруты в журнале задания.') from error
 
 
 def applications(root, folder=None):
