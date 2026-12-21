@@ -1,0 +1,28 @@
+{% extends 'base/base.html' %}{% load static %}
+{% block title %}Права доступа · Портал SB{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'base/user_groups.css' %}?v=projects-20261024">
+<link rel="stylesheet" href="{% static 'base/users.css' %}?v=sb-permissions-1">
+<section class="access-groups sb-permissions">
+  <header class="access-groups-heading">
+    <div>
+      <p class="access-eyebrow">Портал SB</p>
+      <h1>Права доступа</h1>
+      <p>Откройте раздел и найдите сотрудника по ФИО или логину. Для смены уровня назначьте его заново.</p>
+    </div>
+    <a class="access-button access-secondary" href="{% url 'split_monitoring_index' %}">← Вернуться в SB</a>
+  </header>
+  {% for message in messages %}<p class="access-notice {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
+  <section class="access-panel">
+    <form method="get" class="user-search" role="search">
+      <input type="hidden" name="project" value="split_monitoring">
+      <input class="access-search" type="search" name="q" value="{{ query }}" placeholder="Поиск по текущим назначениям" aria-label="Поиск по текущим назначениям">
+      <button class="access-button" type="submit">Найти</button>
+      {% if query %}<a class="access-button access-secondary" href="{% url 'portal_users' %}?project=split_monitoring">Сбросить</a>{% endif %}
+    </form>
+    {% if query and not catalog %}<p class="user-hint" role="status">Назначений не найдено. Чтобы выдать доступ, найдите сотрудника внутри нужного раздела.</p>{% endif %}
+    {% include 'base/_sb_tree.html' %}
+  </section>
+</section>
+<script src="{% static 'base/users.js' %}?v=ad-filter-2" defer></script>
+{% endblock %}

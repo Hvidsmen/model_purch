@@ -42,3 +42,13 @@
 .sb-results{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:10;max-height:min(260px,40vh);overflow:auto;background:white;color:#243452;border:1px solid #d7ddef;border-radius:8px;box-shadow:0 6px 18px #25335820;padding:5px;font-size:13px;overflow-wrap:anywhere}
 .sb-results [role=option]{padding:8px;cursor:pointer;border-radius:5px}
 .sb-results [role=option]:hover,.sb-results [aria-selected=true]{background:#eeeaff;color:#463499}
+.access-groups.sb-permissions{max-width:980px}
+.sb-permissions .access-button{flex-shrink:0}
+.sb-permissions .access-notice.warning{background:#fff8e9;border-color:#efcf90;color:#784615!important}
+.sb-permissions .user-catalog-toolbar,.sb-permissions .user-catalog-group>summary,.sb-permissions .sb-employee{font-size:14px}
+.sb-permissions .user-hint,.sb-permissions .user-text-button{font-size:13px}
+.sb-permissions .sb-employee{overflow-wrap:anywhere}
+.sb-permissions .user-catalog-group>.sb-employee{display:block;padding:10px 24px;border-top:1px solid #eff1f7}
+.sb-permissions .user-catalog-group[id^="sb-"]{scroll-margin-top:85px}
+.sb-permissions .access-field{max-width:100%;margin-bottom:0}
+.sb-permissions .org-tree form:has([name=sb_account]){margin-bottom:12px}

@@ -11,6 +11,7 @@
 <button type="button" class="admin-button" disabled>Обновить Портал SB</button>
 <small>Для обновления войдите под своей учётной записью. В режиме просмотра запуск недоступен.</small>
 {% else %}
+<a class="admin-button secondary" href="{% url 'portal_users' %}?project=split_monitoring">Права доступа</a>
 <a class="admin-button" href="{% url 'split_monitoring_updates' %}">Обновить Портал SB</a>
 {% if sql_source %}<form method="post" action="{% url 'sb_check_data' %}">{% csrf_token %}
 <button class="admin-button secondary" type="submit">Проверить данные на vm-dwh</button></form>{% endif %}

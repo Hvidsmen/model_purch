@@ -4,12 +4,14 @@ from django.contrib import messages
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Prefetch, Q
 from django.http import HttpResponseBadRequest
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
 
 from .access import ADMIN, ANALYST, role_for
-from .models import UserProjectAccess
+from .models import GroupProjectAccess, UserProjectAccess
 from . import sb_registry
 from .sb_registry import SECTIONS
 
@@ -103,7 +105,7 @@ def level_for(names, code):
     return ''
 
 
-def tree(catalog):
+def tree(catalog, *, accounts=None):
     admins, unassigned = [], []
     branches = {}
     for code, title in sections().items():
@@ -127,19 +129,71 @@ def tree(catalog):
                 assigned = True
         if not assigned:
             unassigned.append(user)
-    return dict(sb_sections=list(branches.values()), sb_admins=admins, sb_unassigned=unassigned,
-                sb_accounts=User.objects.filter(is_active=True).only('first_name', 'last_name', 'username')
-                .order_by('last_name', 'first_name', 'username'))
+    if accounts is None:
+        accounts = User.objects.filter(is_active=True).only('first_name', 'last_name', 'username').order_by(
+            'last_name', 'first_name', 'username')
+    return dict(sb_sections=list(branches.values()), sb_admins=admins, sb_unassigned=unassigned, sb_accounts=accounts)
+
+
+def _require_delegation(request):
+    if (not settings.PLANNING_SB_APPS or getattr(request, 'portal_preview_user', None)
+            or request.GET.getlist('project') != [PROJECT] or set(request.GET) - {'project', 'section', 'q'}
+            or role_for(request.user, PROJECT) != ADMIN):
+        raise PermissionDenied
+    if request.method == 'POST':
+        fields = {'sb_section', 'sb_account', 'sb_level', 'previous', 'csrfmiddlewaretoken'}
+        if ('sb_section' not in request.POST or set(request.POST) - fields
+                or any(len(values) != 1 for _, values in request.POST.lists())):
+            raise PermissionDenied
+
+
+@never_cache
+def delegated_users(request):
+    if request.method == 'POST':
+        return assign(request)
+    _require_delegation(request)
+    query = request.GET.get('q', '').strip()[:150]
+    words = query.casefold().replace('ё', 'е').split()
+    # Only names and logins go to the picker. Prefetch just the SB grants
+    # needed by role_for, including inherited administration and denials.
+    groups = Group.objects.select_related('portal_scope').prefetch_related(Prefetch(
+        'project_access', queryset=GroupProjectAccess.objects.filter(project=PROJECT)))
+    users = User.objects.filter(is_active=True).only(
+        'username', 'first_name', 'last_name', 'is_active', 'is_superuser'
+    ).prefetch_related(
+        Prefetch('groups', queryset=groups),
+        Prefetch('project_access', queryset=UserProjectAccess.objects.filter(project=PROJECT)),
+    ).order_by('last_name', 'first_name', 'username')
+    catalog, accounts = [], []
+    for user in users:
+        user._catalog_groups_for_display = user.groups.all()
+        role = role_for(user, PROJECT)
+        if not role and (user.project_access.all() or any(g.project_access.all() for g in user.groups.all())):
+            continue
+        if role != ADMIN:
+            accounts.append(user)
+        name = f'{user.get_full_name()} {user.username}'.casefold().replace('ё', 'е')
+        if role and all(word in name for word in words):
+            user.catalog_assignments = {PROJECT: role}
+            catalog.append(user)
+    return render(request, 'base/sb_permissions.html', {
+        'catalog': catalog, 'query': query, 'sb_delegated': True,
+        **tree(catalog, accounts=accounts),
+    })
 
 
 @transaction.atomic
 def assign(request):
-    if getattr(request, 'portal_preview_user', None) or role_for(request.user) != ADMIN:
+    if getattr(request, 'portal_preview_user', None):
         raise PermissionDenied
+    delegated = role_for(request.user) != ADMIN
+    if delegated:
+        _require_delegation(request)
     code, level = request.POST.get('sb_section'), request.POST.get('sb_level')
     pk = request.POST.get('sb_account', '')
     titles = sections()
-    if code not in titles or level not in (*LEVELS, 'remove') or not pk.isdecimal():
+    if (code not in titles or level not in (*LEVELS, 'remove')
+            or not pk.isdecimal() or len(pk) > 19 or int(pk) > 2**63 - 1):
         return HttpResponseBadRequest('Проверьте раздел, сотрудника и уровень доступа.')
     user = get_object_or_404(User.objects.select_for_update(), pk=pk)
     role = role_for(user, PROJECT)
@@ -148,16 +202,32 @@ def assign(request):
     groups = [group_name(code, key) for key in LEVELS]
     # A generic access group may carry unrelated roles or permissions.
     linked = Group.objects.filter(name__in=groups)
-    if (linked.filter(project_access__isnull=False).exists() or linked.filter(permissions__isnull=False).exists()
-            or linked.filter(portal_scope__isnull=False).exclude(portal_scope__portal_role='').exists()):
-        messages.warning(request, 'Группа связана с другими правами. Проверьте её настройки в группах пользователей.')
+    shared = (Q(project_access__isnull=False) | Q(permissions__isnull=False)
+              | (Q(portal_scope__isnull=False) & ~Q(portal_scope__portal_role='')))
+    if delegated:
+        shared |= Q(portal_scope__employee_type__isnull=False) | Q(portal_scope__subdivisions__isnull=False)
+    # Branch mappings can refer to a group that will only be created on first grant.
+    mapped = getattr(settings, 'SALES_PLANNING_BRANCH_GROUPS', {})
+    if (delegated and any(name in mapped for name in groups)) or linked.filter(shared).exists():
+        hint = 'Обратитесь к администратору DA.' if delegated else 'Проверьте её настройки в группах пользователей.'
+        messages.warning(request, 'Группа связана с другими правами. ' + hint)
+    elif delegated and (not user.is_active or role == ADMIN or user.pk == request.user.pk):
+        messages.warning(request, 'Менять права администраторов и отключённых сотрудников может только администратор DA.')
+    elif delegated and not role and (user.project_access.filter(project=PROJECT).exists()
+                                     or user.groups.filter(project_access__project=PROJECT).exists()):
+        messages.warning(request, 'Доступ к SB ограничен в настройках пользователя или группы. Обратитесь к администратору DA.')
+    elif delegated and not role and (any(level_for(names, key) for key in titles)
+                                     or user.has_perm(settings.STOCK_AGE_PERMISSION)):
+        # Enabling the project would also activate pre-existing grants outside this section.
+        messages.warning(request, 'У сотрудника уже есть отдельные права SB. Для открытия проекта обратитесь к администратору DA.')
     elif role == ADMIN or previous == 'owners' or (previous == 'special' and level == 'remove'):
-        messages.warning(request, 'У сотрудника уже есть расширенный доступ. Управляйте им в карточке пользователя.')
+        hint = 'Обратитесь к администратору DA.' if delegated else 'Управляйте им в карточке пользователя.'
+        messages.warning(request, 'У сотрудника уже есть расширенный доступ. ' + hint)
     elif level != 'remove' and not user.is_active:
         messages.warning(request, 'Учётная запись отключена.')
     elif level != 'remove' and not role and user.project_access.filter(project=PROJECT).exists():
         messages.warning(request, 'В карточке сотрудника запрещён доступ к SB. Сначала измените роль проекта.')
-    elif level == 'remove' and request.POST.get('previous') != previous:
+    elif level == 'remove' and (previous not in LEVELS or request.POST.get('previous') != previous):
         messages.warning(request, 'Права уже изменились. Проверьте текущий уровень.')
     else:
         if level != 'remove' and not role:
