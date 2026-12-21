@@ -65,9 +65,10 @@ class UpdateProtocolTests(unittest.TestCase):
 
     def test_sb_pin_keeps_existing_checkout_and_active_override(self):
         from portal import planning_sb
-        fallback = planning_sb.checkout(self.root, planning_sb.FALLBACK)
-        fallback.mkdir(parents=True)
-        self.assertEqual(planning_sb.installed(self.root), fallback)
+        for revision in reversed(planning_sb.FALLBACKS):
+            fallback = planning_sb.checkout(self.root, revision)
+            fallback.mkdir(parents=True)
+            self.assertEqual(planning_sb.installed(self.root), fallback)
         pinned = planning_sb.checkout(self.root)
         pinned.mkdir()
         self.assertEqual(planning_sb.installed(self.root), pinned)
