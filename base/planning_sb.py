@@ -1,4 +1,5 @@
 """Portal entry point. Planning checks its own per-module grants on each request."""
+import json
 import re
 from contextlib import closing
 from django.core.exceptions import PermissionDenied
@@ -8,6 +9,7 @@ from django.conf import settings
 from django.contrib.auth.backends import BaseBackend
 from django.contrib.auth.models import Group
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import render
 from django.utils.functional import SimpleLazyObject
 from django.urls import get_script_prefix, reverse
@@ -86,7 +88,6 @@ def planning_user(user):
 
 
 def protect_section(request, code):
-    from django.http import JsonResponse
     user = request.user
     admin = can_access(user, 'split_monitoring_admin')
     if code in sb_registry.discovered():
@@ -110,7 +111,12 @@ def protect_section(request, code):
         if level == 'viewers':
             if request.method not in ('GET', 'HEAD', 'OPTIONS'):
                 return JsonResponse({'error': 'Доступно только чтение.'}, status=403)
-            request.sb_read_data = code in ('vrf', 'prof') and request.resolver_match.url_name == 'data'
+            if code in ('vrf', 'prof'):
+                # Reader supplies the upstream editor group to open the report.
+                # Do not let that temporary group authorize any downloads.
+                if request.resolver_match.kwargs.get('kind'):
+                    return JsonResponse({'error': 'Доступно только чтение.'}, status=403)
+                request.sb_read_distribution = True
         if code == 'planfact' and level:
             effective = Reader(user, 'planfact_viewers')
         elif code != 'age' and level == 'viewers':
@@ -120,6 +126,20 @@ def protect_section(request, code):
     if code != 'age':
         request._before_planning_user = user
         request.user = effective
+
+
+def restrict_distribution_ui(request, response):
+    """Keep the shared PROF/VRF editor UI consistent with the read-only grant."""
+    content_type = response.get('Content-Type', '')
+    if request.resolver_match.url_name == 'data' and content_type.startswith('application/json'):
+        data = json.loads(response.content)
+        data.update(write=False, locked=True)
+        response.content = JsonResponse(data).content
+    elif content_type.startswith('text/css'):
+        response.write(b'\n#models .excelDownload { display: none !important; }\n')
+    else:
+        return
+    response['Content-Length'] = str(len(response.content))
 
 
 @never_cache

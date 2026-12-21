@@ -15,13 +15,9 @@ class PortalAccessMiddleware:
         token = _report_access.set(None)
         try:
             response = self.get_response(request)
-            if (getattr(request, 'sb_read_data', False) and response.status_code == 200
-                    and response.get('Content-Type', '').startswith('application/json')):
-                import json
-                data = json.loads(response.content)
-                data.update(write=False, locked=True)
-                response.content = JsonResponse(data).content
-                response['Content-Length'] = str(len(response.content))
+            if getattr(request, 'sb_read_distribution', False) and response.status_code == 200:
+                from .planning_sb import restrict_distribution_ui
+                restrict_distribution_ui(request, response)
             return response
         finally:
             if hasattr(request, '_before_planning_user'):

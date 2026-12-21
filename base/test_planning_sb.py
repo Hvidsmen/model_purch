@@ -6,6 +6,7 @@ from django.contrib.auth.models import Group, User
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from portal.planning_sb import REVISION
 from .access import ADMIN, ANALYST
 from .models import UserProjectAccess
 
@@ -227,6 +228,30 @@ class PlanningPortalTests(TestCase):
             self.assertFalse(save.call_args.kwargs['owner'])
             self.assign('vrf', 'viewers')
             self.assertFalse(self.client.get(url).json()['write'])
+
+    @skipUnless(getattr(settings, 'PLANNING_REVISION', None) == REVISION, 'Requires pinned Planning with editor Excel')
+    def test_distribution_excel_uses_current_section_role(self):
+        self.grant()
+        for code, other in (('prof', 'vrf'), ('vrf', 'prof')):
+            with self.subTest(section=code):
+                url = f'/planning/{code}/'
+                excel = url + 'excel/access/'
+                reader, _ = Group.objects.get_or_create(name=f'sb_{code}_viewers')
+                editor = Group.objects.get(name=f'{code}_editors')
+                self.user.groups.set([reader, editor])
+                self.assertEqual(self.client.get(excel).json(), {'excel': True})
+                self.assertEqual(self.client.get(f'/planning/{other}/excel/access/').status_code, 403)
+                for export in ('plan.csv', 'plan.json'):
+                    self.assertEqual(self.client.get(url + export).status_code, 403)
+                with patch(f'{code}_plan.service.load', return_value={}):
+                    result = self.client.post(url + 'data/', {'action': 'approve'}, content_type='application/json')
+                    self.assertEqual(result.status_code, 403)
+
+                self.user.groups.remove(editor)
+                self.assertEqual(self.client.get(url).status_code, 200)
+                self.assertEqual(self.client.get(excel).status_code, 403)
+                self.user.groups.set([Group.objects.get(name=f'{code}_owners')])
+                self.assertEqual(self.client.get(excel).json(), {'excel': True})
 
     def test_tree_preserves_explicit_deny_and_owner(self):
         self.tree_url = reverse('portal_users') + '?project=split_monitoring'
