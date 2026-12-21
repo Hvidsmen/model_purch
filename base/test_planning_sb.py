@@ -173,14 +173,12 @@ class PlanningPortalTests(TestCase):
 
     @override_settings(PLANNING_DATA_SOURCE='dwh', PLANNING_STOCK_URL='https://stock.example.org')
     def test_section_tree(self):
-        from .sb_access import SECTIONS
+        from .sb_access import sections
         self.tree_url = reverse('portal_users') + '?project=split_monitoring'
         self.actor = User.objects.create_superuser('tree-admin')
         self.client.force_login(self.actor)
         page = self.client.get(self.tree_url)
-        expected = set(SECTIONS)
-        if 'sales_planning' not in settings.PLANNING_SB_APPS:
-            expected.remove('sales')
+        expected = set(sections())
         self.assertEqual({row['code'] for row in page.context['sb_sections']}, expected)
         for key in expected:
             self.assertContains(page, f'id="sb-{key}"')
@@ -209,8 +207,8 @@ class PlanningPortalTests(TestCase):
         self.assertEqual(self.client.get('/planning/vrf/models.js').status_code, 403)
         self.assertEqual(self.client.get('/planning/prof/models.js').status_code, 200)
         self.client.force_login(self.actor)
-        sections = self.client.get(self.tree_url).context['sb_sections']
-        self.assertEqual(sum(row['count'] for row in sections), 5)
+        branches = self.client.get(self.tree_url).context['sb_sections']
+        self.assertEqual(sum(row['count'] for row in branches), 5)
 
     def test_sb_reader_and_editor_api(self):
         self.tree_url = reverse('portal_users') + '?project=split_monitoring'

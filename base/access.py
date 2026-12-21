@@ -31,9 +31,10 @@ def grant_admin_permissions(group):
 def ensure_roles(**kwargs):
     from django.conf import settings
     if settings.PLANNING_SB_APPS and getattr(kwargs.get('sender'), 'name', '') == 'base':
-        from .planning_sb import GROUPS
+        from .planning_sb import GROUPS, ensure_section_groups
         for name in GROUPS:
             Group.objects.get_or_create(name=name)
+        ensure_section_groups()
     for name in ROLES:
         group, _ = Group.objects.get_or_create(name=name)
         if name == ADMIN:

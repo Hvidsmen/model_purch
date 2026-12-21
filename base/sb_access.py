@@ -10,19 +10,10 @@ from django.urls import reverse
 
 from .access import ADMIN, ANALYST, role_for
 from .models import UserProjectAccess
+from . import sb_registry
+from .sb_registry import SECTIONS
 
 PROJECT = 'split_monitoring'
-SECTIONS = {
-    'planfact': 'План-факт',
-    'sales': 'Планирование продаж',
-    'age': 'Возраст товарных остатков',
-    'vrf': 'VRF',
-    'stock': 'Распродажа остатков',
-    'prof': 'PROF и PROF ACC',
-    'rac': 'RAC',
-}
-APPS = {'rac_plan': 'rac', 'vrf_plan': 'vrf', 'prof_plan': 'prof',
-        'planfact_portal': 'planfact', 'stock_age': 'age', 'sales_planning': 'sales'}
 PLANS = ('rac', 'vrf', 'prof', 'sales')
 LEVELS = {'viewers': 'Чтение', 'editors': 'Изменение'}
 SALES_ROLES = {
@@ -44,6 +35,12 @@ SALES_ROLES = {
 
 def sales_enabled():
     return 'sales_planning' in settings.PLANNING_SB_APPS
+
+
+def sections():
+    result = {code: title for code, title in SECTIONS.items() if code != 'sales' or sales_enabled()}
+    result.update((code, section.title) for code, section in sb_registry.discovered().items())
+    return result
 
 
 def group_name(code, level):
@@ -70,19 +67,31 @@ def sales_scope(name):
     return ''
 
 
+def discovered_group_label(name):
+    if name.startswith('sb_'):
+        code, _, level = name[3:].rpartition('_')
+        section = sb_registry.discovered().get(code)
+        if section and level in (*LEVELS, 'owners'):
+            return f'Портал SB · {section.title} · {LEVELS.get(level, OWNER_LABEL)}'
+    return ''
+
+
 def is_sb_group(name):
-    return name in GROUP_LABELS or bool(sales_scope(name)) or name in getattr(settings, 'SALES_PLANNING_BRANCH_GROUPS', {})
+    return (name in GROUP_LABELS or bool(discovered_group_label(name)) or bool(sales_scope(name))
+            or name in getattr(settings, 'SALES_PLANNING_BRANCH_GROUPS', {}))
 
 
 def group_label(name):
     scope = sales_scope(name)
     if scope:
         return f'Портал SB · Планирование продаж · {scope}'
-    return GROUP_LABELS.get(name, name)
+    return GROUP_LABELS.get(name) or discovered_group_label(name) or name
 
 
 def level_for(names, code):
     if code in PLANS and code + '_owners' in names:
+        return 'owners'
+    if code in sb_registry.discovered() and group_name(code, 'owners') in names:
         return 'owners'
     for level in ('editors', 'viewers'):
         if group_name(code, level) in names:
@@ -96,11 +105,9 @@ def level_for(names, code):
 
 def tree(catalog):
     admins, unassigned = [], []
-    sections = {}
-    for code, title in SECTIONS.items():
-        if code == 'sales' and not sales_enabled():
-            continue
-        sections[code] = dict(code=code, title=title, count=0, levels={
+    branches = {}
+    for code, title in sections().items():
+        branches[code] = dict(code=code, title=title, count=0, discovered=code in sb_registry.discovered(), levels={
             key: dict(key=key, title=label, users=[]) for key, label in LEVELS.items()})
     for user in catalog:
         if user.catalog_assignments[PROJECT] == ADMIN:
@@ -108,7 +115,7 @@ def tree(catalog):
             continue
         names = {group.name for group in user.groups.all()}
         assigned = False
-        for code, section in sections.items():
+        for code, section in branches.items():
             level = level_for(names, code)
             if level == 'owners':
                 section['levels'].setdefault('owners', dict(key='owners', title=OWNER_LABEL, users=[]))
@@ -120,7 +127,7 @@ def tree(catalog):
                 assigned = True
         if not assigned:
             unassigned.append(user)
-    return dict(sb_sections=list(sections.values()), sb_admins=admins, sb_unassigned=unassigned,
+    return dict(sb_sections=list(branches.values()), sb_admins=admins, sb_unassigned=unassigned,
                 sb_accounts=User.objects.filter(is_active=True).only('first_name', 'last_name', 'username')
                 .order_by('last_name', 'first_name', 'username'))
 
@@ -131,8 +138,8 @@ def assign(request):
         raise PermissionDenied
     code, level = request.POST.get('sb_section'), request.POST.get('sb_level')
     pk = request.POST.get('sb_account', '')
-    if (code not in SECTIONS or (code == 'sales' and not sales_enabled())
-            or level not in (*LEVELS, 'remove') or not pk.isdecimal()):
+    titles = sections()
+    if code not in titles or level not in (*LEVELS, 'remove') or not pk.isdecimal():
         return HttpResponseBadRequest('Проверьте раздел, сотрудника и уровень доступа.')
     user = get_object_or_404(User.objects.select_for_update(), pk=pk)
     role = role_for(user, PROJECT)
@@ -159,5 +166,5 @@ def assign(request):
         if level != 'remove':
             group, _ = Group.objects.get_or_create(name=group_name(code, level))
             user.groups.add(group)
-        messages.success(request, f"{SECTIONS[code]} · {user.username} · {LEVELS.get(level, 'Доступ снят')}")
+        messages.success(request, f"{titles[code]} · {user.username} · {LEVELS.get(level, 'Доступ снят')}")
     return redirect(reverse('portal_users') + f'?project={PROJECT}&section={code}#sb-{code}')

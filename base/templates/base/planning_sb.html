@@ -26,12 +26,14 @@
 {% for card in cards %}
 {% if card.url %}
 <a class="portal-project-card" href="{{ card.url }}" rel="noreferrer">
-  <h2>{{ card.title }} ↗</h2><span>{{ card.description }}</span>
+  <h2>{{ card.title }} <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 14 14 2M3 2h11v11"/></svg></h2>
+  {% if card.description %}<span>{{ card.description }}</span>{% endif %}
   {% if card.check %}<p>vm-dwh · {{ card.check }}</p>{% endif %}
 </a>
 {% else %}
 <div class="portal-project-card" aria-disabled="true">
-  <h2>{{ card.title }}</h2><span>{{ card.description }}</span>
+  <h2>{{ card.title }}</h2>
+  {% if card.description %}<span>{{ card.description }}</span>{% endif %}
   {% if card.check %}<p>vm-dwh · {{ card.check }}</p>{% endif %}
   <p>{{ card.status }}</p>
 </div>

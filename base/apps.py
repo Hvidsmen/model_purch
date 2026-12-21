@@ -6,6 +6,7 @@ class BaseConfig(AppConfig):
     name = 'base'
 
     def ready(self):
+        from . import sb_registry  # Register SB release checks before manage.py check.
         from portal.sqlserver_json import install
         install()
         from django.db.backends.signals import connection_created
