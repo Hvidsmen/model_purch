@@ -38,7 +38,9 @@ class UserPortalTests(TestCase):
                 self.assertEqual(group_label(group_name(code, level)), f'Портал SB · {title} · {label}')
             if code in PLANS:
                 self.assertEqual(group_label(code + '_owners'), f'Портал SB · {title} · Владелец')
-        names = ['planfact_viewers', 'prof_editors', 'prof_owners', 'rac_editors', 'Split. Планирование', 'Своя группа']
+        names = ['planfact_viewers', 'prof_editors', 'prof_owners', 'rac_editors', 'Split. Планирование',
+                 'sales_viewers', 'sales_owners', 'sales_branch:Филиал А', 'sales_category:VRF',
+                 'sales_channel:dealer', 'Своя группа']
         groups = [Group.objects.get_or_create(name=name)[0] for name in names]
         user = User.objects.create_user('sb-member')
         user.groups.set(groups)

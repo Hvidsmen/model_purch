@@ -6,7 +6,8 @@ import subprocess
 import sys
 import tempfile
 
-REVISION = 'c022d21972557a3de8e05c4c39b19c6f467157f0'
+REVISION = 'e765c9e0ee0f96cc920a9ed0d93eb6c48c5289d8'
+FALLBACK = 'c022d21972557a3de8e05c4c39b19c6f467157f0'
 PREVIOUS = '69ba99cfeccc92697b000213f8ead0ffe1614374'
 SOURCE = 'https://github.com/bse-sb/Planning.git'
 
@@ -66,8 +67,11 @@ def installed(root):
     selected = read(marker(root), {}).get('revision')
     if selected:
         return checkout(root, selected)
-    folder = checkout(root)
-    return folder if folder.is_dir() else folder.parent / PREVIOUS
+    for revision in (REVISION, FALLBACK):
+        folder = checkout(root, revision)
+        if folder.is_dir():
+            return folder
+    return checkout(root, PREVIOUS)
 
 
 def stage(root, target):

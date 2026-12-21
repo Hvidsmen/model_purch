@@ -7,6 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth.backends import BaseBackend
 from django.contrib.auth.models import Group
+from django.db.models import Q
 from django.shortcuts import render
 from django.utils.functional import SimpleLazyObject
 from django.urls import reverse
@@ -15,7 +16,7 @@ from django.views.decorators.http import require_safe, require_POST
 
 from portal.planning_sb import PREVIOUS
 from .access import can_access
-from .sb_access import level_for
+from .sb_access import SALES_ROLES, SECTIONS, level_for, sales_enabled
 
 
 class StockPermission(BaseBackend):
@@ -31,8 +32,12 @@ PLANS = (
     ('vrf', 'VRF', 'Распределение плана VRF'),
     ('prof', 'PROF и PROF ACC', 'Распределение по двум направлениям'),
 )
-GROUPS = ('planfact_viewers', *(code + suffix for code, *_ in PLANS
-                                for suffix in ('_editors', '_owners')))
+# Provision the groups during DA preparation, even if an older active SB
+# checkout will only gain the new routes on the subsequent SB-only update.
+GROUPS = (
+    'planfact_viewers', 'sales_viewers', 'sales_editors', 'sales_owners', *SALES_ROLES,
+    *(code + suffix for code, *_ in PLANS for suffix in ('_editors', '_owners')),
+)
 
 
 ADMIN_GROUPS = ('planfact_viewers', *(code + '_owners' for code, *_ in PLANS))
@@ -43,6 +48,13 @@ class PlanningAdmin(SimpleLazyObject):
     @property
     def groups(self):
         return Group.objects.filter(name__in=ADMIN_GROUPS)
+
+
+class SalesAdmin(SimpleLazyObject):
+    """Keep the administrator's own branch and business roles alongside ownership."""
+    @property
+    def groups(self):
+        return Group.objects.filter(Q(user=self.pk) | Q(name='sales_owners')).distinct()
 
 
 class Reader(SimpleLazyObject):
@@ -66,7 +78,11 @@ def protect_section(request, code):
     from django.http import JsonResponse
     user = request.user
     if can_access(user, 'split_monitoring_admin'):
-        effective = PlanningAdmin(lambda: user)
+        effective = SalesAdmin(lambda: user) if code == 'sales' else PlanningAdmin(lambda: user)
+    elif code == 'sales':
+        # Planning checks its native, additive roles on every endpoint. A
+        # sales_viewer must never be translated into a commercial director.
+        return
     else:
         level = level_for(set(user.groups.values_list('name', flat=True)), code)
         if level == 'viewers':
@@ -101,6 +117,8 @@ def check_data(request):
     checks = {}
     # Only test for an active publication. The report verifies the payload on open.
     sources = {**dwh.VIEWS, 'age': 'pln_test.stock_age_web', 'stock': 'pln_test.liquidation_web'}
+    if sales_enabled():
+        sources['sales'] = 'sales_plan.current_release WHERE singleton=1'
     try:
         with closing(dwh.connect()) as db:
             db.timeout = 5
@@ -109,7 +127,8 @@ def check_data(request):
                     row = db.execute(f'SELECT TOP (1) 1 FROM {view}').fetchone()
                     checks[key] = 'Есть публикация' if row else 'Нет активной публикации'
                 except pyodbc.Error:
-                    checks[key] = 'Проверьте представление и права чтения'
+                    checks[key] = ('Проверьте таблицу sales_plan.current_release и права чтения'
+                                   if key == 'sales' else 'Проверьте представление и права чтения')
     except (pyodbc.Error, dwh.Unavailable):
         checks = dict.fromkeys(sources, 'Нет соединения с сервером')
     return dashboard(request, checks)
@@ -131,6 +150,12 @@ def section_cards(account, checks=None):
     add('planfact', 'План-факт', 'План и фактические показатели продаж', reverse('planfact_portal:report'),
         user.is_superuser or level_for(groups, 'planfact'),
         sql or (Path(settings.PLANFACT_BUNDLE_DIR) / 'index.html').is_file())
+    admin = can_access(account, 'split_monitoring_admin')
+    if sales_enabled():
+        from sales_planning.access import identity
+        allowed = admin or identity(account, getattr(settings, 'SALES_PLANNING_BRANCH_GROUPS', {}))
+        add('sales', SECTIONS['sales'], 'Общий план, задания филиалам и согласование',
+            reverse('sales_planning:index'), allowed)
     add('age', 'Возраст товарных остатков', 'Сроки хранения и себестоимость товаров',
         reverse('stock_age:report'), user.has_perm(settings.STOCK_AGE_PERMISSION))
     for code, title, description in PLANS:
@@ -139,7 +164,7 @@ def section_cards(account, checks=None):
             sql or Path(getattr(settings, code.upper() + '_PLAN_FILE')).is_file())
     url = settings.PLANNING_STOCK_URL
     add('stock', 'Распродажа остатков', 'Доступ проверяет центр планирования', url,
-        can_access(account, 'split_monitoring_admin') or level_for(groups, 'stock'),
+        admin or level_for(groups, 'stock'),
         re.fullmatch(r'https://[A-Za-z0-9.-]+(:[0-9]+)?/?', url))
     return cards
 
@@ -148,6 +173,7 @@ def dashboard(request, checks=None):
     cards = section_cards(request.user, checks)
     return render(request, 'base/planning_sb.html', {
         'sb_admin': can_access(request.user, 'split_monitoring_admin'),
+        'sales_enabled': sales_enabled(),
         'cards': cards, 'revision': settings.PLANNING_REVISION[:12],
         'sql_source': settings.PLANNING_DATA_SOURCE == 'dwh', 'upgrade_failed': settings.PLANNING_REVISION == PREVIOUS,
     })

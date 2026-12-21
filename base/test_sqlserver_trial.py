@@ -61,6 +61,9 @@ class TrialConfigurationTests(SimpleTestCase):
         for name in ('portal_update_start','export_scenario_to_sql','split_monitoring_api','portal_database_diagnostics'):
             request=factory.post('/');request.resolver_match=SimpleNamespace(url_name=name)
             self.assertEqual(middleware.process_view(request,None,[],{}).status_code,403)
+        request = factory.get('/planning/sales/')
+        request.resolver_match = SimpleNamespace(app_name='sales_planning', url_name='index')
+        self.assertEqual(middleware.process_view(request, None, [], {}).status_code, 403)
         request=factory.post('/');request.resolver_match=SimpleNamespace(url_name='model_ddp_detail')
         self.assertIsNone(middleware.process_view(request,None,[],{}))
         self.assertFalse(SourceReadOnlyRouter().allow_migrate('trial_source','base'))

@@ -60,6 +60,17 @@ class UpdateProtocolTests(unittest.TestCase):
         worker.task_command.assert_called_once_with('check')
         self.assertEqual(state.active(self.root)['status'], 'completed')
 
+    def test_sb_pin_keeps_existing_checkout_and_active_override(self):
+        from portal import planning_sb
+        fallback = planning_sb.checkout(self.root, planning_sb.FALLBACK)
+        fallback.mkdir(parents=True)
+        self.assertEqual(planning_sb.installed(self.root), fallback)
+        pinned = planning_sb.checkout(self.root)
+        pinned.mkdir()
+        self.assertEqual(planning_sb.installed(self.root), pinned)
+        state.write(planning_sb.marker(self.root), {'revision': fallback.name})
+        self.assertEqual(planning_sb.installed(self.root), fallback)
+
     def test_sb_activation_and_rollback(self):
         from portal import planning_sb
         worker = self.sb_worker()

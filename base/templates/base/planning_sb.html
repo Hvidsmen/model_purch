@@ -20,6 +20,7 @@
 {% endif %}
 </div>
 {% if portal_is_admin and upgrade_failed %}<p role="alert">Не удалось установить новую версию Planning. Проверьте доступ службы обновления к GitHub.</p>{% endif %}
+{% if sb_admin and not sales_enabled and not request.portal_preview_user %}<p role="status">В установленной версии Planning ещё нет раздела «Планирование продаж». Нажмите «Обновить Портал SB».</p>{% endif %}
 <p>Выберите отчёт или направление планирования.</p>
 <div class="portal-cards">
 {% for card in cards %}

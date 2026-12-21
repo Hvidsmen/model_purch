@@ -45,7 +45,8 @@ class PortalAccessTests(TestCase):
             for pattern in patterns:
                 if not isinstance(pattern, URLPattern):
                     continue
-                route = re.sub(r'<(?:[^:>]+:)?[^>]+>', '1', str(pattern.pattern))
+                route = re.sub(r'<uuid:[^>]+>', '00000000-0000-0000-0000-000000000001', str(pattern.pattern))
+                route = re.sub(r'<(?:[^:>]+:)?[^>]+>', '1', route)
                 for method in ('get', 'post'):
                     with self.subTest(role=role, route=route, method=method):
                         response = getattr(self.client, method)(prefix + route)
@@ -80,7 +81,9 @@ class PortalAccessTests(TestCase):
         self.assertEqual(client.post(reverse('portal_logout')).status_code, 403)
 
     def test_admin_permissions_and_role_assignment(self):
-        self.assertEqual(Group.objects.get(name=ADMIN).permissions.count(), Permission.objects.count())
+        expected = Permission.objects.exclude(content_type__app_label='base', codename='view_stock_age_cost')
+        self.assertCountEqual(Group.objects.get(name=ADMIN).permissions.values_list('pk', flat=True),
+                              expected.values_list('pk', flat=True))
         user = self.users[DIRECTOR]
         custom = Group.objects.create(name='Other group')
         data = {'username': user.username, 'is_active': True, 'portal_role': LOGISTICIAN, 'groups': [custom.pk], 'date_joined': user.date_joined}

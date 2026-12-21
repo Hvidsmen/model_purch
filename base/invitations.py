@@ -39,6 +39,8 @@ def _sections(account, link, role):
             right = LEVELS['viewers']
         elif code == 'stock':
             right = 'Доступ проверяет служба распродажи'
+        elif code == 'sales' and role != ADMIN and level not in (*LEVELS, 'owners'):
+            right = 'Доступ по специальным группам'
         else:
             right = OWNER_LABEL if role == ADMIN or level == 'owners' else LEVELS[level]
         url = card['url']
