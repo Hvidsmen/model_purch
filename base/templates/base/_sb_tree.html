@@ -1,9 +1,9 @@
 <div class="user-catalog-toolbar">
-  <strong>Права по разделам · {{ catalog|length }}</strong>
+  <strong>{% if sb_delegated %}Сотрудники с доступом к SB{% else %}Права по разделам{% endif %} · {{ catalog|length }}</strong>
   <div><button class="user-text-button" type="button" data-user-groups-expand>Развернуть все</button>
   <button class="user-text-button" type="button" data-user-groups-collapse>Свернуть все</button></div>
 </div>
-<p class="user-hint">Изменение включает чтение. Выберите сотрудника в нужном разделе, чтобы добавить его или сменить уровень. При первом назначении откроется вход в SB с ролью «Аналитик».</p>
+<p class="user-hint">Изменение включает чтение. {% if not sb_delegated %}Выберите сотрудника в нужном разделе, чтобы добавить его или сменить уровень. {% endif %}При первом назначении откроется вход в SB с ролью «Аналитик».</p>
 <div class="user-catalog-sections org-tree">
 {% for section in sb_sections %}
 <details class="user-catalog-group" id="sb-{{ section.code }}" {% if query or request.GET.section == section.code %}open{% endif %}>
@@ -12,7 +12,7 @@
   {% if section.code == 'age' %}<p class="user-hint">Оба уровня открывают себестоимость для просмотра. Отдельно выданное право на себестоимость сохранится при снятии назначения.</p>
   {% elif section.code == 'planfact' %}<p class="user-hint">Уровень сохраняется. Отчёт пока поддерживает только просмотр.</p>
   {% elif section.code == 'stock' %}<p class="user-hint">Оба уровня открывают ссылку. Права внутри службы распродажи нужно настроить отдельно.</p>
-  {% elif section.code == 'sales' %}<p class="user-hint">Чтение открывает общий план. Изменение даёт права коммерческого директора. Для доступа только к своему филиалу, каналу или категории назначьте соответствующую группу в карточке сотрудника. Снятие доступа здесь сохраняет специальные группы.</p>
+  {% elif section.code == 'sales' %}<p class="user-hint">Чтение открывает общий план. Изменение даёт права коммерческого директора. {% if sb_delegated %}Для доступа только к своему филиалу, каналу или категории обратитесь к администратору DA.{% else %}Для доступа только к своему филиалу, каналу или категории назначьте соответствующую группу в карточке сотрудника.{% endif %} Снятие доступа здесь сохраняет специальные группы.</p>
   {% elif section.discovered %}<p class="user-hint">«Чтение» открывает раздел для просмотра. «Изменение» позволяет сохранять данные.</p>
   {% else %}<p class="user-hint">Право утверждения остаётся у владельцев и администраторов.</p>{% endif %}
   <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">
@@ -30,9 +30,13 @@
     <summary><span>{{ level.title }}</span><span class="access-count">{{ level.users|length }}</span></summary>
     {% for item in level.users %}
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px;gap:8px">
+      {% if sb_delegated %}
+      {% include 'base/_sb_employee.html' %}
+      {% else %}
       <a href="?{{ filter_query }}&amp;edit={{ item.pk }}#user-editor">{{ item.get_full_name|default:item.username }}{% if item.get_full_name %} · {{ item.username }}{% endif %}{% if not item.is_active %} · Отключён{% endif %}</a>
       {% include 'base/_list_invite.html' with account=item %}
       {% include 'base/_employee_preview.html' %}
+      {% endif %}
       {% if level.key != 'owners' and level.key != 'special' %}
       <form method="post">{% csrf_token %}
         <input type="hidden" name="sb_account" value="{{ item.pk }}"><input type="hidden" name="sb_section" value="{{ section.code }}">
@@ -47,8 +51,8 @@
   </div>
 </details>
 {% endfor %}
-<details class="user-catalog-group"><summary><span>Администраторы · все разделы</span><span class="access-count">{{ sb_admins|length }}</span></summary>
-{% for item in sb_admins %}{% include 'base/_user_card.html' %}{% endfor %}</details>
-<details class="user-catalog-group"><summary><span>Без назначений в дереве</span><span class="access-count">{{ sb_unassigned|length }}</span></summary>
-{% for item in sb_unassigned %}{% include 'base/_user_card.html' %}{% endfor %}</details>
+<details class="user-catalog-group" {% if query and sb_admins %}open{% endif %}><summary><span>Администраторы · все разделы</span><span class="access-count">{{ sb_admins|length }}</span></summary>
+{% for item in sb_admins %}{% if sb_delegated %}{% include 'base/_sb_employee.html' %}{% else %}{% include 'base/_user_card.html' %}{% endif %}{% endfor %}</details>
+<details class="user-catalog-group" {% if query and sb_unassigned %}open{% endif %}><summary><span>Без назначений в дереве</span><span class="access-count">{{ sb_unassigned|length }}</span></summary>
+{% for item in sb_unassigned %}{% if sb_delegated %}{% include 'base/_sb_employee.html' %}{% else %}{% include 'base/_user_card.html' %}{% endif %}{% endfor %}</details>
 </div>

@@ -126,7 +126,9 @@ class UserFilters(forms.Form):
 @require_http_methods(['GET', 'POST'])
 def users(request):
     if not can_access(request.user, 'admin'):
-        raise PermissionDenied
+        # A project administrator never reaches the account editor, invitation
+        # actions or the catalogs of other projects.
+        return sb_access.delegated_users(request)
     project_context = selector(request, 'portal_users')
     project = project_context['selected_project']
     sb_mode = project == sb_access.PROJECT and bool(settings.PLANNING_SB_APPS)

@@ -123,6 +123,45 @@ class ProjectPermissionsBrowserTests(StaticLiveServerTestCase):
             browser.close()
 
     @skipUnless(settings.PLANNING_SB_APPS, 'Requires Planning')
+    def test_sb_admin_manages_only_section_grants(self):
+        from playwright.sync_api import sync_playwright, expect
+        from .models import UserProjectAccess
+        manager = User.objects.create_user('sb-manager', first_name='Администратор', last_name='SB')
+        UserProjectAccess.objects.create(user=manager, project='split_monitoring', role=ADMIN)
+        self.client.force_login(manager)
+        employee = User.objects.create_user('test-user', first_name='Алёна', last_name='Соколова')
+        with sync_playwright() as driver:
+            browser = driver.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE'))
+            page = browser.new_page(viewport={'width': 1460, 'height': 1050})
+            page.context.add_cookies([{'name': settings.SESSION_COOKIE_NAME,
+                                      'value': self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+                                      'url': self.live_server_url}])
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(self.live_server_url + reverse('split_monitoring_index'))
+            page.locator('.portal-welcome').screenshot(path='/tmp/sb-delegated-home.png')
+            page.get_by_role('link', name='Права доступа', exact=True).click()
+            expect(page.locator('#user-editor')).to_have_count(0)
+            section = page.locator('#sb-vrf')
+            section.locator('summary').first.click()
+            search = section.get_by_placeholder('Поиск по ФИО или логину')
+            search.fill('Соколова алена')
+            section.get_by_role('option', name='Соколова Алёна · test-user').click()
+            section.locator('[name=sb_level]').select_option('editors')
+            section.get_by_role('button', name='Назначить').click()
+            expect(section.locator('.sb-employee')).to_have_text('Алёна Соколова · test-user')
+            expect(page.locator('.access-notice')).to_contain_text('VRF · test-user · Изменение')
+            page.locator('.sb-permissions').screenshot(path='/tmp/sb-delegated-tree.png')
+            page.set_viewport_size({'width': 390, 'height': 844})
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390)
+            section.screenshot(path='/tmp/sb-delegated-mobile.png')
+            section.get_by_role('button', name='Снять доступ').click()
+            expect(page.locator('.access-notice')).to_contain_text('Доступ снят')
+            self.assertEqual(errors, [])
+            browser.close()
+        self.assertFalse(employee.groups.exists())
+
+    @skipUnless(settings.PLANNING_SB_APPS, 'Requires Planning')
     def test_sb_employee_preview_buttons(self):
         from django.contrib.auth.models import Group
         from playwright.sync_api import sync_playwright, expect
