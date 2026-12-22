@@ -155,8 +155,14 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
         inputs = read(run, query, team_user_id, multipliers, build)
     else:
         inputs = build()
-    (sections, rows, performance, department, coefficient_performance, lifetime_total,
+    (sections, rows, performance, department, coefficient_performance, lifetime_amounts,
      family_pay, missing_plan_requires_recalculation, original_rules) = inputs
+    lifetime_total = None
+    lifetime_breakdown = []
+    if include_lifetime_total:
+        from .shareholder_today import lifetime_rows
+        lifetime_total = sum(lifetime_amounts.values(), ZERO)
+        lifetime_breakdown = lifetime_rows(run, lifetime_amounts, lifetime_total)
     from .distribution_reporting import apply as apply_distribution
     from .distribution_sources import main_execution
     for kind in kinds:
@@ -176,7 +182,8 @@ def data_for(run,query,*,detailed=True,defer_detail=False,forecast_audit=True,in
             slices = read(run, query, team_user_id, multipliers, load_slices, slice_contexts=contexts)
         else:
             slices = load_slices()
-    return {'missing_plan_requires_recalculation':missing_plan_requires_recalculation,'family_pay':family_pay,'lifetime_total':lifetime_total if include_lifetime_total else None,'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('forecast_materialized_version')=='sql-plan-forecast-v1',
+    return {'missing_plan_requires_recalculation':missing_plan_requires_recalculation,'family_pay':family_pay,'lifetime_total':lifetime_total,
+        'lifetime_breakdown':lifetime_breakdown,'minimum_plan_requested':include_minimum,'department_slice_plan_fact':slices,'department_slices_available':run.metadata.get('department_slices_version')==SLICE_VERSION,'minimum_plan_rows':minimum_rows,'hide_plan_targets':not include_forecast,'plan_forecast_rows':forecast_rows,'plan_forecast_available':run.metadata.get('forecast_materialized_version')=='sql-plan-forecast-v1',
         'forecast_usd_rub':run.configuration.get('forecast_usd_rub'),'shareholder_forecast':True,'original_rules':original_rules,'rows':rows,'sections':sections,'plan_fact':performance,'coefficient_plan_fact':coefficient_performance,'department_plan_fact':department,'kinds':kinds,
         'has_unallocated':any(row['unallocated'] for row in rows),'total':sum((row['total'] for row in rows),ZERO),
         'currency':currency,'payout_threshold_year':2026,'payout_threshold_as_of':str(run.as_of),'payout_threshold_timeline':run.configuration.get('payout_threshold_timeline',[]),'payout_threshold':for_date(run.configuration.get('payout_threshold_timeline',[]),run.as_of,run.configuration['payout_threshold'])}
@@ -193,7 +200,7 @@ def _collect(run, query, periods, kinds, currency, multipliers, detailed, defer_
     compact = sql_metrics and not detailed and not defer_detail
     matching=matcher(query);personal_matching=matcher(query,products=False)
     sections=[];rows=[];performance=[];department=[];coefficient_performance=[]
-    lifetime_total=ZERO
+    lifetime_amounts = defaultdict(Decimal) if include_lifetime_total else None
     family_pay=defaultdict(lambda: ZERO) if include_lifetime_total and include_family_pay else None
     missing_plan_requires_recalculation=False
     show_plan_details = personal and include_family_pay
@@ -275,7 +282,8 @@ def _collect(run, query, periods, kinds, currency, multipliers, detailed, defer_
             from .manager_detail import period_motivation_summary
             if sql_metrics and not use_periods and all_filtered:
                 amounts = report_metrics.payments(run, 'report_'+tag, query, all_codes, kind, currency, all_filtered, multipliers)
-            lifetime_summary=period_motivation_summary(amounts if amounts is not None else normalize(all_filtered),currency)
+            lifetime_summary = period_motivation_summary(
+                amounts if amounts is not None else normalize(all_filtered), currency, people_only=True)
             if amounts is not None:
                 amounts = [row for row in amounts if row['code'] in periods]
             if family_pay is not None:
@@ -294,10 +302,17 @@ def _collect(run, query, periods, kinds, currency, multipliers, detailed, defer_
                             if period_code(r['КварталМотивации']) in all_codes and matching(r)
                             and (not search or search in str(r.get('АвторСделки') or '').casefold())])
                 add_premiums(family_pay, products_for_pay, currency, original_rules)
-            year_indexes=[i for i,c in enumerate(lifetime_summary['columns']) if period_code(c['label'])=='5']
+            codes = [period_code(column['label']) for column in lifetime_summary['columns']]
             for item in lifetime_summary['rows']:
-                lifetime_total+=sum((value for value in item['values'] if value is not None),ZERO)
-                if original_rules and any(item['values'][i] is not None for i in year_indexes):lifetime_total+=item['remainder']
+                has_year = False
+                for code, amount in zip(codes, item['values']):
+                    if amount is not None:
+                        lifetime_amounts[code] += amount
+                        if code == '5':
+                            has_year = True
+                # Only the actual annual payment includes the eligible catch-up.
+                if original_rules and has_year:
+                    lifetime_amounts['catchup'] += item['remainder']
             filtered=[row for row in all_filtered if period_code(row['КварталМотивации']) in periods]
         else:
             filtered=multipliers.apply([dict(row,ТипКоэф=kind) for row in selected if period_code(row['КварталМотивации']) in periods])
@@ -395,7 +410,7 @@ def _collect(run, query, periods, kinds, currency, multipliers, detailed, defer_
                     'possible':item.get('possible_values',[None]*len(summary['columns']))[index],
                     'annual_accrual':annual[(item['subdivision'],item['author'],code)] if code in '1234' else sum((annual[(item['subdivision'],item['author'],quarter)] for quarter in '1234'),ZERO),
                     'detail_url':reverse('motivation_shareholder_report',args=[run.pk,'detail'])+'?'+target.urlencode()})
-    return (sections, rows, performance, department, coefficient_performance, lifetime_total,
+    return (sections, rows, performance, department, coefficient_performance, lifetime_amounts,
             family_pay, missing_plan_requires_recalculation, original_rules)
 
 

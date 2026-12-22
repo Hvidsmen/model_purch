@@ -127,7 +127,7 @@ class PeriodTests(TestCase):
                         results.append({k:data[k] for k in ('rows','total','plan_fact','coefficient_plan_fact')})
                 for options in (dict(personal=True,include_lifetime_total=True),dict(defer_detail=True)):
                     data = reports.data_for(self.run,q,**options)
-                    results.append((data['rows'],data['total'],data['lifetime_total']))
+                    results.append((data['rows'],data['total'],data['lifetime_total'],data['lifetime_breakdown']))
             return results
         with patch.object(report_metrics,'active',return_value=True):
             expected = render()

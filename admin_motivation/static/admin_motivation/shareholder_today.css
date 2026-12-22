@@ -60,3 +60,25 @@
  #today-plan-details tbody th,#today-plan-details tbody td:last-child{grid-column:1/-1}
  #today-plan-details td:before{display:block;content:attr(data-label);font-size:10px;color:#606a80}
 }
+
+@media (min-width: 901px) and (max-width: 1199px) {
+  .today-money-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.today-lifetime-breakdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  margin: 0;
+  color: #566681;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.today-lifetime-breakdown dt { font-weight: 400; }
+.today-lifetime-breakdown dd {
+  margin: 0;
+  color: #364867;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
