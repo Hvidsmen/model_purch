@@ -54,7 +54,7 @@ class PaymentMetricsTests(TestCase):
                 before=reports.data_for(self.run,query,**options)
             with patch.object(metrics,'active',return_value=True):
                 after=reports.data_for(self.run,query,**options)
-            for key in ('rows','lifetime_total','total','sections'):
+            for key in ('rows','lifetime_total','lifetime_breakdown','total','sections'):
                 self.assertEqual(before[key],after[key])
 
     def test_no_rounding(self):

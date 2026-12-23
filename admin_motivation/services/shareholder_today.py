@@ -1,10 +1,47 @@
 """Presentation of an immutable shareholder ledger; no independent pay formula."""
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from .reports_next import period_code
 from .minimum_plan_premium import lookup
 from .version_thresholds import PLAN_REFERENCE, below_threshold, highlight_low_plan, period_value
 
 ZERO=Decimal(0)
+
+
+def lifetime_rows(run, amounts, total):
+    """Split the saved total at the snapshot quarter, regardless of the active tabs."""
+    from .premium_period_overview import default_period
+
+    current = default_period(run)
+    names = {'1': 'I', '2': 'II', '3': 'III', '4': 'IV'}
+    quarters = [code for code in names if code in amounts and (code <= current or amounts[code])]
+    previous = [code for code in quarters if code < current]
+    rows = []
+    if len(previous) > 1:
+        first, last = previous[0], previous[-1]
+        if int(last) - int(first) + 1 == len(previous):
+            label = f'{names[first]}–{names[last]}'
+        else:
+            label = ', '.join(names[code] for code in previous)
+        rows.append({'label': label + ' кварталы', 'amount': sum(amounts[code] for code in previous)})
+        quarters = quarters[len(previous):]
+    for code in quarters:
+        rows.append({'label': names[code] + ' квартал', 'amount': amounts[code]})
+    if '5' in amounts:
+        label = 'Годовая часть за I–IV кв.' if current == '4' and names.keys() <= amounts.keys() else 'Годовая часть'
+        rows.append({'label': label, 'amount': amounts['5']})
+    if amounts.get('catchup'):
+        rows.append({'label': 'Доплата за кварталы', 'amount': amounts['catchup']})
+
+    # Keep each payment identical to its own report_cash display.
+    def rounded(value):
+        return value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    for row in rows:
+        row['amount'] = rounded(row['amount'])
+    difference = rounded(total) - sum((row['amount'] for row in rows), ZERO)
+    if difference:
+        rows.append({'label': 'Округление', 'amount': difference})
+    return rows
 
 
 def progress(ratio):
