@@ -15,7 +15,7 @@
   {% elif section.code == 'sales' %}<p class="user-hint">Чтение открывает общий план. Изменение даёт права коммерческого директора. {% if sb_delegated %}Для доступа только к своему филиалу, каналу или категории обратитесь к администратору DA.{% else %}Для доступа только к своему филиалу, каналу или категории назначьте соответствующую группу в карточке сотрудника.{% endif %} Снятие доступа здесь сохраняет специальные группы.</p>
   {% elif section.discovered %}<p class="user-hint">«Чтение» открывает раздел для просмотра. «Изменение» позволяет сохранять данные.</p>
   {% else %}<p class="user-hint">Право утверждения остаётся у владельцев и администраторов.</p>{% endif %}
-  <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">
+  <form method="post"{% if sb_preview_action %} action="{{ sb_preview_action }}"{% endif %} style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">
     {% csrf_token %}<input type="hidden" name="sb_section" value="{{ section.code }}">
     <label class="access-field" style="flex:1 1 190px;min-width:0">Сотрудник
       <select name="sb_account" required style="width:100%"><option value="">Выберите сотрудника</option>
@@ -38,7 +38,7 @@
       {% include 'base/_employee_preview.html' %}
       {% endif %}
       {% if level.key != 'owners' and level.key != 'special' %}
-      <form method="post">{% csrf_token %}
+      <form method="post"{% if sb_preview_action %} action="{{ sb_preview_action }}"{% endif %}>{% csrf_token %}
         <input type="hidden" name="sb_account" value="{{ item.pk }}"><input type="hidden" name="sb_section" value="{{ section.code }}">
         <input type="hidden" name="sb_level" value="remove"><input type="hidden" name="previous" value="{{ level.key }}">
         <button class="user-text-button" type="submit">Снять доступ</button>

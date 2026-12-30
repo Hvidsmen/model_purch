@@ -15,7 +15,7 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from base import identity_views, group_views, user_views, update_views, admin_views, sales_planning_preview, sales_planning, sales_planning_groups
-from base import split_views
+from base import sb_access, split_views
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView
 
@@ -74,6 +74,7 @@ urlpatterns = (sb_patterns + [
                    path('accounts/groups/', group_views.groups, name='portal_user_groups'),
                    path('accounts/report-authors/', identity_views.report_authors, name='portal_report_authors'),
                    path('accounts/preview/', identity_views.user_preview, name='portal_user_preview'),
+                   path('accounts/preview/sb/<int:preview_target_id>/permissions/', sb_access.assign, name='portal_preview_sb_permissions'),
                    path('accounts/preview/stop/', identity_views.stop_preview, name='portal_stop_preview'),
                    path('accounts/login/', LoginView.as_view(template_name='base/login.html', redirect_authenticated_user=True), name='portal_login'),
                    path('accounts/logout/', LogoutView.as_view(), name='portal_logout'),

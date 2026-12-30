@@ -1,4 +1,4 @@
-"""Admin-only, read-only rendering under another user's existing permissions."""
+"""Admin-only preview with narrowly scoped, separately authorized write actions."""
 from django.contrib.auth import get_user_model
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -29,7 +29,8 @@ class UserPreviewMiddleware:
                     request.user = target
                     # Each preview endpoint checks both identities and its allowed actions.
                     if request.method == 'POST' and request.path in (
-                        reverse('motivation_preview_director_kpi'), reverse('motivation_preview_allocation')
+                        reverse('motivation_preview_director_kpi'), reverse('motivation_preview_allocation'),
+                        reverse('portal_preview_sb_permissions', args=[target.pk]),
                     ):
                         return self.get_response(request)
                     if request.method not in ('GET', 'HEAD', 'OPTIONS') and not (request.method=='POST' and request.path=='/card-api/card') and not (role_for(target, 'motivation')==MOTIVATION_VIEWER and motivation_viewer_read_request(request)):

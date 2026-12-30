@@ -7,12 +7,11 @@
 {% if sb_admin %}
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
 <small>Planning {{ revision }}</small>
+<a class="admin-button{% if not request.portal_preview_user %} secondary{% endif %}" href="{% url 'portal_users' %}?project=split_monitoring">Права доступа</a>
 {% if request.portal_preview_user %}
-<button type="button" class="admin-button secondary" disabled aria-describedby="sb-preview-hint" style="cursor:not-allowed;opacity:.7">Права доступа</button>
-<button type="button" class="admin-button" disabled aria-describedby="sb-preview-hint" style="cursor:not-allowed;opacity:.7">Обновить Портал SB</button>
-<small id="sb-preview-hint">В режиме «Просмотр как» нельзя назначать права или обновлять Портал SB.</small>
+<button type="button" class="admin-button secondary" disabled aria-describedby="sb-preview-hint" style="cursor:not-allowed;opacity:.7">Обновить Портал SB</button>
+<small id="sb-preview-hint">Для обновления SB выйдите из режима просмотра.</small>
 {% else %}
-<a class="admin-button secondary" href="{% url 'portal_users' %}?project=split_monitoring">Права доступа</a>
 <a class="admin-button" href="{% url 'split_monitoring_updates' %}">Обновить Портал SB</a>
 {% if sql_source %}<form method="post" action="{% url 'sb_check_data' %}">{% csrf_token %}
 <button class="admin-button secondary" type="submit">Проверить данные на vm-dwh</button></form>{% endif %}
