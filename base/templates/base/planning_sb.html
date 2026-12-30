@@ -8,8 +8,9 @@
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
 <small>Planning {{ revision }}</small>
 {% if request.portal_preview_user %}
-<button type="button" class="admin-button" disabled>Обновить Портал SB</button>
-<small>Для обновления войдите под своей учётной записью. В режиме просмотра запуск недоступен.</small>
+<button type="button" class="admin-button secondary" disabled aria-describedby="sb-preview-hint" style="cursor:not-allowed;opacity:.7">Права доступа</button>
+<button type="button" class="admin-button" disabled aria-describedby="sb-preview-hint" style="cursor:not-allowed;opacity:.7">Обновить Портал SB</button>
+<small id="sb-preview-hint">В режиме «Просмотр как» нельзя назначать права или обновлять Портал SB.</small>
 {% else %}
 <a class="admin-button secondary" href="{% url 'portal_users' %}?project=split_monitoring">Права доступа</a>
 <a class="admin-button" href="{% url 'split_monitoring_updates' %}">Обновить Портал SB</a>

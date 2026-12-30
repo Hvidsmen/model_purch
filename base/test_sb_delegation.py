@@ -66,7 +66,9 @@ class DelegatedSBAccessTests(TestCase):
         self.assertEqual(self.client.get(self.tree).status_code, 200)
         self.assertEqual(self.client.post(self.tree, self.data).status_code, 302)
         UserProjectAccess.objects.create(user=self.actor, project=self.project, role=ANALYST)
-        self.assertNotContains(self.client.get(self.index), self.tree)
+        home = self.client.get(self.index)
+        self.assertNotContains(home, self.tree)
+        self.assertNotContains(home, 'Права доступа')
         self.assertEqual(self.client.get(self.tree).status_code, 403)
         self.assertEqual(self.client.post(self.tree, dict(self.data, sb_level='editors')).status_code, 403)
         self.assertEqual(list(self.employee.groups.values_list('name', flat=True)), ['sb_vrf_viewers'])
@@ -98,7 +100,11 @@ class DelegatedSBAccessTests(TestCase):
         session = self.client.session
         session[SESSION_KEY] = {'actor': str(admin.pk), 'target': self.actor.pk}
         session.save()
-        self.assertNotContains(self.client.get(self.index), self.tree)
+        home = self.client.get(self.index)
+        self.assertNotContains(home, self.tree)
+        self.assertContains(home, 'Права доступа')
+        self.assertContains(home, 'disabled aria-describedby="sb-preview-hint"', count=2)
+        self.assertContains(home, 'В режиме «Просмотр как» нельзя назначать права')
         self.assertEqual(self.client.get(self.tree).status_code, 403)
         self.assertEqual(self.client.post(self.tree, self.data).status_code, 403)
         self.assertFalse(self.employee.groups.exists())
