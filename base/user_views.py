@@ -125,7 +125,8 @@ class UserFilters(forms.Form):
 
 @require_http_methods(['GET', 'POST'])
 def users(request):
-    if not can_access(request.user, 'admin'):
+    preview_sb = getattr(request, 'portal_preview_user', None) and request.GET.get('project') == sb_access.PROJECT
+    if preview_sb or not can_access(request.user, 'admin'):
         # A project administrator never reaches the account editor, invitation
         # actions or the catalogs of other projects.
         return sb_access.delegated_users(request)

@@ -2,6 +2,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 from django.conf import settings
+from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth.models import Group, User
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -91,23 +92,93 @@ class DelegatedSBAccessTests(TestCase):
         self.assertFalse(self.employee.project_access.exists())
         self.assertFalse(self.employee.groups.exists())
 
-    def test_no_delegation_in_preview_or_without_csrf(self):
+    def start_preview(self, target=None):
+        self.admin = User.objects.create_superuser('preview-admin')
+        self.client.force_login(self.admin)
+        target = target or self.actor
+        self.client.post(reverse('portal_user_preview'), {'user': target.pk, 'preview_project': self.project})
+        return reverse('portal_preview_sb_permissions', args=[target.pk]) + '?project=split_monitoring'
+
+    def test_preview_grant_change_and_revoke_are_scoped_and_audited_as_actual_admin(self):
+        action = self.start_preview()
+        home = self.client.get(self.index)
+        self.assertContains(home, f'href="{self.tree}"')
+        self.assertContains(home, 'Вы можете менять права в SB от своего имени.')
+        self.assertContains(home, 'disabled aria-describedby="sb-preview-hint"', count=1)
+        tree = self.client.get(self.tree)
+        self.assertContains(tree, f'action="{action}"')
+        self.assertNotContains(tree, 'id="user-editor"')
+        self.assertNotContains(tree, self.employee.email)
+        other = Group.objects.create(name='Unrelated')
+        self.employee.groups.add(other)
+        for level, group in [('viewers', 'sb_vrf_viewers'), ('editors', 'vrf_editors'), ('remove', None)]:
+            data = dict(self.data, sb_level=level)
+            if level == 'remove':
+                data['previous'] = 'editors'
+            response = self.client.post(action, data)
+            self.assertRedirects(response, self.tree + '&section=vrf#sb-vrf')
+            self.assertCountEqual(self.employee.groups.values_list('name', flat=True),
+                                  [other.name, group] if group else [other.name])
+        self.assertEqual(self.client.session[SESSION_KEY]['target'], str(self.actor.pk))
+        entries = LogEntry.objects.filter(user=self.admin, object_id=str(self.employee.pk),
+                                          action_flag=CHANGE).order_by('pk')
+        self.assertEqual(len(entries), 3)
+        for entry, change in zip(entries, ('Нет назначения → Чтение', 'Чтение → Изменение', 'Изменение → Доступ снят')):
+            self.assertIn(f'VRF (vrf) · {change}', entry.change_message)
+            self.assertIn(self.actor.username, entry.change_message)
+
+    def test_preview_does_not_allow_other_admin_actions_or_unprotected_posts(self):
         strict = Client(enforce_csrf_checks=True)
         strict.force_login(self.actor)
         self.assertEqual(strict.post(self.tree, self.data).status_code, 403)
-        admin = User.objects.create_superuser('preview-admin')
-        self.client.force_login(admin)
-        session = self.client.session
-        session[SESSION_KEY] = {'actor': str(admin.pk), 'target': self.actor.pk}
-        session.save()
-        home = self.client.get(self.index)
-        self.assertNotContains(home, self.tree)
-        self.assertContains(home, 'Права доступа')
-        self.assertContains(home, 'disabled aria-describedby="sb-preview-hint"', count=2)
-        self.assertContains(home, 'В режиме «Просмотр как» нельзя назначать права')
-        self.assertEqual(self.client.get(self.tree).status_code, 403)
+        action = self.start_preview()
+        strict.cookies = self.client.cookies
+        self.assertEqual(strict.post(action, self.data).status_code, 403)
         self.assertEqual(self.client.post(self.tree, self.data).status_code, 403)
+        self.assertEqual(self.client.post(self.users, {'action': 'invite'}).status_code, 403)
+        self.assertEqual(self.client.get(self.users + '?project=motivation').status_code, 403)
+        self.assertEqual(self.client.post(action + '&project=motivation', self.data).status_code, 403)
+        self.assertEqual(self.client.post(action, dict(self.data, portal_role=ADMIN)).status_code, 403)
+        self.assertEqual(self.client.post(action, dict(self.data, sb_level='owners')).status_code, 400)
+        self.assertFalse(self.employee.project_access.exists())
         self.assertFalse(self.employee.groups.exists())
+        self.assertFalse(LogEntry.objects.exists())
+
+    def test_preview_action_requires_both_current_roles_and_the_same_viewed_user(self):
+        action = self.start_preview()
+        self.grant.role = ANALYST
+        self.grant.save()
+        self.assertNotContains(self.client.get(self.index), self.tree)
+        self.assertEqual(self.client.get(self.tree).status_code, 403)
+        self.assertEqual(self.client.post(action, self.data).status_code, 403)
+        self.grant.role = ADMIN
+        self.grant.save()
+        second = User.objects.create_user('sb-second')
+        UserProjectAccess.objects.create(user=second, project=self.project, role=ADMIN)
+        self.client.post(reverse('portal_user_preview'), {'user': second.pk})
+        self.assertEqual(self.client.post(action, self.data).status_code, 403)
+        self.client.post(reverse('portal_stop_preview'))
+        self.assertEqual(self.client.post(action, self.data).status_code, 403)
+        self.client.post(reverse('portal_user_preview'), {'user': self.actor.pk})
+        self.admin.is_superuser = False
+        self.admin.save()
+        self.assertEqual(self.client.post(action, self.data).status_code, 403)
+        self.assertFalse(self.employee.project_access.exists())
+        self.assertFalse(self.employee.groups.exists())
+
+    def test_preview_even_of_da_admin_cannot_bypass_sb_delegation_limits(self):
+        action = self.start_preview(User.objects.create_superuser('second-da-admin'))
+        page = self.client.get(self.tree)
+        self.assertContains(page, f'action="{action}"')
+        self.assertNotContains(page, 'id="user-editor"')
+        group = Group.objects.get(name='vrf_editors')
+        with self.settings(SALES_PLANNING_BRANCH_GROUPS={group.name: ['Филиал А']}):
+            self.client.post(action, dict(self.data, sb_level='editors'))
+        self.client.post(action, dict(self.data, sb_account=self.actor.pk))
+        self.assertFalse(self.employee.project_access.exists())
+        self.assertFalse(self.employee.groups.exists())
+        self.assertFalse(self.actor.groups.exists())
+        self.assertFalse(LogEntry.objects.exists())
 
     def test_protected_targets_cannot_be_changed(self):
         admin = User.objects.create_superuser('da-admin')

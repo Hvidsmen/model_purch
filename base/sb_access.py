@@ -1,6 +1,7 @@
 """Section grants for the embedded Planning applications."""
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -9,8 +10,9 @@ from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 
-from .access import ADMIN, ANALYST, role_for
+from .access import ADMIN, ANALYST, can_access, role_for
 from .models import GroupProjectAccess, UserProjectAccess
 from . import sb_registry
 from .sb_registry import SECTIONS
@@ -136,7 +138,10 @@ def tree(catalog, *, accounts=None):
 
 
 def _require_delegation(request):
-    if (not settings.PLANNING_SB_APPS or getattr(request, 'portal_preview_user', None)
+    preview = getattr(request, 'portal_preview_user', None)
+    if preview and (preview.pk != request.user.pk or not can_access(request.portal_actor, 'admin')):
+        raise PermissionDenied
+    if (not settings.PLANNING_SB_APPS
             or request.GET.getlist('project') != [PROJECT] or set(request.GET) - {'project', 'section', 'q'}
             or role_for(request.user, PROJECT) != ADMIN):
         raise PermissionDenied
@@ -176,17 +181,24 @@ def delegated_users(request):
         if role and all(word in name for word in words):
             user.catalog_assignments = {PROJECT: role}
             catalog.append(user)
+    preview_action = None
+    if getattr(request, 'portal_preview_user', None):
+        preview_action = reverse('portal_preview_sb_permissions', args=[request.user.pk]) + f'?project={PROJECT}'
     return render(request, 'base/sb_permissions.html', {
         'catalog': catalog, 'query': query, 'sb_delegated': True,
+        'sb_preview_action': preview_action,
         **tree(catalog, accounts=accounts),
     })
 
 
+@require_POST
 @transaction.atomic
-def assign(request):
-    if getattr(request, 'portal_preview_user', None):
+def assign(request, *, preview_target_id=None):
+    # Never accept a preview form after switching profiles or leaving preview.
+    preview = getattr(request, 'portal_preview_user', None)
+    if preview_target_id != getattr(preview, 'pk', None):
         raise PermissionDenied
-    delegated = role_for(request.user) != ADMIN
+    delegated = preview is not None or role_for(request.user) != ADMIN
     if delegated:
         _require_delegation(request)
     code, level = request.POST.get('sb_section'), request.POST.get('sb_level')
@@ -236,5 +248,13 @@ def assign(request):
         if level != 'remove':
             group, _ = Group.objects.get_or_create(name=group_name(code, level))
             user.groups.add(group)
+        if preview:
+            before = LEVELS.get(previous, 'Специальные права' if previous == 'special' else 'Нет назначения')
+            after = LEVELS.get(level, 'Доступ снят')
+            LogEntry.objects.log_actions(
+                user_id=request.portal_actor.pk, queryset=[user], action_flag=CHANGE,
+                change_message=f'Портал SB · {titles[code]} ({code}) · {before} → {after}. '
+                               f'Просмотр как {preview.username} (ID {preview.pk}).',
+            )
         messages.success(request, f"{titles[code]} · {user.username} · {LEVELS.get(level, 'Доступ снят')}")
     return redirect(reverse('portal_users') + f'?project={PROJECT}&section={code}#sb-{code}')
